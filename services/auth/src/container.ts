@@ -22,7 +22,11 @@ import {
   type Clients,
 } from './infrastructure/prisma/client.js';
 import { PrismaEmailTokenRepository } from './infrastructure/prisma/email-token-repository.js';
-import { PrismaAuditLog } from './infrastructure/prisma/security-event-repository.js';
+import { PrismaRoleChangeRepository } from './infrastructure/prisma/role-change-repository.js';
+import {
+  PrismaAuditLog,
+  PrismaSecurityEventRepository,
+} from './infrastructure/prisma/security-event-repository.js';
 import { PrismaSessionHistoryRepository } from './infrastructure/prisma/session-history-repository.js';
 import { PrismaUserRepository } from './infrastructure/prisma/user-repository.js';
 import { RedisLoginThrottle } from './infrastructure/redis/login-throttle.js';
@@ -72,6 +76,9 @@ export async function buildContainer(config: Config): Promise<Container> {
     sessionHistory: new PrismaSessionHistoryRepository(db),
     tokens,
     geo: new NullGeoLocator(),
+    roleChanges: new PrismaRoleChangeRepository(db),
+    securityEvents: new PrismaSecurityEventRepository(db),
+    suspiciousWindowMs: config.suspiciousWindowMinutes * 60_000,
     maxActiveSessions: MAX_ACTIVE_SESSIONS,
     newId: randomUUID,
   };

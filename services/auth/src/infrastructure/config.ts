@@ -28,6 +28,7 @@ const schema = z.object({
     z.coerce.number().int().min(0).max(5).default(1),
   ),
   COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
+  SUSPICIOUS_WINDOW_MINUTES: int(60),
   SEED_DIRECTOR_NAME: optionalString,
   SEED_DIRECTOR_EMAIL: optionalString,
   SEED_DIRECTOR_PASSWORD: optionalString,
@@ -50,6 +51,8 @@ export interface Config {
   trustedProxyHops: number;
   webBaseUrl: string;
   cookieSecure: boolean;
+  /** Ventana (minutos) del acceso sospechoso: países distintos dentro de este lapso (US6). */
+  suspiciousWindowMinutes: number;
   seedDirector: { name: string; email: string; password: string } | undefined;
   argon2: {
     memoryKib: number;
@@ -97,6 +100,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustedProxyHops: e.TRUSTED_PROXY_HOPS,
     webBaseUrl: e.PUBLIC_WEB_URL.replace(/\/$/, ''),
     cookieSecure: e.COOKIE_SECURE === 'true',
+    suspiciousWindowMinutes: e.SUSPICIOUS_WINDOW_MINUTES,
     seedDirector,
     argon2: {
       memoryKib: e.ARGON2_MEMORY_KIB,

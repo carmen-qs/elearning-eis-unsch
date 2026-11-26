@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import { createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
+import { adminRoutes } from './routes/admin.routes.js';
 import { passwordRoutes } from './routes/password.routes.js';
 import { registerRoutes } from './routes/register.routes.js';
 import { sessionRoutes } from './routes/session.routes.js';
@@ -31,6 +32,7 @@ export function createApp({
   // Rutas de cada historia (todas con validate(...) de Zod).
   app.use(registerRoutes(deps));
   app.use(passwordRoutes(deps));
+  app.use(adminRoutes(deps, { guard: auth.guard }));
   app.use(sessionRoutes(deps, { guard: auth.guard, cookieSecure: config.cookieSecure }));
 
   app.use(notFoundHandler);

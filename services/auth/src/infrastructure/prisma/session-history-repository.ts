@@ -5,6 +5,7 @@ import type {
   SessionHistoryRepository,
 } from '../../application/ports/session-history-repository.js';
 import type { AuthPrismaClient, Clients } from './client.js';
+import { encodeCursor, requireCursor } from './cursor.js';
 
 type Row = Awaited<ReturnType<AuthPrismaClient['session']['findFirstOrThrow']>>;
 
@@ -20,18 +21,6 @@ const toRecord = (r: Row): SessionHistoryRecord => ({
   suspicious: r.suspicious,
   suspiciousAt: r.suspiciousAt,
 });
-
-const encodeCursor = (r: { createdAt: Date; id: string }) =>
-  Buffer.from(JSON.stringify({ t: r.createdAt.toISOString(), id: r.id })).toString('base64url');
-const decodeCursor = (c: string): { t: Date; id: string } | null => {
-  try {
-    const o = JSON.parse(Buffer.from(c, 'base64url').toString('utf8')) as { t: string; id: string };
-    const t = new Date(o.t);
-    return Number.isNaN(t.getTime()) || typeof o.id !== 'string' ? null : { t, id: o.id };
-  } catch {
-    return null;
-  }
-};
 
 /** Historial durable de sesiones (data-model.md `sessions`). Escrituras al primario; lecturas por `read`. */
 export class PrismaSessionHistoryRepository implements SessionHistoryRepository {
@@ -77,7 +66,7 @@ export class PrismaSessionHistoryRepository implements SessionHistoryRepository 
     userId: string,
     opts: { limit: number; cursor?: string },
   ): Promise<Page<SessionHistoryRecord>> {
-    const cur = opts.cursor ? decodeCursor(opts.cursor) : null;
+    const cur = requireCursor(opts.cursor);
     const rows = await this.db.read.session.findMany({
       where: {
         userId,

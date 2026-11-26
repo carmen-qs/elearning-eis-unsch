@@ -9,6 +9,7 @@ import {
   FakeGeoLocator,
   FakeOpaqueTokens,
   FakePasswordHasher,
+  FakeRoleChangeRepository,
   FakeResendLimiter,
   FakeSessionHistoryRepository,
   FakeSessionStore,
@@ -45,6 +46,9 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     sessionHistory,
     tokens: new FakeTokenService(),
     geo,
+    roleChanges: new FakeRoleChangeRepository(users, clock),
+    securityEvents: audit,
+    suspiciousWindowMs: 3600_000,
     // US3 fija el límite en 2; en US2 las pruebas no lo ejercitan.
     maxActiveSessions: 1000,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
@@ -52,6 +56,7 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
   };
   return {
     deps,
+    roleChanges: deps.roleChanges as FakeRoleChangeRepository,
     clock,
     users,
     emailTokens,
@@ -79,6 +84,17 @@ export async function seedUser(
     passwordHash: await s.hasher.hash(password),
     role: 'student',
     emailVerifiedAt: opts.verified ? s.clock.now() : null,
+  });
+}
+
+/** Crea una cuenta con rol de Dirección. */
+export async function seedDirectorUser(s: ReturnType<typeof makeDeps>, email = 'dir@unsch.edu.pe') {
+  return s.users.create({
+    name: 'Dirección',
+    email,
+    passwordHash: await s.hasher.hash('clave-direccion-1'),
+    role: 'director',
+    emailVerifiedAt: s.clock.now(),
   });
 }
 

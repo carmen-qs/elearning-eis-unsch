@@ -24,6 +24,7 @@ import type {
   SecurityEventRecord,
   SecurityEventRepository,
 } from '../../../src/application/ports/security-event-repository.js';
+import type { RoleChangeRepository } from '../../../src/application/ports/role-change-repository.js';
 import type { Clock } from '../../../src/application/ports/clock.js';
 
 export class FakeUserRepository implements UserRepository {
@@ -169,5 +170,32 @@ export class FakeAuditLog implements AuditLog, SecurityEventRepository {
     const items = all.slice(start, start + opts.limit);
     const next = start + opts.limit;
     return { items, nextCursor: next < all.length ? String(next) : null };
+  }
+}
+
+export class FakeRoleChangeRepository implements RoleChangeRepository {
+  readonly changes: Array<{
+    targetUserId: string;
+    changedBy: string;
+    fromRole: Role;
+    toRole: Role;
+    createdAt: Date;
+  }> = [];
+  constructor(
+    private readonly users: FakeUserRepository,
+    private readonly clock: Clock,
+  ) {}
+  async change(input: { targetUserId: string; changedBy: string; toRole: Role }) {
+    const u = this.users.users.get(input.targetUserId);
+    if (!u) throw new DomainError('NOT_FOUND', 'Cuenta no encontrada');
+    this.changes.push({
+      targetUserId: u.id,
+      changedBy: input.changedBy,
+      fromRole: u.role,
+      toRole: input.toRole,
+      createdAt: this.clock.now(),
+    });
+    u.role = input.toRole;
+    return u;
   }
 }

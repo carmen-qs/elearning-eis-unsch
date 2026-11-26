@@ -8,6 +8,8 @@ import type { OpaqueTokens } from '../ports/opaque-tokens.js';
 import type { GeoLocator } from '../ports/geo-locator.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
 import type { ResendLimiter } from '../ports/resend-limiter.js';
+import type { RoleChangeRepository } from '../ports/role-change-repository.js';
+import type { SecurityEventRepository } from '../ports/security-event-repository.js';
 import type { SessionHistoryRepository } from '../ports/session-history-repository.js';
 import type { SessionStore } from '../ports/session-store.js';
 import type { TokenService } from '../ports/token-service.js';
@@ -34,6 +36,10 @@ export interface Deps {
   sessionHistory: SessionHistoryRepository;
   tokens: TokenService;
   geo: GeoLocator;
+  roleChanges: RoleChangeRepository;
+  securityEvents: SecurityEventRepository;
+  /** Ventana (ms) para considerar sospechosos los accesos desde países distintos (US6). */
+  suspiciousWindowMs: number;
   /** Máximo de sesiones activas por cuenta (US3 lo fija en 2). */
   maxActiveSessions: number;
   newId: () => string;

@@ -199,18 +199,18 @@
 
 ### Tests for User Story 7 ⚠️
 
-- [ ] T068 [P] [US7] Pruebas unitarias de `change-role` (solo Dirección, cuenta inexistente, mismo rol, registro de quién y cuándo) y `seed-director` (idempotente, correo ya verificado, sin variables solo advierte) en `services/auth/tests/unit/application/roles.test.ts`
-- [ ] T069 [P] [US7] Prueba de integración de `PUT /users/{userId}/role` (200, 400, 401, 403, 404) y del seed al arrancar en `services/auth/tests/integration/roles.test.ts`
-- [ ] T070 [P] [US7] Pruebas unitarias de `list-security-events` (solo Dirección, filtros por usuario, tipo y rango de fechas, paginación por cursor) en `services/auth/tests/unit/application/list-security-events.test.ts`
-- [ ] T071 [P] [US7] Prueba de integración de `GET /security-events` (200 con filtros combinados y paginación, 400 con filtros inválidos, 401, 403 para estudiante y docente) en `services/auth/tests/integration/security-events.test.ts`
+- [x] T068 [P] [US7] Pruebas unitarias de `change-role` (solo Dirección, cuenta inexistente, mismo rol, registro de quién y cuándo) y `seed-director` (idempotente, correo ya verificado, sin variables solo advierte) en `services/auth/tests/unit/application/roles.test.ts`
+- [x] T069 [P] [US7] Prueba de integración de `PUT /users/{userId}/role` (200, 400, 401, 403, 404) y del seed al arrancar en `services/auth/tests/integration/roles.test.ts`
+- [x] T070 [P] [US7] Pruebas unitarias de `list-security-events` (solo Dirección, filtros por usuario, tipo y rango de fechas, paginación por cursor) en `services/auth/tests/unit/application/list-security-events.test.ts`
+- [x] T071 [P] [US7] Prueba de integración de `GET /security-events` (200 con filtros combinados y paginación, 400 con filtros inválidos, 401, 403 para estudiante y docente) en `services/auth/tests/integration/security-events.test.ts`
 
 ### Implementation for User Story 7
 
-- [ ] T072 [P] [US7] Implementar el repositorio de cambios de rol en `services/auth/src/infrastructure/prisma/role-change-repository.ts` (`data-model.md` `role_changes.from_role`, `role_changes.to_role`, `role_changes.changed_by`)
-- [ ] T073 [US7] Implementar los casos de uso `change-role` y `seed-director` en `services/auth/src/application/use-cases/` y ejecutar el seed al arrancar desde `services/auth/src/main.ts` (no registrar la contraseña en logs)
-- [ ] T074 [US7] Implementar el middleware `requireRole` y la ruta `PUT /users/{userId}/role` en `services/auth/src/http/{middleware/require-role.ts,routes/admin.routes.ts}`, validando `params` (uuid) y `body` (rol) con los esquemas Zod de `services/auth/src/http/schemas/admin.ts`, con evento `role_changed` en `AuditLog` (`data-model.md` `security_events.type`)
-- [ ] T075 [P] [US7] Implementar `SecurityEventRepository` (consulta paginada con filtros, por el cliente `read` con respaldo al primario; `data-model.md` `security_events.type`, `security_events.ip`, `security_events.request_id`, `security_events.created_at`) en `services/auth/src/infrastructure/prisma/security-event-repository.ts`
-- [ ] T076 [US7] Implementar el caso de uso `list-security-events` y la ruta `GET /security-events` (solo Dirección) en `services/auth/src/application/use-cases/list-security-events.ts` y `services/auth/src/http/routes/admin.routes.ts`, con esquema Zod de `query` (`userId`, `type`, `from`, `to`, `limit` ≤ 100, `cursor`) en `services/auth/src/http/schemas/admin.ts`
+- [x] T072 [P] [US7] Implementar el repositorio de cambios de rol en `services/auth/src/infrastructure/prisma/role-change-repository.ts` (`data-model.md` `role_changes.from_role`, `role_changes.to_role`, `role_changes.changed_by`)
+- [x] T073 [US7] Implementar los casos de uso `change-role` y `seed-director` en `services/auth/src/application/use-cases/` y ejecutar el seed al arrancar desde `services/auth/src/main.ts` (no registrar la contraseña en logs)
+- [x] T074 [US7] Implementar el middleware `requireRole` y la ruta `PUT /users/{userId}/role` en `services/auth/src/http/{middleware/require-role.ts,routes/admin.routes.ts}`, validando `params` (uuid) y `body` (rol) con los esquemas Zod de `services/auth/src/http/schemas/admin.ts`, con evento `role_changed` en `AuditLog` (`data-model.md` `security_events.type`)
+- [x] T075 [P] [US7] Implementar `SecurityEventRepository` (consulta paginada con filtros, por el cliente `read` con respaldo al primario; `data-model.md` `security_events.type`, `security_events.ip`, `security_events.request_id`, `security_events.created_at`) en `services/auth/src/infrastructure/prisma/security-event-repository.ts`
+- [x] T076 [US7] Implementar el caso de uso `list-security-events` y la ruta `GET /security-events` (solo Dirección) en `services/auth/src/application/use-cases/list-security-events.ts` y `services/auth/src/http/routes/admin.routes.ts`, con esquema Zod de `query` (`userId`, `type`, `from`, `to`, `limit` ≤ 100, `cursor`) en `services/auth/src/http/schemas/admin.ts`
 
 **Checkpoint**: US7 funciona; las rutas de administración quedan protegidas
 

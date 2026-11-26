@@ -1,7 +1,14 @@
 import type { AuditLog, SecurityEventInput } from '../../application/ports/audit-log.js';
+import type { Page } from '../../application/ports/session-history-repository.js';
+import type {
+  SecurityEventFilter,
+  SecurityEventRecord,
+  SecurityEventRepository,
+} from '../../application/ports/security-event-repository.js';
 import type { Clients, AuthPrismaClient } from './client.js';
+import { encodeCursor, requireCursor } from './cursor.js';
 
-/** Registra eventos de seguridad (data-model.md security_events). La consulta llega en US7. */
+/** Registra eventos de seguridad (data-model.md security_events).  */
 export class PrismaAuditLog implements AuditLog {
   constructor(private readonly db: Clients<AuthPrismaClient>) {}
 
@@ -32,4 +39,49 @@ export function sanitize(
     else out[k] = JSON.stringify(v);
   }
   return out;
+}
+
+/** Consulta paginada de eventos (US7). Es una lectura que no decide accesos: usa el cliente `read`. */
+export class PrismaSecurityEventRepository implements SecurityEventRepository {
+  constructor(private readonly db: Clients<AuthPrismaClient>) {}
+
+  async list(
+    filter: SecurityEventFilter,
+    opts: { limit: number; cursor?: string },
+  ): Promise<Page<SecurityEventRecord>> {
+    const cur = requireCursor(opts.cursor);
+    const rows = await this.db.read.securityEvent.findMany({
+      where: {
+        ...(filter.userId ? { userId: filter.userId } : {}),
+        ...(filter.type ? { type: filter.type } : {}),
+        ...(filter.from || filter.to
+          ? {
+              createdAt: {
+                ...(filter.from ? { gte: filter.from } : {}),
+                ...(filter.to ? { lte: filter.to } : {}),
+              },
+            }
+          : {}),
+        ...(cur
+          ? { OR: [{ createdAt: { lt: cur.t } }, { createdAt: cur.t, id: { lt: cur.id } }] }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: opts.limit + 1,
+    });
+    const items = rows.slice(0, opts.limit);
+    const last = items[items.length - 1];
+    return {
+      items: items.map((r) => ({
+        id: r.id,
+        type: r.type as SecurityEventRecord['type'],
+        userId: r.userId,
+        ip: r.ip,
+        requestId: r.requestId,
+        metadata: r.metadata as Record<string, unknown>,
+        createdAt: r.createdAt,
+      })),
+      nextCursor: rows.length > opts.limit && last ? encodeCursor(last) : null,
+    };
+  }
 }

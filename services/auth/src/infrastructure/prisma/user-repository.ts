@@ -9,7 +9,7 @@ import type { AuthPrismaClient, Clients } from './client.js';
 
 type Row = Awaited<ReturnType<AuthPrismaClient['user']['findFirstOrThrow']>>;
 
-const toRecord = (r: Row): UserRecord => ({
+export const toRecord = (r: Row): UserRecord => ({
   id: r.id,
   name: r.name,
   email: r.email,
