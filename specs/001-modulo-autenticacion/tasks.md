@@ -55,7 +55,7 @@
 - [x] T018 Implementar el cliente Prisma con dos clientes, `write` (primario) y `read` (réplica si existe `DATABASE_REPLICA_URL`, con respaldo al primario), que los repositorios reciben por inyección en `services/auth/src/infrastructure/prisma/client.ts`
 - [x] T019 Implementar `AuditLog` sobre Prisma en `services/auth/src/infrastructure/prisma/security-event-repository.ts` (`data-model.md` `security_events.type`, `security_events.metadata`, `security_events.ip`, `security_events.request_id`: nunca guardar contraseñas ni tokens; depende del esquema y del cliente Prisma)
 - [x] T020 Crear la composición de la aplicación: `services/auth/src/container.ts`, middleware de validación Zod y de mapeo de errores en `services/auth/src/http/middleware/`, y actualizar `services/auth/src/http/app.ts` y `services/auth/src/main.ts` (mantiene `GET /health`, añade id de petición y `cookie-parser`); el middleware `validate({ params, query, body })` con Zod es obligatorio en toda ruta
-- [ ] T021 Crear el arnés de integración (Testcontainers de PostgreSQL y Redis, `prisma migrate deploy`, construcción de la app con adaptadores reales, limpieza entre pruebas) en `services/auth/tests/integration/helpers/harness.ts` (depende del esquema y de la composición de la aplicación de esta fase)
+- [x] T021 Crear el arnés de integración (Testcontainers de PostgreSQL y Redis, `prisma migrate deploy`, construcción de la app con adaptadores reales, limpieza entre pruebas) en `services/auth/tests/integration/helpers/harness.ts` (depende del esquema y de la composición de la aplicación de esta fase)
 
 **Checkpoint**: base lista; las historias pueden empezar
 
