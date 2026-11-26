@@ -38,4 +38,10 @@ y escala horizontalmente.
 - `pnpm infra:apps:up` — además, apps y servicios en contenedores (perfil `apps`)
 - `pnpm infra:down`
 
+## Git
+- Los mensajes de commit van **en inglés** con Conventional Commits:
+  `tipo(scope): descripción`, donde el tipo es `feat`, `fix`, `docs`, `test`, `refactor`,
+  `chore`, `ci` o `perf`, y el scope es el servicio (o `web`, `shared`, `infra`).
+- Ejemplo: `feat(auth): add login endpoint`.
+
 Nota: no modificar nada dentro de `.specify/`, `.claude/` ni `.agents/`.
