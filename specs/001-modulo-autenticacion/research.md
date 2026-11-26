@@ -1,0 +1,120 @@
+# Research: Módulo de Autenticación
+
+Las decisiones de base las aprobó el usuario. Aquí se registran su justificación, las
+alternativas y los ajustes necesarios. No quedan incógnitas pendientes.
+
+## R-01 Contraseñas: argon2id
+
+- **Decisión**: `argon2` con argon2id, parámetros OWASP mínimos (m=19 MiB, t=2, p=1), ajustables
+  por variable de entorno. Mínimo de 10 caracteres.
+- **Rationale**: cumple el principio VII. Costo ≈ 20–40 ms por verificación; a 85 inicios/s se
+  necesitan unos 3–4 núcleos, que se obtienen escalando instancias. Se sube `UV_THREADPOOL_SIZE`
+  para no bloquear el bucle de eventos.
+- **Alternativas**: bcrypt (menos resistente a GPU), scrypt (menos soporte), parámetros
+  mayores (más seguros pero encarecen la carga pico).
+
+## R-02 Tokens: JWT RS256 + refresh rotatorio
+
+- **Decisión**: acceso de 15 min en RS256 con `kid`; refresh de 7 días en cookie `httpOnly`,
+  `Secure`, `SameSite=Strict`, `Path=/api/auth`. El refresh es opaco (32 bytes aleatorios) y se
+  guarda como hash SHA-256 en la sesión; cada uso lo rota. Reutilizar un refresh ya rotado
+  cierra la sesión (detección de robo). Vigencia absoluta máxima de 30 días.
+- **JWKS**: `GET /.well-known/jwks.json` (vía gateway `/api/auth/.well-known/jwks.json`) con
+  caché HTTP. La clave privada llega por variable de entorno; se admiten dos claves para rotar.
+- **Rationale**: RS256 permite a otros servicios validar sin secreto compartido.
+- **Alternativas**: HS256 (comparte secreto), sesiones opacas puras (cada servicio consultaría
+  a `auth` en cada petición).
+
+## R-03 Revocación inmediata (derivada de SC-008)
+
+- **Problema**: validar solo la firma deja una sesión cerrada (logout, límite de 2, cambio de
+  contraseña) aceptada hasta 15 min.
+- **Decisión**: el JWT incluye `sid`. `@eis/shared` aporta `auth-guard`, que valida la firma con
+  JWKS y comprueba con un `EXISTS` en Redis que `auth:session:{sub}:{sid}` siga vivo. Es una
+  lectura O(1) sin llamar a `auth`.
+- **Alternativas**: acortar el JWT (más refrescos), lista de revocados (crece sin límite),
+  llamada a `auth` (acopla y no escala).
+- **Riesgo**: si Redis cae, los servicios no pueden verificar; se decide fallar cerrado.
+
+## R-04 Límite de 2 sesiones atómico
+
+- **Decisión**: sorted set `auth:sessions:{uid}` (puntaje = fecha de creación) y script Lua que,
+  en una sola operación, agrega la nueva sesión, expulsa y borra las más antiguas hasta quedar
+  en 2 y devuelve las expulsadas. Claves con hash tag `{uid}` para ser compatibles con Redis
+  Cluster.
+- **Rationale**: elimina condiciones de carrera entre inicios simultáneos (FR-010, SC-004).
+- **Alternativas**: transacciones `WATCH` (reintentos), bloqueo distribuido (más piezas).
+
+## R-05 Fuerza bruta
+
+- **Decisión**: contadores de ventana fija (60 s) por IP y por cuenta; al llegar a 5 se crea una
+  clave de bloqueo de 15 min. La cuenta se identifica por el hash del correo normalizado, de
+  modo que cuentas inexistentes se comportan igual y no se revela su existencia. Un inicio
+  correcto reinicia el contador de la cuenta, no el de la IP. La verificación del bloqueo se
+  hace antes de consultar la base de datos ni calcular argon2.
+- **Alternativas**: ventana deslizante (más complejo, sin beneficio claro).
+- **Riesgo asumido**: un atacante puede bloquear una cuenta ajena; se mitiga porque dura 15 min
+  y la víctima puede restablecer su contraseña (spec, casos límite).
+
+## R-06 Detección de acceso sospechoso
+
+- **Decisión**: `geoip-lite` resuelve país por IP al crear la sesión. Se marca sospechosa si
+  otra sesión activa de la cuenta tiene un país distinto y se creó dentro de una ventana de 1 h
+  (configurable). Ambas sesiones se marcan y se registra el evento; no se bloquea.
+- **Rationale**: sin costo ni llamadas de red. IP privadas o desconocidas no generan marca.
+- **Alternativas**: servicio GeoIP externo (costo y latencia), distancia física (requiere
+  coordenadas fiables).
+- **Nota**: la base de `geoip-lite` se actualiza con la dependencia; la precisión es
+  aproximada y se acepta.
+
+## R-07 Tokens de correo
+
+- **Decisión**: 32 bytes aleatorios codificados en base64url; se guarda su SHA-256, el tipo, la
+  expiración (24 h verificación, 1 h recuperación) y `used_at`. Un solo uso, consumido en una
+  transacción. Al emitir uno nuevo del mismo tipo se invalidan los anteriores.
+- **Alternativas**: JWT firmado (no revocable ni de un solo uso).
+
+## R-08 Historial de sesiones en PostgreSQL
+
+- **Decisión**: Redis es la fuente de verdad de la sesión activa; PostgreSQL registra cada
+  sesión (dispositivo, IP, país, inicio, fin, motivo, marca de sospecha) para FR-011 y FR-022.
+- **Alternativas**: solo Redis (no durable ni consultable a futuro).
+
+## R-09 Correo: puerto EmailSender
+
+- **Decisión**: el adaptador `RedisStreamEmailSender` agrega eventos al stream
+  `notifications:email` (con `MAXLEN ~ 10000`); `notification-worker` los consumirá más
+  adelante. Adaptador `FakeEmailSender` guarda los mensajes en memoria para pruebas. El evento
+  incluye el enlace con el token, por lo que **no se registra en logs**.
+- **Rationale**: desacopla el envío y evita que un fallo de correo bloquee el registro (spec,
+  casos límite).
+
+## R-10 Prisma con PgBouncer
+
+- **Decisión**: la aplicación usa `DATABASE_URL` por PgBouncer (modo transacción, sin
+  sentencias preparadas por sesión). Las migraciones usan `DIRECT_URL` (conexión directa a
+  Postgres). Esquema `auth` con `@@schema("auth")`. Réplica opcional con
+  `DATABASE_REPLICA_URL`.
+- **Pendiente de confirmar al implementar**: la versión vigente de Prisma y su forma de
+  configurar el adaptador de conexión y PgBouncer.
+- **Alternativas**: Drizzle o Kysely (el usuario eligió Prisma).
+
+## R-11 Seed de la primera cuenta Dirección
+
+- **Decisión**: al arrancar, si no existe ninguna cuenta Dirección y están definidas
+  `SEED_DIRECTOR_NAME`, `SEED_DIRECTOR_EMAIL` y `SEED_DIRECTOR_PASSWORD`, se crea con el correo
+  ya verificado. Es idempotente. Si faltan, se registra una advertencia. La contraseña no se
+  registra en logs.
+
+## R-12 Rol verificado en el token
+
+- **Decisión**: el JWT lleva `role` y `ev` (correo verificado). Tras verificar el correo o
+  cambiar el rol, el cliente debe refrescar para recibir los nuevos valores; los servicios de
+  compra deben exigir `ev=true`.
+
+## R-13 Pruebas
+
+- **Decisión**: Vitest con umbrales de cobertura del 70 % solo sobre `src/domain` y
+  `src/application`; Supertest contra la app real con Testcontainers (PostgreSQL con
+  migraciones aplicadas y Redis). Adaptadores falsos en las unitarias. La carga se medirá luego
+  en `tests/load` contra SC-003.
