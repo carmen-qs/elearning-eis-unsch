@@ -1,5 +1,6 @@
 import { DomainError } from '../../domain/errors.js';
 import { normalizeEmail } from '../../domain/email-normalizer.js';
+import { findConflictingSessions } from '../../domain/suspicious-access.js';
 import { deviceLabel, encodeRefreshToken } from '../../domain/session.js';
 import type { UserRecord } from '../ports/user-repository.js';
 import type { Deps, RequestContext } from './deps.js';
@@ -143,6 +144,8 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
     await deps.sessionHistory.close([sid], reason, deps.clock.now());
   }
 
+  await flagSuspiciousAccess(deps, { userId: user.id, sid, country, now, input });
+
   const access = await deps.tokens.signAccess({
     sub: user.id,
     sid,
@@ -163,4 +166,49 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
     refreshToken: encodeRefreshToken(user.id, sid, refresh.token),
     evictedSessions: evicted.map((e) => ({ id: e.sid, device: e.device, createdAt: e.createdAt })),
   };
+}
+
+/**
+ * US6 (FR-012): si otra sesión activa de la cuenta está en un país distinto dentro de la ventana,
+ * se marcan ambas (Redis e historial) y se audita. No bloquea el inicio de sesión.
+ */
+async function flagSuspiciousAccess(
+  deps: Deps,
+  args: {
+    userId: string;
+    sid: string;
+    country: string | null;
+    now: Date;
+    input: RequestContext;
+  },
+): Promise<void> {
+  const { userId, sid, country, now, input } = args;
+  if (!country) return;
+  const active = await deps.sessions.listActive(userId);
+  const current = active.find((a) => a.sid === sid);
+  if (!current) return; // ya fue expulsada por otro inicio simultáneo
+  const conflicts = findConflictingSessions(
+    { id: sid, country, createdAt: current.createdAt },
+    active.map((a) => ({ id: a.sid, country: a.country, createdAt: a.createdAt })),
+    deps.suspiciousWindowMs,
+  );
+  if (conflicts.length === 0) return;
+
+  const ids = [sid, ...conflicts];
+  await Promise.all(ids.map((id) => deps.sessions.markSuspicious(userId, id)));
+  await deps.sessionHistory.markSuspicious(ids, now);
+  await deps.audit.record({
+    type: 'session_suspicious',
+    userId,
+    ip: input.ip,
+    requestId: input.requestId,
+    metadata: {
+      sessionId: sid,
+      conflictingSessionIds: conflicts.join(','),
+      countries: [
+        country,
+        ...conflicts.map((id) => active.find((a) => a.sid === id)?.country),
+      ].join(','),
+    },
+  });
 }

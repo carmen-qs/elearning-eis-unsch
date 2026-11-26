@@ -14,7 +14,7 @@ import { MAX_ACTIVE_SESSIONS } from './domain/session.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { ConfigError, type Config } from './infrastructure/config.js';
 import { RedisStreamEmailSender } from './infrastructure/email/redis-stream-email-sender.js';
-import { NullGeoLocator } from './infrastructure/geoip/null-geo-locator.js';
+import { GeoipLiteLocator } from './infrastructure/geoip/geoip-lite-locator.js';
 import {
   createPrismaClients,
   disconnectClients,
@@ -75,7 +75,7 @@ export async function buildContainer(config: Config): Promise<Container> {
     sessions: new RedisSessionStore(redis),
     sessionHistory: new PrismaSessionHistoryRepository(db),
     tokens,
-    geo: new NullGeoLocator(),
+    geo: new GeoipLiteLocator(),
     roleChanges: new PrismaRoleChangeRepository(db),
     securityEvents: new PrismaSecurityEventRepository(db),
     suspiciousWindowMs: config.suspiciousWindowMinutes * 60_000,

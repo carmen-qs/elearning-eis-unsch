@@ -224,17 +224,17 @@
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T077 [P] [US6] Pruebas unitarias de la regla de acceso sospechoso (países distintos dentro de la ventana, IP privada o desconocida no marca, no bloquea) en `services/auth/tests/unit/domain/suspicious-access.test.ts`
-- [ ] T078 [P] [US6] Pruebas unitarias de `login` que marca ambas sesiones y de `list-sessions` (paginación por cursor) en `services/auth/tests/unit/application/suspicious-and-list-sessions.test.ts`
-- [ ] T079 [P] [US6] Prueba de integración del adaptador GeoIP con IP públicas conocidas en `services/auth/tests/integration/geoip.test.ts`
-- [ ] T080 [P] [US6] Prueba de integración de `GET /users/{userId}/sessions` (200, 401, 403, 404; muestra dispositivo, IP, fechas y marca) en `services/auth/tests/integration/list-sessions.test.ts`
+- [x] T077 [P] [US6] Pruebas unitarias de la regla de acceso sospechoso (países distintos dentro de la ventana, IP privada o desconocida no marca, no bloquea) en `services/auth/tests/unit/domain/suspicious-access.test.ts`
+- [x] T078 [P] [US6] Pruebas unitarias de `login` que marca ambas sesiones y de `list-sessions` (paginación por cursor) en `services/auth/tests/unit/application/suspicious-and-list-sessions.test.ts`
+- [x] T079 [P] [US6] Prueba de integración del adaptador GeoIP con IP públicas conocidas en `services/auth/tests/integration/geoip.test.ts`
+- [x] T080 [P] [US6] Prueba de integración de `GET /users/{userId}/sessions` (200, 401, 403, 404; muestra dispositivo, IP, fechas y marca) en `services/auth/tests/integration/list-sessions.test.ts`
 
 ### Implementation for User Story 6
 
-- [ ] T081 [P] [US6] Implementar la regla pura en `services/auth/src/domain/suspicious-access.ts` (ventana de 1 h configurable; `data-model.md` `sessions.suspicious`, `sessions.suspicious_at`)
-- [ ] T082 [P] [US6] Implementar `GeoLocator` con `geoip-lite` en `services/auth/src/infrastructure/geoip/geoip-lite-locator.ts` (`data-model.md` `sessions.country`)
-- [ ] T083 [US6] Marcar ambas sesiones en Redis y en el historial y registrar `session_suspicious` desde `services/auth/src/application/use-cases/login.ts`
-- [ ] T084 [US6] Implementar el caso de uso `list-sessions` (que invoca antes `reconcile-expired-sessions`), la consulta paginada con esquema Zod de `query` en `services/auth/src/http/schemas/admin.ts`, en `services/auth/src/infrastructure/prisma/session-history-repository.ts` y la ruta `GET /users/{userId}/sessions` en `services/auth/src/http/routes/admin.routes.ts` (solo Dirección)
+- [x] T081 [P] [US6] Implementar la regla pura en `services/auth/src/domain/suspicious-access.ts` (ventana de 1 h configurable; `data-model.md` `sessions.suspicious`, `sessions.suspicious_at`)
+- [x] T082 [P] [US6] Implementar `GeoLocator` con `geoip-lite` en `services/auth/src/infrastructure/geoip/geoip-lite-locator.ts` (`data-model.md` `sessions.country`)
+- [x] T083 [US6] Marcar ambas sesiones en Redis y en el historial y registrar `session_suspicious` desde `services/auth/src/application/use-cases/login.ts`
+- [x] T084 [US6] Implementar el caso de uso `list-sessions` (que invoca antes `reconcile-expired-sessions`), la consulta paginada con esquema Zod de `query` en `services/auth/src/http/schemas/admin.ts`, en `services/auth/src/infrastructure/prisma/session-history-repository.ts` y la ruta `GET /users/{userId}/sessions` en `services/auth/src/http/routes/admin.routes.ts` (solo Dirección)
 
 **Checkpoint**: todas las historias funcionan de forma independiente
 
