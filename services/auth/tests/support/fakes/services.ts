@@ -149,6 +149,9 @@ export class FakeSessionStore implements SessionStore {
   async exists(userId: string, sid: string) {
     return this.sessions.has(this.k(userId, sid));
   }
+  async wasEvicted(_userId: string, sid: string) {
+    return this.evictedSids.has(sid);
+  }
   async get(userId: string, sid: string) {
     return this.sessions.get(this.k(userId, sid)) ?? null;
   }

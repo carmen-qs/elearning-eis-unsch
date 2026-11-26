@@ -10,6 +10,8 @@ export interface RefreshResult {
 }
 
 const CLOSED = 'Tu sesión ya no es válida. Inicia sesión de nuevo.';
+const EVICTED =
+  'Tu sesión se cerró porque iniciaste sesión en otro dispositivo. Vuelve a ingresar.';
 
 /**
  * Renueva el acceso y rota el refresh. Reutilizar un refresh ya rotado indica robo: se cierra la
@@ -23,7 +25,12 @@ export async function refresh(
   if (!parsed) throw new DomainError('SESSION_CLOSED', CLOSED);
   const { userId, sid, token } = parsed;
 
-  if (!(await deps.sessions.exists(userId, sid))) throw new DomainError('SESSION_CLOSED', CLOSED);
+  if (!(await deps.sessions.exists(userId, sid))) {
+    if (await deps.sessions.wasEvicted(userId, sid)) {
+      throw new DomainError('SESSION_EVICTED', EVICTED);
+    }
+    throw new DomainError('SESSION_CLOSED', CLOSED);
+  }
   const user = await deps.users.findById(userId);
   if (!user) {
     await deps.sessions.revoke(userId, sid);

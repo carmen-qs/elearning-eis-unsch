@@ -1,6 +1,7 @@
-import { sessionKey, sessionsKey, type Redis } from '@eis/shared';
+import { evictedKey, sessionKey, sessionsKey, type Redis } from '@eis/shared';
 import type {
   ActiveSession,
+  EvictedSession,
   RefreshResult,
   SessionStore,
 } from '../../application/ports/session-store.js';
@@ -10,6 +11,9 @@ import {
   SESSION_MAX_AGE_SECONDS,
 } from '../../domain/session.js';
 import { CREATE_SESSION, ROTATE_REFRESH } from './lua/create-session.js';
+
+/** La marca de expulsión dura 1 día (contracts/redis-and-events.md). */
+const EVICTED_MARK_TTL_SECONDS = 86_400;
 
 const toSession = (userId: string, sid: string, h: Record<string, string>): ActiveSession => ({
   sid,
@@ -26,16 +30,19 @@ const toSession = (userId: string, sid: string, h: Record<string, string>): Acti
 export class RedisSessionStore implements SessionStore {
   constructor(private readonly redis: Redis) {}
 
-  // `_maxActive`: el límite de 2 sesiones lo aplica el script Lua a partir de US3.
-  async create(s: ActiveSession, _maxActive: number) {
-    await this.redis.eval(
+  /** Crea la sesión y expulsa, de forma atómica (script Lua), las más antiguas hasta dejar `maxActive`. */
+  async create(s: ActiveSession, maxActive: number) {
+    const flat = (await this.redis.eval(
       CREATE_SESSION,
       2,
       sessionsKey(s.userId),
       sessionKey(s.userId, s.sid),
       s.sid,
-      s.createdAt.getTime(),
       REFRESH_TTL_SECONDS,
+      maxActive,
+      sessionKey(s.userId, ''),
+      evictedKey(s.userId, ''),
+      EVICTED_MARK_TTL_SECONDS,
       'userId',
       s.userId,
       'ip',
@@ -52,8 +59,20 @@ export class RedisSessionStore implements SessionStore {
       '',
       'suspicious',
       s.suspicious ? '1' : '0',
-    );
-    return { evicted: [] as ActiveSession[] };
+    )) as string[];
+    const evicted: EvictedSession[] = [];
+    for (let i = 0; i < flat.length; i += 3) {
+      evicted.push({
+        sid: flat[i]!,
+        device: flat[i + 1] ?? '',
+        createdAt: new Date(Number(flat[i + 2])),
+      });
+    }
+    return { evicted };
+  }
+
+  async wasEvicted(userId: string, sid: string) {
+    return (await this.redis.exists(evictedKey(userId, sid))) === 1;
   }
 
   async exists(userId: string, sid: string) {

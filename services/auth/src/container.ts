@@ -9,6 +9,7 @@ import {
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
 import type { Deps } from './application/use-cases/deps.js';
+import { MAX_ACTIVE_SESSIONS } from './domain/session.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { ConfigError, type Config } from './infrastructure/config.js';
 import { RedisStreamEmailSender } from './infrastructure/email/redis-stream-email-sender.js';
@@ -67,8 +68,7 @@ export async function buildContainer(config: Config): Promise<Container> {
     sessionHistory: new PrismaSessionHistoryRepository(db),
     tokens,
     geo: new NullGeoLocator(),
-    // US3 lo fija en 2 junto con el script Lua de expulsión.
-    maxActiveSessions: Number.MAX_SAFE_INTEGER,
+    maxActiveSessions: MAX_ACTIVE_SESSIONS,
     newId: randomUUID,
   };
 

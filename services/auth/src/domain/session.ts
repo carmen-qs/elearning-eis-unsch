@@ -8,6 +8,9 @@ export const SESSION_END_REASONS = [
 ] as const;
 export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
 
+/** FR-009: máximo de sesiones activas por cuenta. */
+export const MAX_ACTIVE_SESSIONS = 2;
+
 /** Token de acceso 15 min; refresh 7 días deslizantes con tope absoluto de 30 días (research R-02). */
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_SECONDS = 7 * 24 * 3600;

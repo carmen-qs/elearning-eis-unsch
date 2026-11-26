@@ -10,13 +10,18 @@ export interface ActiveSession {
 }
 
 /** `grace`: reutilización dentro de la ventana de gracia; se emite acceso sin rotar. */
+/** Datos de una sesión expulsada por el límite, para avisar al usuario y cerrar su historial. */
+export type EvictedSession = Pick<ActiveSession, 'sid' | 'device' | 'createdAt'>;
+
 export type RefreshResult = 'ok' | 'grace' | 'reused' | 'missing';
 
 /** Sesiones activas (Redis). Ver contracts/redis-and-events.md. */
 export interface SessionStore {
   /** Crea la sesión de forma atómica; expulsa las más antiguas hasta quedar en `maxActive`. */
-  create(session: ActiveSession, maxActive: number): Promise<{ evicted: ActiveSession[] }>;
+  create(session: ActiveSession, maxActive: number): Promise<{ evicted: EvictedSession[] }>;
   exists(userId: string, sid: string): Promise<boolean>;
+  /** La sesión fue expulsada por el límite de sesiones (marca de 1 día). */
+  wasEvicted(userId: string, sid: string): Promise<boolean>;
   get(userId: string, sid: string): Promise<ActiveSession | null>;
   listActive(userId: string): Promise<ActiveSession[]>;
   revoke(userId: string, sid: string): Promise<boolean>;

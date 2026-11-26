@@ -129,16 +129,16 @@
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T050 [P] [US3] Pruebas unitarias de `login` con expulsión (tercera sesión cierra la más antigua; con 1 sesión no expulsa; `evictedSessions` informado) en `services/auth/tests/unit/application/login-session-limit.test.ts`
-- [ ] T051 [P] [US3] Prueba de integración del script Lua con Redis real: concurrencia de 10 inicios simultáneos → ≤ 2 activas (SC-004) en `services/auth/tests/integration/session-limit.concurrent.test.ts`
-- [ ] T052 [P] [US3] Prueba de integración: la sesión expulsada recibe 401 `SESSION_EVICTED` con mensaje en español, y `evictedSessions` aparece en la respuesta de `/login` en `services/auth/tests/integration/session-evicted.test.ts`
+- [x] T050 [P] [US3] Pruebas unitarias de `login` con expulsión (tercera sesión cierra la más antigua; con 1 sesión no expulsa; `evictedSessions` informado) en `services/auth/tests/unit/application/login-session-limit.test.ts`
+- [x] T051 [P] [US3] Prueba de integración del script Lua con Redis real: concurrencia de 10 inicios simultáneos → ≤ 2 activas (SC-004) en `services/auth/tests/integration/session-limit.concurrent.test.ts`
+- [x] T052 [P] [US3] Prueba de integración: la sesión expulsada recibe 401 `SESSION_EVICTED` con mensaje en español, y `evictedSessions` aparece en la respuesta de `/login` en `services/auth/tests/integration/session-evicted.test.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T053 [US3] Ampliar el script Lua `create_session` para expulsar las más antiguas hasta quedar en 2, borrar sus hashes y dejar una marca `auth:evicted:{uid}:{sid}` (TTL 1 día) en `services/auth/src/infrastructure/redis/lua/create-session.lua` y `services/auth/src/infrastructure/redis/session-store.ts`
-- [ ] T054 [US3] Actualizar `auth-guard` para responder 401 `SESSION_EVICTED` cuando exista la marca, en `packages/shared/src/auth-guard.ts`
-- [ ] T055 [US3] Cerrar en el historial las sesiones expulsadas (`sessions.end_reason` = `limit_exceeded`, `sessions.ended_at`) y registrar `session_evicted` desde `services/auth/src/application/use-cases/login.ts`
-- [ ] T056 [P] [US3] Documentar la marca `auth:evicted` en `specs/001-modulo-autenticacion/contracts/redis-and-events.md`
+- [x] T053 [US3] Ampliar el script Lua `create_session` para expulsar las más antiguas hasta quedar en 2, borrar sus hashes y dejar una marca `auth:evicted:{uid}:{sid}` (TTL 1 día) en `services/auth/src/infrastructure/redis/lua/create-session.lua` y `services/auth/src/infrastructure/redis/session-store.ts`
+- [x] T054 [US3] Actualizar `auth-guard` para responder 401 `SESSION_EVICTED` cuando exista la marca, en `packages/shared/src/auth-guard.ts`
+- [x] T055 [US3] Cerrar en el historial las sesiones expulsadas (`sessions.end_reason` = `limit_exceeded`, `sessions.ended_at`) y registrar `session_evicted` desde `services/auth/src/application/use-cases/login.ts`
+- [x] T056 [P] [US3] Documentar la marca `auth:evicted` en `specs/001-modulo-autenticacion/contracts/redis-and-events.md`
 
 **Checkpoint**: US3 funciona sin romper US1 ni US2
 

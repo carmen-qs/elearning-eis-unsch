@@ -5,22 +5,32 @@ Todas las claves de un usuario comparten el hash tag `{uid}` (las llaves son lit
 `sessionKey` y `sessionsKey` de `@eis/shared` construyen estas claves; `auth-guard` y `auth`
 usan las mismas.
 
-| Clave                                | Tipo                                | TTL                         | Uso                                                                                                 |
-| ------------------------------------ | ----------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
-| `auth:sessions:{uid}`                | ZSET (sid, puntaje = created_at ms) | 30 d                        | sesiones activas; máximo 2                                                                          |
-| `auth:session:{uid}:{sid}`           | HASH                                | 7 d (deslizante), tope 30 d | `refreshHash`, `prevRefreshHash`, `rotatedAt`, `ip`, `country`, `device`, `createdAt`, `suspicious` |
-| `auth:fail:ip:{ip}`                  | contador                            | 60 s                        | intentos fallidos por IP                                                                            |
-| `auth:fail:acct:{sha256(email)}`     | contador                            | 60 s                        | intentos fallidos por cuenta                                                                        |
-| `auth:lock:ip:{ip}`                  | cadena                              | 900 s                       | IP bloqueada                                                                                        |
-| `auth:lock:acct:{sha256(email)}`     | cadena                              | 900 s                       | cuenta bloqueada                                                                                    |
-| `auth:resend:{tipo}:{sha256(email)}` | contador                            | 1 h                         | límite de reenvíos (3 por hora)                                                                     |
+| Clave                                | Tipo                                | TTL                         | Uso                                                                                                      |
+| ------------------------------------ | ----------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `auth:sessions:{uid}`                | ZSET (sid, puntaje = created_at ms) | 30 d                        | sesiones activas; máximo 2                                                                               |
+| `auth:session:{uid}:{sid}`           | HASH                                | 7 d (deslizante), tope 30 d | `refreshHash`, `prevRefreshHash`, `rotatedAt`, `ip`, `country`, `device`, `createdAt`, `suspicious`      |
+| `auth:evicted:{uid}:{sid}`           | cadena (`1`)                        | 1 d                         | marca de sesión expulsada por el límite de 2; hace que el guard y `/refresh` respondan `SESSION_EVICTED` |
+| `auth:fail:ip:{ip}`                  | contador                            | 60 s                        | intentos fallidos por IP                                                                                 |
+| `auth:fail:acct:{sha256(email)}`     | contador                            | 60 s                        | intentos fallidos por cuenta                                                                             |
+| `auth:lock:ip:{ip}`                  | cadena                              | 900 s                       | IP bloqueada                                                                                             |
+| `auth:lock:acct:{sha256(email)}`     | cadena                              | 900 s                       | cuenta bloqueada                                                                                         |
+| `auth:resend:{tipo}:{sha256(email)}` | contador                            | 1 h                         | límite de reenvíos (3 por hora)                                                                          |
 
 ## Script Lua `create_session`
 
-- **Entrada**: clave del ZSET, prefijo de sesión, `sid`, `now`, máximo (2), TTL, campos del hash.
-- **Pasos atómicos**: `ZADD`; `HSET` y `EXPIRE` de la sesión; mientras `ZCARD` > máximo, tomar
-  el menor (`ZPOPMIN`), `DEL` de su hash y acumularlo.
-- **Salida**: lista de `sid` expulsados (para avisar y cerrar su historial en PostgreSQL).
+Aplica el límite de 2 sesiones activas de forma atómica (FR-009, FR-010): Redis ejecuta el script
+sin intercalar otras órdenes, así que inicios de sesión simultáneos de una cuenta se serializan.
+
+- **Claves**: `auth:sessions:{uid}` (ZSET) y `auth:session:{uid}:{sid}` (HASH nuevo).
+- **Argumentos**: `sid`, TTL de la sesión, máximo (2), prefijos de sesión y de marca, TTL de la
+  marca y los campos del hash.
+- **Pasos atómicos**:
+  1. Quitar del ZSET los `sid` cuyo hash ya venció por TTL.
+  2. `ZADD` con el reloj de Redis (microsegundos) como puntaje, `HSET` y `EXPIRE` de la sesión.
+  3. Mientras `ZCARD` > máximo: `ZPOPMIN` (la más antigua), leer su `device` y `createdAt`,
+     `DEL` de su hash y `SET auth:evicted:{uid}:{sid} 1 EX 86400`.
+- **Salida**: lista plana `[sid, device, createdAt, ...]` de las sesiones expulsadas, para avisar al
+  usuario y cerrar su historial en PostgreSQL (`limit_exceeded`).
 
 ## Stream `notifications:email`
 

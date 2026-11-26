@@ -5,6 +5,8 @@ import { AppError } from './app-error.js';
 /** Claves de Redis de sesiones (contracts/redis-and-events.md). `{uid}` es un hash tag de Redis Cluster. */
 export const sessionsKey = (uid: string) => `auth:sessions:{${uid}}`;
 export const sessionKey = (uid: string, sid: string) => `auth:session:{${uid}}:${sid}`;
+/** Marca (1 día) que deja el login que expulsa una sesión por el límite de 2. */
+export const evictedKey = (uid: string, sid: string) => `auth:evicted:{${uid}}:${sid}`;
 
 export type AuthRole = 'student' | 'teacher' | 'director';
 
@@ -96,22 +98,37 @@ export function createAuthGuard(opts: AuthGuardOptions): RequestHandler {
       return next(new AppError('El token de acceso no es válido', 401, 'TOKEN_INVALID'));
     }
 
+    const redisUnavailable = () => {
+      res.setHeader('Retry-After', '5');
+      return new AppError(
+        'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    };
+    const existsKey = (key: string) => withTimeout(opts.redis.exists(key), timeoutMs);
+
     let alive: number;
     try {
-      alive = await withTimeout(opts.redis.exists(sessionKey(ctx.sub, ctx.sid)), timeoutMs);
+      alive = await existsKey(sessionKey(ctx.sub, ctx.sid));
     } catch {
-      res.setHeader('Retry-After', '5');
-      return next(
-        new AppError(
-          'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
-          503,
-          'SERVICE_UNAVAILABLE',
-        ),
-      );
+      return next(redisUnavailable());
     }
     if (alive === 0) {
+      let evicted: number;
+      try {
+        evicted = await existsKey(evictedKey(ctx.sub, ctx.sid));
+      } catch {
+        return next(redisUnavailable());
+      }
       return next(
-        new AppError('Tu sesión fue cerrada. Inicia sesión de nuevo.', 401, 'SESSION_CLOSED'),
+        evicted === 1
+          ? new AppError(
+              'Tu sesión se cerró porque iniciaste sesión en otro dispositivo. Vuelve a ingresar.',
+              401,
+              'SESSION_EVICTED',
+            )
+          : new AppError('Tu sesión fue cerrada. Inicia sesión de nuevo.', 401, 'SESSION_CLOSED'),
       );
     }
 

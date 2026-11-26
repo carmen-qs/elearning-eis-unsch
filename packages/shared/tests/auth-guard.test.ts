@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppError } from '../src/app-error.js';
 import {
   createAuthGuard,
+  evictedKey,
   requireVerifiedEmail,
   sessionKey,
   sessionsKey,
@@ -173,6 +174,43 @@ describe('auth-guard', () => {
     });
     expect((await run(guard, { path: '/publico/x' })).error).toBeUndefined();
     expect((await run(guard, { path: '/privado' })).error).toMatchObject({ statusCode: 401 });
+  });
+});
+
+describe('auth-guard: sesión expulsada por el límite de 2 (US3)', () => {
+  it('la marca de expulsión usa el mismo hash tag que la sesión', () => {
+    expect(evictedKey(sub, sid)).toBe(`auth:evicted:{${sub}}:${sid}`);
+  });
+
+  it('sin sesión pero con marca de expulsión responde 401 SESSION_EVICTED', async () => {
+    const redis = { exists: vi.fn(async (k: string) => (k === evictedKey(sub, sid) ? 1 : 0)) };
+    const guard = createAuthGuard({ keys, redis });
+    const { error } = await run(guard, { authorization: `Bearer ${await sign()}` });
+    expect(error).toMatchObject({ statusCode: 401, code: 'SESSION_EVICTED' });
+    expect(String((error as Error).message)).toMatch(/otro dispositivo/);
+  });
+
+  it('sin sesión ni marca sigue siendo SESSION_CLOSED', async () => {
+    const guard = createAuthGuard({ keys, redis: { exists: vi.fn(async () => 0) } });
+    const { error } = await run(guard, { authorization: `Bearer ${await sign()}` });
+    expect(error).toMatchObject({ statusCode: 401, code: 'SESSION_CLOSED' });
+  });
+
+  it('con la sesión viva no consulta la marca', async () => {
+    const redis = { exists: vi.fn(async () => 1) };
+    const guard = createAuthGuard({ keys, redis });
+    await run(guard, { authorization: `Bearer ${await sign()}` });
+    expect(redis.exists).toHaveBeenCalledTimes(1);
+  });
+
+  it('si Redis falla al consultar la marca, responde 503 (falla cerrada)', async () => {
+    let calls = 0;
+    const redis = {
+      exists: vi.fn(async () => (++calls === 1 ? 0 : Promise.reject(new Error('caído')))),
+    };
+    const guard = createAuthGuard({ keys, redis });
+    const { error } = await run(guard, { authorization: `Bearer ${await sign()}` });
+    expect(error).toMatchObject({ statusCode: 503, code: 'SERVICE_UNAVAILABLE' });
   });
 });
 

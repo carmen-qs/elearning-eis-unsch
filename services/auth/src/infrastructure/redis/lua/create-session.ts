@@ -1,15 +1,40 @@
 /**
- * Crea la sesión de forma atómica: la agrega al ZSET del usuario y escribe su HASH con TTL.
- * KEYS[1]=auth:sessions:{uid}  KEYS[2]=auth:session:{uid}:sid
- * ARGV[1]=sid ARGV[2]=createdAt(ms) ARGV[3]=ttl(s) ARGV[4..]=campo/valor del hash
- * (US3 amplía este script para expulsar las sesiones más antiguas hasta el máximo.)
+ * Crea la sesión de forma atómica y expulsa las más antiguas hasta dejar `max` (FR-009, FR-010).
+ * Al ejecutarse como un único script en Redis, inicios de sesión simultáneos de la misma cuenta
+ * se serializan: nunca hay más de `max` sesiones activas.
+ *
+ * KEYS[1]=auth:sessions:{uid} (ZSET)  KEYS[2]=auth:session:{uid}:sid (HASH nuevo)
+ * ARGV: 1=sid 2=ttl(s) 3=max 4=prefijo de sesión 5=prefijo de marca de expulsión
+ *       6=ttl de la marca(s) 7..=campo/valor del hash
+ * Devuelve [sid, device, createdAt, ...] por cada sesión expulsada.
+ *
+ * El puntaje del ZSET usa el reloj de Redis (microsegundos): así el orden "más antigua" es
+ * coherente aunque las instancias de la aplicación tengan relojes distintos.
  */
 export const CREATE_SESSION = `
-redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+for _, m in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+  if redis.call('EXISTS', ARGV[4] .. m) == 0 then redis.call('ZREM', KEYS[1], m) end
+end
+local t = redis.call('TIME')
+local score = tonumber(t[1]) * 1000000 + tonumber(t[2])
+redis.call('ZADD', KEYS[1], score, ARGV[1])
 redis.call('EXPIRE', KEYS[1], 2592000)
-redis.call('HSET', KEYS[2], unpack(ARGV, 4))
-redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
-return {}
+redis.call('HSET', KEYS[2], unpack(ARGV, 7))
+redis.call('EXPIRE', KEYS[2], tonumber(ARGV[2]))
+local evicted = {}
+local max = tonumber(ARGV[3])
+while redis.call('ZCARD', KEYS[1]) > max do
+  local popped = redis.call('ZPOPMIN', KEYS[1])
+  local sid = popped[1]
+  local key = ARGV[4] .. sid
+  local h = redis.call('HMGET', key, 'device', 'createdAt')
+  redis.call('DEL', key)
+  redis.call('SET', ARGV[5] .. sid, '1', 'EX', tonumber(ARGV[6]))
+  evicted[#evicted + 1] = sid
+  evicted[#evicted + 1] = h[1] or ''
+  evicted[#evicted + 1] = h[2] or ''
+end
+return evicted
 `;
 
 /**

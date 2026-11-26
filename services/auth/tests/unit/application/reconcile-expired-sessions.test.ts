@@ -18,6 +18,32 @@ describe('reconcileExpiredSessions', () => {
     expect(rec.endedAt).toEqual(s.clock.now());
   });
 
+  it('si la sesión fue expulsada por el límite (marca de expulsión), la cierra con limit_exceeded y no con expired', async () => {
+    // Carrera: otro login arranca y concilia antes de que el que expulsó cierre la fila del historial.
+    const s = makeDeps();
+    const user = await seedUser(s);
+    await s.sessionHistory.open({
+      id: 'evicted-sid',
+      userId: user.id,
+      device: 'x',
+      ip: '1.1.1.1',
+      country: null,
+      createdAt: s.clock.now(),
+    });
+    await s.sessionHistory.open({
+      id: 'expired-sid',
+      userId: user.id,
+      device: 'x',
+      ip: '1.1.1.1',
+      country: null,
+      createdAt: s.clock.now(),
+    });
+    s.sessions.evictedSids.add('evicted-sid');
+    await reconcileExpiredSessions(s.deps, user.id);
+    expect(s.sessionHistory.records.get('evicted-sid')!.endReason).toBe('limit_exceeded');
+    expect(s.sessionHistory.records.get('expired-sid')!.endReason).toBe('expired');
+  });
+
   it('no toca las sesiones que siguen vivas', async () => {
     const s = makeDeps();
     const user = await seedUser(s);

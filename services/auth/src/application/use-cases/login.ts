@@ -88,6 +88,32 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
     throw err;
   }
 
+  // US3: cerrar el historial de las sesiones expulsadas por el límite y auditarlas.
+  if (evicted.length > 0) {
+    await deps.sessionHistory.close(
+      evicted.map((e) => e.sid),
+      'limit_exceeded',
+      now,
+    );
+    for (const e of evicted) {
+      await deps.audit.record({
+        type: 'session_evicted',
+        userId: user.id,
+        ip: input.ip,
+        requestId: input.requestId,
+        metadata: { evictedSessionId: e.sid, device: e.device },
+      });
+    }
+  }
+
+  // Inicios simultáneos: esta misma sesión pudo ser expulsada por otra antes de registrarse en el
+  // historial (el cierre de la otra petición no encontró la fila). Se cierra aquí para que el
+  // historial coincida con Redis.
+  if (!(await deps.sessions.exists(user.id, sid))) {
+    const reason = (await deps.sessions.wasEvicted(user.id, sid)) ? 'limit_exceeded' : 'expired';
+    await deps.sessionHistory.close([sid], reason, deps.clock.now());
+  }
+
   const access = await deps.tokens.signAccess({
     sub: user.id,
     sid,

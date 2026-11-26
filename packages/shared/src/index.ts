@@ -5,6 +5,7 @@ export { createRedisClient, type Redis } from './redis.js';
 export { createRequestId, type RequestIdOptions } from './request-id.js';
 export {
   createAuthGuard,
+  evictedKey,
   requireVerifiedEmail,
   remoteJwks,
   sessionKey,
