@@ -16,8 +16,9 @@ export function createApp({
 }: Pick<Container, 'logger' | 'deps' | 'auth' | 'config'>): Express {
   const app = express();
   app.disable('x-powered-by');
-  // El gateway (nginx) termina TLS y reenvía la IP real en X-Forwarded-For.
-  app.set('trust proxy', true);
+  // Solo se confía en los saltos de proxy conocidos (nginx sobrescribe X-Forwarded-For con la IP
+  // real). `true` permitiría que el cliente falsifique su IP. Ver infra/README.md.
+  app.set('trust proxy', config.trustedProxyHops);
   app.use(createRequestId({ logger }));
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());

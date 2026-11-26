@@ -5,15 +5,15 @@ Todas las claves de un usuario comparten el hash tag `{uid}` (las llaves son lit
 `sessionKey` y `sessionsKey` de `@eis/shared` construyen estas claves; `auth-guard` y `auth`
 usan las mismas.
 
-| Clave                                | Tipo                                | TTL                         | Uso                                                                                    |
-| ------------------------------------ | ----------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
-| `auth:sessions:{uid}`                | ZSET (sid, puntaje = created_at ms) | 30 d                        | sesiones activas; máximo 2                                                             |
-| `auth:session:{uid}:{sid}`           | HASH                                | 7 d (deslizante), tope 30 d | `refreshHash`, `prevRefreshHash`, `ip`, `country`, `device`, `createdAt`, `suspicious` |
-| `auth:fail:ip:{ip}`                  | contador                            | 60 s                        | intentos fallidos por IP                                                               |
-| `auth:fail:acct:{sha256(email)}`     | contador                            | 60 s                        | intentos fallidos por cuenta                                                           |
-| `auth:lock:ip:{ip}`                  | cadena                              | 900 s                       | IP bloqueada                                                                           |
-| `auth:lock:acct:{sha256(email)}`     | cadena                              | 900 s                       | cuenta bloqueada                                                                       |
-| `auth:resend:{tipo}:{sha256(email)}` | contador                            | 1 h                         | límite de reenvíos (3 por hora)                                                        |
+| Clave                                | Tipo                                | TTL                         | Uso                                                                                                 |
+| ------------------------------------ | ----------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `auth:sessions:{uid}`                | ZSET (sid, puntaje = created_at ms) | 30 d                        | sesiones activas; máximo 2                                                                          |
+| `auth:session:{uid}:{sid}`           | HASH                                | 7 d (deslizante), tope 30 d | `refreshHash`, `prevRefreshHash`, `rotatedAt`, `ip`, `country`, `device`, `createdAt`, `suspicious` |
+| `auth:fail:ip:{ip}`                  | contador                            | 60 s                        | intentos fallidos por IP                                                                            |
+| `auth:fail:acct:{sha256(email)}`     | contador                            | 60 s                        | intentos fallidos por cuenta                                                                        |
+| `auth:lock:ip:{ip}`                  | cadena                              | 900 s                       | IP bloqueada                                                                                        |
+| `auth:lock:acct:{sha256(email)}`     | cadena                              | 900 s                       | cuenta bloqueada                                                                                    |
+| `auth:resend:{tipo}:{sha256(email)}` | contador                            | 1 h                         | límite de reenvíos (3 por hora)                                                                     |
 
 ## Script Lua `create_session`
 

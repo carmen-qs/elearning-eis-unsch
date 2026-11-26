@@ -1,0 +1,47 @@
+# Infraestructura
+
+Postgres 16 + pgvector, PgBouncer (modo transacción), Redis 7 y nginx como gateway
+(`/api/<servicio>`). Ver el [README raíz](../README.md) para levantar el proyecto.
+
+## IP real del cliente (seguridad)
+
+Varias funciones dependen de la IP del cliente: bloqueo por IP tras intentos fallidos (US5),
+límite de reenvíos de correo, historial de sesiones, detección de acceso sospechoso (US6) y
+auditoría. **Si el cliente pudiera falsificarla, todas se evadirían**, así que se aplican tres reglas:
+
+1. **nginx sobrescribe** `X-Forwarded-For` y `X-Real-IP` con la IP de la conexión (`$remote_addr`).
+   Nunca usa `$proxy_add_x_forwarded_for`, que conservaría lo que envíe el cliente
+   (`infra/nginx/proxy_params.conf`).
+2. **Los servicios solo confían en los saltos conocidos**: `TRUSTED_PROXY_HOPS` (por defecto `1`,
+   solo nginx). Con `0` se ignora la cabecera y se usa la IP de la conexión.
+3. **El servicio valida el valor**: si no es una IP válida se usa `0.0.0.0` y nunca se escribe
+   texto arbitrario en Redis, PostgreSQL ni los logs de auditoría.
+
+### Desarrollo
+
+Cliente → nginx → servicio. nginx recibe la conexión directa del cliente, escribe su IP en
+`X-Forwarded-For` y el servicio confía en 1 salto: `TRUSTED_PROXY_HOPS=1`.
+
+### Producción (Cloudflare + ALB)
+
+Cliente → **Cloudflare** → **ALB** → **nginx** → servicio. En la conexión que llega a nginx la
+dirección es la del ALB, no la del cliente, y la IP real viene en la cabecera
+**`CF-Connecting-IP`** que añade Cloudflare. Se resuelve en nginx con el módulo `realip`, de modo
+que `$remote_addr` pase a ser la IP real y el resto de la cadena no cambie:
+
+```nginx
+# Solo se acepta CF-Connecting-IP de conexiones que vienen del ALB (subred privada de la VPC).
+set_real_ip_from 10.0.0.0/16;          # rangos del ALB: ajustar a la VPC
+real_ip_header   CF-Connecting-IP;
+real_ip_recursive off;
+```
+
+- Con esto nginx sigue sobrescribiendo `X-Forwarded-For` con `$remote_addr` (ahora la IP real), y
+  los servicios mantienen **`TRUSTED_PROXY_HOPS=1`**.
+- El ALB debe aceptar tráfico **solo de los rangos de IP de Cloudflare** (grupo de seguridad o regla
+  WAF). Si no, cualquiera podría enviar un `CF-Connecting-IP` falso directamente al ALB.
+- Si **no** hay nginx y el ALB habla directo con el servicio, `X-Forwarded-For` llega como
+  `<falsificable>, <IP real>, <IP de Cloudflare>`: confiar en **2 saltos** (`TRUSTED_PROXY_HOPS=2`)
+  para tomar la IP real y descartar lo que haya puesto el cliente.
+- Cada salto adicional de confianza (otro balanceador, CDN) suma 1 a `TRUSTED_PROXY_HOPS`. Confiar
+  en más saltos de los que existen vuelve a permitir la falsificación.

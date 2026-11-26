@@ -1,3 +1,4 @@
+import { sessionKey } from '@eis/shared';
 import { createLocalJWKSet, decodeJwt, jwtVerify } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -158,6 +159,13 @@ describe('POST /refresh', () => {
     const login = await request(h.app).post('/login').send(creds);
     const first = refreshValue(cookieOf(login));
     const rotated = await request(h.app).post('/refresh').set('Cookie', asCookie(first));
+    const sidForReuse = decodeJwt(login.body.accessToken)['sid'] as string;
+    const uidForReuse = login.body.user.id as string;
+    await h.redis.hset(
+      sessionKey(uidForReuse, sidForReuse),
+      'rotatedAt',
+      String(Date.now() - 60_000),
+    ); // fuera de la gracia
     const reuse = await request(h.app).post('/refresh').set('Cookie', asCookie(first));
     expect(reuse.status).toBe(401);
     expect(reuse.body.error.code).toBe('TOKEN_REUSED');

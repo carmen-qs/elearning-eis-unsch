@@ -21,7 +21,9 @@ Cabecera: `alg=RS256`, `kid=<id de clave>`.
   buscar por token; solo `token` es secreto.
 - Cookie `refresh_token`: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/auth`,
   `Max-Age=604800`.
-- Cada `POST /refresh` lo rota. Reutilizar uno ya rotado cierra la sesión.
+- Cada `POST /refresh` lo rota. Reutilizar uno ya rotado cierra la sesión, salvo dentro de la
+  **ventana de gracia de 10 s** posterior a la rotación (varias pestañas): se emite un token de
+  acceso sin rotar de nuevo y sin `Set-Cookie`.
 
 ## Validación en otros servicios (`@eis/shared` `auth-guard`)
 

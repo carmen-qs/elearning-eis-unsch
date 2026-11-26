@@ -18,6 +18,7 @@ import type {
   SessionStore,
 } from '../../../src/application/ports/session-store.js';
 import type { Clock } from '../../../src/application/ports/clock.js';
+import { REFRESH_REUSE_GRACE_SECONDS } from '../../../src/domain/session.js';
 import type { OpaqueTokens } from '../../../src/application/ports/opaque-tokens.js';
 import type { ResendLimiter } from '../../../src/application/ports/resend-limiter.js';
 
@@ -126,7 +127,10 @@ export class FakeLoginThrottle implements LoginThrottle {
 }
 
 export class FakeSessionStore implements SessionStore {
-  private readonly sessions = new Map<string, ActiveSession & { prevRefreshHash?: string }>();
+  private readonly sessions = new Map<
+    string,
+    ActiveSession & { prevRefreshHash?: string; rotatedAt?: number }
+  >();
   readonly evictedSids = new Set<string>();
   private k = (u: string, s: string) => `${u}:${s}`;
 
@@ -164,16 +168,22 @@ export class FakeSessionStore implements SessionStore {
     sid: string,
     currentHash: string,
     newHash: string,
-    _now: Date,
+    now: Date,
   ): Promise<RefreshResult> {
     const s = this.sessions.get(this.k(userId, sid));
     if (!s) return 'missing';
     if (s.refreshHash === currentHash) {
       s.prevRefreshHash = currentHash;
       s.refreshHash = newHash;
+      s.rotatedAt = now.getTime();
       return 'ok';
     }
-    return s.prevRefreshHash === currentHash ? 'reused' : 'missing';
+    if (s.prevRefreshHash === currentHash) {
+      // Ventana de gracia: rotaciones concurrentes legítimas (varias pestañas) no son robo.
+      const withinGrace = now.getTime() - (s.rotatedAt ?? 0) <= REFRESH_REUSE_GRACE_SECONDS * 1000;
+      return withinGrace ? 'grace' : 'reused';
+    }
+    return 'missing';
   }
   async markSuspicious(userId: string, sid: string) {
     const s = this.sessions.get(this.k(userId, sid));

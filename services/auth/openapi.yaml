@@ -82,6 +82,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '413': &id001
+          description: Cuerpo de la petición demasiado grande (máx. 10 kB)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /verify-email:
     post:
       tags:
@@ -105,6 +111,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '413': *id001
   /verify-email/resend:
     post:
       tags:
@@ -125,6 +132,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '413': *id001
   /login:
     post:
       tags:
@@ -183,12 +191,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '413': *id001
   /refresh:
     post:
       tags:
         - Sesión
       summary: Renovar el token de acceso y rotar el refresh token
-      description: Usa la cookie `refresh_token`. Reutilizar un refresh ya rotado cierra la sesión.
+      description:
+        'Usa la cookie `refresh_token`. Reutilizar un refresh ya rotado cierra la sesión, salvo
+        que ocurra dentro de una ventana de gracia de 10 s tras la rotación (varias pestañas): en ese
+        caso se emite un nuevo token de acceso **sin** `Set-Cookie`, porque la cookie nueva viaja en la
+        respuesta de la otra petición.'
       operationId: refresh
       responses:
         '200':
@@ -723,6 +736,9 @@ components:
                 - TOKEN_EXPIRED
                 - TOKEN_REUSED
                 - SERVICE_UNAVAILABLE
+                - INVALID_JSON
+                - PAYLOAD_TOO_LARGE
+                - BAD_REQUEST
             message:
               type: string
               description: Mensaje en español para el usuario

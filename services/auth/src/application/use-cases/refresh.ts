@@ -5,7 +5,8 @@ import type { Deps, RequestContext } from './deps.js';
 export interface RefreshResult {
   accessToken: string;
   expiresIn: number;
-  refreshToken: string;
+  /** Ausente cuando la rotación ya la hizo una petición concurrente (ventana de gracia). */
+  refreshToken: string | undefined;
 }
 
 const CLOSED = 'Tu sesión ya no es válida. Inicia sesión de nuevo.';
@@ -40,6 +41,8 @@ export async function refresh(
   );
 
   if (outcome === 'missing') throw new DomainError('SESSION_CLOSED', CLOSED);
+  // Rotación concurrente legítima (p. ej. dos pestañas): la cookie nueva ya viaja en la otra respuesta.
+  const rotated = outcome === 'ok';
   if (outcome === 'reused') {
     await deps.sessions.revoke(userId, sid);
     await deps.sessionHistory.close([sid], 'token_reuse', now);
@@ -64,6 +67,6 @@ export async function refresh(
   return {
     accessToken: access.token,
     expiresIn: access.expiresIn,
-    refreshToken: encodeRefreshToken(userId, sid, next.token),
+    refreshToken: rotated ? encodeRefreshToken(userId, sid, next.token) : undefined,
   };
 }

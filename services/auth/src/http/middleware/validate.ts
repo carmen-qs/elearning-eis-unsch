@@ -1,6 +1,9 @@
 import type { RequestHandler } from 'express';
 import { AppError } from '@eis/shared';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
+
+// FR-021 / regla 6: los mensajes de validación se devuelven en español.
+z.config(z.locales.es());
 
 interface Schemas {
   params?: ZodType;

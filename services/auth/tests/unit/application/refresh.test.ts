@@ -28,6 +28,7 @@ describe('refresh', () => {
   it('reutilizar un refresh ya rotado cierra la sesión y registra token_reuse', async () => {
     const { s, user, res, sid } = await loggedIn();
     const a = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    s.clock.advance(11_000); // fuera de la ventana de gracia de 10 s
     await expect(refresh(s.deps, { refreshToken: res.refreshToken, ...ctx })).rejects.toMatchObject(
       { code: 'TOKEN_REUSED' },
     );
@@ -38,6 +39,36 @@ describe('refresh', () => {
     await expect(refresh(s.deps, { refreshToken: a.refreshToken, ...ctx })).rejects.toMatchObject({
       code: 'SESSION_CLOSED',
     });
+  });
+
+  it('una rotación concurrente dentro de la ventana de gracia emite acceso sin rotar ni cerrar la sesión', async () => {
+    const { s, user, res, sid } = await loggedIn();
+    const first = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    s.clock.advance(3_000);
+    const second = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    expect(second.accessToken).toBeTruthy();
+    expect(second.refreshToken).toBeUndefined(); // la cookie ya viaja en la primera respuesta
+    expect(await s.sessions.exists(user.id, sid)).toBe(true);
+    expect(s.audit.ofType('token_reuse')).toHaveLength(0);
+    // el token vigente sigue siendo el de la primera rotación
+    await expect(
+      refresh(s.deps, { refreshToken: first.refreshToken!, ...ctx }),
+    ).resolves.toBeDefined();
+  });
+
+  it('la gracia vence a los 10 s: pasado ese tiempo la reutilización cierra la sesión', async () => {
+    const { s, res } = await loggedIn();
+    await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    s.clock.advance(10_000);
+    await expect(
+      refresh(s.deps, { refreshToken: res.refreshToken, ...ctx }),
+    ).resolves.toBeDefined();
+    s.clock.advance(1);
+    await expect(refresh(s.deps, { refreshToken: res.refreshToken, ...ctx })).rejects.toMatchObject(
+      {
+        code: 'TOKEN_REUSED',
+      },
+    );
   });
 
   it('refleja el correo verificado después de la verificación (claim ev)', async () => {

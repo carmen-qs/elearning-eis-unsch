@@ -13,6 +13,12 @@ export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_SECONDS = 7 * 24 * 3600;
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 3600;
 
+/**
+ * Ventana de gracia: dentro de estos segundos, presentar el refresh token anterior se trata como
+ * una rotación concurrente legítima (varias pestañas) y no como robo.
+ */
+export const REFRESH_REUSE_GRACE_SECONDS = 10;
+
 /** data-model.md `sessions.device`: máximo 255 caracteres. */
 export const MAX_DEVICE_LENGTH = 255;
 const UNKNOWN_DEVICE = 'Dispositivo desconocido';

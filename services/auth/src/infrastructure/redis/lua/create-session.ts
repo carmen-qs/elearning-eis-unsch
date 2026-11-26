@@ -13,9 +13,10 @@ return {}
 `;
 
 /**
- * Rota el refresh token. Devuelve 'ok', 'reused' o 'missing'.
+ * Rota el refresh token. Devuelve 'ok', 'grace', 'reused' o 'missing'.
  * KEYS[1]=hash de sesión  KEYS[2]=ZSET del usuario
  * ARGV: 1=hash actual 2=hash nuevo 3=ahora(ms) 4=ttl deslizante(s) 5=tope absoluto(s) 6=sid
+ * 7=ventana de gracia(s)
  */
 export const ROTATE_REFRESH = `
 local cur = redis.call('HGET', KEYS[1], 'refreshHash')
@@ -28,10 +29,14 @@ if cur == ARGV[1] then
     redis.call('ZREM', KEYS[2], ARGV[6])
     return 'missing'
   end
-  redis.call('HSET', KEYS[1], 'prevRefreshHash', cur, 'refreshHash', ARGV[2])
+  redis.call('HSET', KEYS[1], 'prevRefreshHash', cur, 'refreshHash', ARGV[2], 'rotatedAt', ARGV[3])
   redis.call('EXPIRE', KEYS[1], math.min(tonumber(ARGV[4]), remaining))
   return 'ok'
 end
-if redis.call('HGET', KEYS[1], 'prevRefreshHash') == ARGV[1] then return 'reused' end
+if redis.call('HGET', KEYS[1], 'prevRefreshHash') == ARGV[1] then
+  local rotatedAt = tonumber(redis.call('HGET', KEYS[1], 'rotatedAt')) or 0
+  if tonumber(ARGV[3]) - rotatedAt <= tonumber(ARGV[7]) * 1000 then return 'grace' end
+  return 'reused'
+end
 return 'missing'
 `;

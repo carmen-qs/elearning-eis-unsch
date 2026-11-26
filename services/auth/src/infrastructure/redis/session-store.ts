@@ -4,7 +4,11 @@ import type {
   RefreshResult,
   SessionStore,
 } from '../../application/ports/session-store.js';
-import { REFRESH_TTL_SECONDS, SESSION_MAX_AGE_SECONDS } from '../../domain/session.js';
+import {
+  REFRESH_REUSE_GRACE_SECONDS,
+  REFRESH_TTL_SECONDS,
+  SESSION_MAX_AGE_SECONDS,
+} from '../../domain/session.js';
 import { CREATE_SESSION, ROTATE_REFRESH } from './lua/create-session.js';
 
 const toSession = (userId: string, sid: string, h: Record<string, string>): ActiveSession => ({
@@ -113,6 +117,7 @@ export class RedisSessionStore implements SessionStore {
       REFRESH_TTL_SECONDS,
       SESSION_MAX_AGE_SECONDS,
       sid,
+      REFRESH_REUSE_GRACE_SECONDS,
     )) as RefreshResult;
   }
 

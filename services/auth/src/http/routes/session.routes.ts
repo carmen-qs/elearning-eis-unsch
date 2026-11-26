@@ -50,7 +50,10 @@ export function sessionRoutes(deps: Deps, { guard, cookieSecure }: SessionRoutes
 
   r.post('/refresh', validate({ cookies: refreshCookies }), async (req, res) => {
     const out = await refresh(deps, { refreshToken: req.cookies?.[COOKIE], ...ctxOf(req, res) });
-    res.cookie(COOKIE, out.refreshToken, { ...base, maxAge: REFRESH_TTL_SECONDS * 1000 });
+    // En una rotación concurrente (ventana de gracia) la cookie nueva viaja en la otra respuesta.
+    if (out.refreshToken) {
+      res.cookie(COOKIE, out.refreshToken, { ...base, maxAge: REFRESH_TTL_SECONDS * 1000 });
+    }
     res.json({ accessToken: out.accessToken, tokenType: 'Bearer', expiresIn: out.expiresIn });
   });
 

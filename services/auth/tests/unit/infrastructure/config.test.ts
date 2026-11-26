@@ -23,6 +23,17 @@ describe('loadConfig', () => {
     });
   });
 
+  it('TRUSTED_PROXY_HOPS: por defecto 1, acepta 0 a 5 y rechaza valores inválidos', () => {
+    expect(loadConfig(base).trustedProxyHops).toBe(1);
+    expect(loadConfig({ ...base, TRUSTED_PROXY_HOPS: '0' }).trustedProxyHops).toBe(0);
+    expect(loadConfig({ ...base, TRUSTED_PROXY_HOPS: '2' }).trustedProxyHops).toBe(2);
+    expect(() => loadConfig({ ...base, TRUSTED_PROXY_HOPS: '-1' })).toThrow(/TRUSTED_PROXY_HOPS/);
+    expect(() => loadConfig({ ...base, TRUSTED_PROXY_HOPS: '9' })).toThrow(/TRUSTED_PROXY_HOPS/);
+    expect(() => loadConfig({ ...base, TRUSTED_PROXY_HOPS: 'todos' })).toThrow(
+      /TRUSTED_PROXY_HOPS/,
+    );
+  });
+
   it('trata DATABASE_REPLICA_URL vacía como ausente', () => {
     expect(loadConfig({ ...base, DATABASE_REPLICA_URL: '' }).databaseReplicaUrl).toBeUndefined();
     expect(loadConfig({ ...base, DATABASE_REPLICA_URL: 'postgresql://r' }).databaseReplicaUrl).toBe(

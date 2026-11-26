@@ -2,12 +2,13 @@ import { Router, type Request, type Response } from 'express';
 import { register } from '../../application/use-cases/register.js';
 import { resendVerification, verifyEmail } from '../../application/use-cases/verify-email.js';
 import type { Deps } from '../../application/use-cases/deps.js';
+import { clientIp } from '../client-ip.js';
 import { validate } from '../middleware/validate.js';
 import { toPublicUser, type Ctx } from '../presenters.js';
 import { emailBody, registerBody, tokenBody } from '../schemas/register.js';
 
 export const ctxOf = (req: Request, res: Response): Ctx => ({
-  ip: req.ip ?? '0.0.0.0',
+  ip: clientIp(req),
   requestId: String(res.locals['requestId'] ?? 'unknown'),
 });
 

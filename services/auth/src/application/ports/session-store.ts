@@ -9,7 +9,8 @@ export interface ActiveSession {
   suspicious: boolean;
 }
 
-export type RefreshResult = 'ok' | 'reused' | 'missing';
+/** `grace`: reutilización dentro de la ventana de gracia; se emite acceso sin rotar. */
+export type RefreshResult = 'ok' | 'grace' | 'reused' | 'missing';
 
 /** Sesiones activas (Redis). Ver contracts/redis-and-events.md. */
 export interface SessionStore {

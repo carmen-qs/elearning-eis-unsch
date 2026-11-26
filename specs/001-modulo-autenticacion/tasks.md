@@ -150,6 +150,8 @@
 
 **Independent Test**: solicitar recuperación, usar el enlace, cambiar la contraseña, iniciar con la nueva y comprobar que las sesiones previas quedaron cerradas.
 
+> **Nota de revisión (hallazgo 5, MEDIUM)**: `findByEmail`/`findById` leen de la réplica. Con retraso de replicación, tras un cambio de contraseña la réplica podría aceptar la contraseña anterior (y dar `ev` desactualizado). En esta fase: leer del primario en las consultas de autenticación y registrar la decisión en un ADR (`docs/adr/`).
+
 ### Tests for User Story 4 ⚠️
 
 - [ ] T057 [P] [US4] Pruebas unitarias de `forgot-password` (respuesta idéntica exista o no la cuenta, un nuevo token invalida los anteriores) y `reset-password` (1 h de vigencia, un solo uso, cierra todas las sesiones, política de contraseña) en `services/auth/tests/unit/application/password-recovery.test.ts`
@@ -170,6 +172,8 @@
 **Goal**: 5 fallos en un minuto bloquean 15 min por IP y por cuenta.
 
 **Independent Test**: provocar 5 fallos en un minuto y comprobar que el sexto intento (aun con contraseña correcta) recibe 429 con `Retry-After`, y que el acceso se restablece al terminar el bloqueo.
+
+> **Nota de revisión (hallazgo 6, MEDIUM)**: `POST /register` no tiene límite y permite enviar correos a terceros, enumerar cuentas por el 409 y saturar la cola de argon2 (`openapi.yaml` ya declara su 429). En esta fase: limitar `/register` por IP y comprobar el bloqueo **antes** de calcular argon2 en `login`; así el tráfico anónimo no agota la cola.
 
 ### Tests for User Story 5 ⚠️
 
@@ -248,6 +252,21 @@
 - [ ] T090 Verificar en una PR de prueba que el job `test` de `.github/workflows/ci.yml` ejecuta las pruebas unitarias con cobertura y las de integración con Testcontainers, y que **falla** si la cobertura de `domain` o `application` baja de 70 %
 - [ ] T091 Ejecutar la validación de `specs/001-modulo-autenticacion/quickstart.md` de principio a fin contra el gateway
 - [ ] T092 **Verificar la conexión de Prisma con PgBouncer usando la documentación vigente de Prisma**: confirmar la versión actual y la forma de configurar el adaptador y PgBouncer en modo transacción (variables `DATABASE_URL` y `DIRECT_URL`), ajustar `services/auth/prisma/schema.prisma` y `services/auth/src/infrastructure/prisma/client.ts` si hace falta, ejecutar `prisma migrate deploy` y la suite de integración a través del PgBouncer de `infra/docker-compose.yml`, y registrar el resultado y las fuentes consultadas en `specs/001-modulo-autenticacion/research.md` (R-10)
+
+### Notas de revisión diferidas a la fase de pulido (hallazgos LOW de la revisión de código)
+
+Sin tarea asignada todavía; revisar al llegar a esta fase:
+
+- **#10** Añadir `Cache-Control: no-store` y cabeceras de seguridad (`X-Content-Type-Options: nosniff`) a las respuestas con tokens (`/login`, `/refresh`, `/me`).
+- **#11** Exigir `PUBLIC_WEB_URL` cuando `NODE_ENV=production` (hoy toma `http://localhost:3000` por defecto).
+- **#12** Quitar caracteres de control de `deviceName` y User-Agent antes de guardarlos (los verá la Dirección en US6); la UI debe escapar.
+- **#13** `login`: compensar (revocar la sesión) si `signAccess` o la auditoría fallan tras crear la sesión, y hacer la auditoría tolerante a fallos.
+- **#14** Rotación de claves JWT: aceptar una clave pública anterior (`JWT_PREVIOUS_PUBLIC_KEY` + `kid`) y publicarla en el JWKS (research R-02).
+- **#15** `openapi.yaml`: añadir 400 en `/refresh` y 503 en las rutas con `auth-guard` (`/me`, `/logout`).
+- **#16** `auth-guard`: aceptar el esquema `Bearer` sin distinguir mayúsculas.
+- **#17** Diferencias de tiempo entre cuenta existente y no existente en `/register` y `/verify-email/resend` (mitigadas por el límite del hallazgo 6).
+- **#18** `validate`: ofrecer un helper tipado para leer `params` y `query` ya validados (hoy quedan en `res.locals.valid_*`, mientras `req.query` sigue sin validar).
+- **#19** Quitar la aserción trivial `read === write` de `foundation.test.ts` o sustituirla por una de comportamiento.
 
 ---
 

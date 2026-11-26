@@ -146,3 +146,18 @@ alternativas y los ajustes necesarios. No quedan incógnitas pendientes.
 
 - **Decisión**: `GET /security-events` (solo Dirección) con paginación por cursor y filtros
   `userId`, `type`, `from` y `to`. Se apoya en los índices de `security_events`.
+
+## R-18 Ventana de gracia en la rotación del refresh (revisión de código, hallazgo 9)
+
+- **Decisión**: si se presenta el refresh anterior dentro de los 10 s siguientes a su rotación
+  (`rotatedAt`), se responde con un nuevo token de acceso sin rotar ni cerrar la sesión. Pasado ese
+  tiempo, sigue siendo robo y se cierra la sesión.
+- **Rationale**: varias pestañas del mismo navegador comparten la cookie y pueden refrescar a la vez.
+  La cookie nueva ya viaja en la respuesta de la primera, por eso la segunda no necesita `Set-Cookie`.
+- **Riesgo aceptado**: quien robe el token anterior dispone de 10 s para obtener un token de acceso
+  (15 min); no obtiene un refresh nuevo.
+
+## R-19 IP del cliente (revisión de código, hallazgos 1 y 2)
+
+- **Decisión**: nginx sobrescribe `X-Forwarded-For`/`X-Real-IP`; los servicios confían solo en
+  `TRUSTED_PROXY_HOPS` saltos y validan la IP con `net.isIP`. Detalle en `infra/README.md`.

@@ -23,6 +23,10 @@ const schema = z.object({
   JWT_PUBLIC_KEY: optionalString,
   JWT_KEY_ID: optionalString,
   PUBLIC_WEB_URL: z.preprocess(emptyToUndefined, z.string().url().default('http://localhost:3000')),
+  TRUSTED_PROXY_HOPS: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(0).max(5).default(1),
+  ),
   COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   SEED_DIRECTOR_NAME: optionalString,
   SEED_DIRECTOR_EMAIL: optionalString,
@@ -42,6 +46,8 @@ export interface Config {
   databaseReplicaUrl: string | undefined;
   redisUrl: string;
   jwt: { privateKey: string; publicKey: string; keyId: string } | undefined;
+  /** Saltos de proxy de confianza para X-Forwarded-For (0 = no confiar en la cabecera). */
+  trustedProxyHops: number;
   webBaseUrl: string;
   cookieSecure: boolean;
   seedDirector: { name: string; email: string; password: string } | undefined;
@@ -88,6 +94,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseReplicaUrl: e.DATABASE_REPLICA_URL,
     redisUrl: e.REDIS_URL,
     jwt,
+    trustedProxyHops: e.TRUSTED_PROXY_HOPS,
     webBaseUrl: e.PUBLIC_WEB_URL.replace(/\/$/, ''),
     cookieSecure: e.COOKIE_SECURE === 'true',
     seedDirector,
