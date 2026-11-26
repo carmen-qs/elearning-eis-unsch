@@ -87,3 +87,34 @@ describe('register', () => {
     expect(JSON.stringify(ev)).not.toContain(input.password);
   });
 });
+
+describe('register: límite por IP (hallazgo 6)', () => {
+  it('limita los registros por IP y responde RATE_LIMITED con Retry-After', async () => {
+    const { deps } = makeDeps();
+    for (let i = 0; i < 20; i++) {
+      await register(deps, { ...input, email: `u${i}@unsch.edu.pe` });
+    }
+    await expect(register(deps, { ...input, email: 'u99@unsch.edu.pe' })).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      details: { retryAfterSeconds: expect.any(Number) },
+    });
+  });
+
+  it('cuenta también los intentos con correo duplicado (sin enumerar ni saturar)', async () => {
+    const { deps, users } = makeDeps();
+    await register(deps, input);
+    for (let i = 0; i < 19; i++) {
+      await register(deps, input).catch(() => undefined);
+    }
+    await expect(register(deps, input)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(await users.findByEmail('ana@unsch.edu.pe')).not.toBeNull();
+  });
+
+  it('otra IP tiene su propio cupo', async () => {
+    const { deps } = makeDeps();
+    for (let i = 0; i < 20; i++) await register(deps, { ...input, email: `u${i}@unsch.edu.pe` });
+    await expect(
+      register(deps, { ...input, ip: '198.51.100.9', email: 'z@unsch.edu.pe' }),
+    ).resolves.toBeDefined();
+  });
+});

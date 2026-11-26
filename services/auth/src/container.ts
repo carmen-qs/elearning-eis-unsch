@@ -9,6 +9,7 @@ import {
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
 import type { Deps } from './application/use-cases/deps.js';
+import { REGISTER_LIMIT_PER_IP, REGISTER_WINDOW_SECONDS } from './domain/login-throttle.js';
 import { MAX_ACTIVE_SESSIONS } from './domain/session.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { ConfigError, type Config } from './infrastructure/config.js';
@@ -24,6 +25,7 @@ import { PrismaEmailTokenRepository } from './infrastructure/prisma/email-token-
 import { PrismaAuditLog } from './infrastructure/prisma/security-event-repository.js';
 import { PrismaSessionHistoryRepository } from './infrastructure/prisma/session-history-repository.js';
 import { PrismaUserRepository } from './infrastructure/prisma/user-repository.js';
+import { RedisLoginThrottle } from './infrastructure/redis/login-throttle.js';
 import { RedisResendLimiter } from './infrastructure/redis/resend-limiter.js';
 import { RedisSessionStore } from './infrastructure/redis/session-store.js';
 import { Argon2PasswordHasher } from './infrastructure/security/argon2-password-hasher.js';
@@ -63,6 +65,8 @@ export async function buildContainer(config: Config): Promise<Container> {
     clock: new SystemClock(),
     logger,
     resendLimiter: new RedisResendLimiter(redis),
+    registerLimiter: new RedisResendLimiter(redis, REGISTER_LIMIT_PER_IP, REGISTER_WINDOW_SECONDS),
+    throttle: new RedisLoginThrottle(redis),
     webBaseUrl: config.webBaseUrl,
     sessions: new RedisSessionStore(redis),
     sessionHistory: new PrismaSessionHistoryRepository(db),

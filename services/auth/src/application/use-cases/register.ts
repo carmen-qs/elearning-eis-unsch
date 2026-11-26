@@ -6,6 +6,7 @@ import type { UserRecord } from '../ports/user-repository.js';
 import type { Deps, RequestContext } from './deps.js';
 import { issueEmailTokenSafely } from './issue-email-token.js';
 import { assertPasswordPolicy } from './password-rules.js';
+import { enforceRegisterLimit } from './rate-limit.js';
 
 export interface RegisterInput extends RequestContext {
   name: string;
@@ -15,6 +16,8 @@ export interface RegisterInput extends RequestContext {
 
 /** US1: registro público; siempre crea un estudiante sin correo verificado (FR-001, FR-016). */
 export async function register(deps: Deps, input: RegisterInput): Promise<UserRecord> {
+  // Antes de cualquier trabajo (argon2, base de datos): el tráfico anónimo no debe agotar la cola.
+  await enforceRegisterLimit(deps, input.ip);
   const name = validateName(input.name);
   if (!name.ok) {
     throw new DomainError(

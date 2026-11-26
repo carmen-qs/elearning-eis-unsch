@@ -3,6 +3,7 @@ import type { Clock } from '../ports/clock.js';
 import type { EmailSender } from '../ports/email-sender.js';
 import type { EmailTokenRepository } from '../ports/email-token-repository.js';
 import type { AppLogger } from '../ports/logger.js';
+import type { LoginThrottle } from '../ports/login-throttle.js';
 import type { OpaqueTokens } from '../ports/opaque-tokens.js';
 import type { GeoLocator } from '../ports/geo-locator.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
@@ -23,6 +24,10 @@ export interface Deps {
   clock: Clock;
   logger: AppLogger;
   resendLimiter: ResendLimiter;
+  /** Límite de registros por IP (hallazgo 6). */
+  registerLimiter: ResendLimiter;
+  /** Bloqueo por fuerza bruta en el inicio de sesión (FR-013). */
+  throttle: LoginThrottle;
   /** URL pública de la web, sin barra final. */
   webBaseUrl: string;
   sessions: SessionStore;

@@ -177,15 +177,15 @@
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T062 [P] [US5] Pruebas unitarias de `login` con `LoginThrottle` falso (bloqueo por cuenta, por IP, cuenta inexistente se comporta igual, un login correcto reinicia solo el contador de la cuenta) en `services/auth/tests/unit/application/login-throttle.test.ts`
-- [ ] T063 [P] [US5] Prueba de integración del adaptador Redis (ventana de 60 s, bloqueo de 900 s con TTL configurable para la prueba) en `services/auth/tests/integration/login-throttle.redis.test.ts`
-- [ ] T064 [P] [US5] Prueba de integración de `POST /login`: 5 fallos → 429 con `Retry-After`, mensaje sin revelar si la cuenta existe en `services/auth/tests/integration/brute-force.test.ts`
+- [x] T062 [P] [US5] Pruebas unitarias de `login` con `LoginThrottle` falso (bloqueo por cuenta, por IP, cuenta inexistente se comporta igual, un login correcto reinicia solo el contador de la cuenta) en `services/auth/tests/unit/application/login-throttle.test.ts`
+- [x] T063 [P] [US5] Prueba de integración del adaptador Redis (ventana de 60 s, bloqueo de 900 s con TTL configurable para la prueba) en `services/auth/tests/integration/login-throttle.redis.test.ts`
+- [x] T064 [P] [US5] Prueba de integración de `POST /login`: 5 fallos → 429 con `Retry-After`, mensaje sin revelar si la cuenta existe en `services/auth/tests/integration/brute-force.test.ts`
 
 ### Implementation for User Story 5
 
-- [ ] T065 [US5] Implementar `LoginThrottle` en Redis (claves `auth:fail:*` y `auth:lock:*` con hash SHA-256 del correo normalizado, según `contracts/redis-and-events.md`) en `services/auth/src/infrastructure/redis/login-throttle.ts`
-- [ ] T066 [US5] Integrar la verificación de bloqueo **antes** de consultar la base de datos o calcular argon2 en `services/auth/src/application/use-cases/login.ts`, devolviendo 429 con `Retry-After` desde `services/auth/src/http/routes/session.routes.ts`
-- [ ] T067 [US5] Registrar el evento `login_blocked` en `AuditLog` (`login_failed` ya lo registra US2) (`data-model.md` `security_events.type`)
+- [x] T065 [US5] Implementar `LoginThrottle` en Redis (claves `auth:fail:*` y `auth:lock:*` con hash SHA-256 del correo normalizado, según `contracts/redis-and-events.md`) en `services/auth/src/infrastructure/redis/login-throttle.ts`
+- [x] T066 [US5] Integrar la verificación de bloqueo **antes** de consultar la base de datos o calcular argon2 en `services/auth/src/application/use-cases/login.ts`, devolviendo 429 con `Retry-After` desde `services/auth/src/http/routes/session.routes.ts`
+- [x] T067 [US5] Registrar el evento `login_blocked` en `AuditLog` (`login_failed` ya lo registra US2) (`data-model.md` `security_events.type`)
 
 **Checkpoint**: US5 funciona de forma independiente
 

@@ -21,3 +21,12 @@ export async function enforceMailLimit(
     retryAfterSeconds,
   });
 }
+
+/** Hallazgo 6: limita `POST /register` por IP; cuenta cada intento, incluso con correo duplicado. */
+export async function enforceRegisterLimit(deps: Deps, ip: string): Promise<void> {
+  const res = await deps.registerLimiter.hit(`register:ip:${ip}`);
+  if (res.allowed) return;
+  throw new DomainError('RATE_LIMITED', 'Demasiadas solicitudes. Intenta más tarde.', {
+    retryAfterSeconds: res.retryAfterSeconds,
+  });
+}

@@ -24,14 +24,41 @@ export interface LoginResult {
 
 const INVALID = 'Correo o contraseña incorrectos';
 
+const lockedMessage = (seconds: number) => {
+  const minutes = Math.ceil(seconds / 60);
+  const wait =
+    seconds >= 60
+      ? `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`
+      : `${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}`;
+  return `Demasiados intentos fallidos. Intenta de nuevo en ${wait}.`;
+};
+
 /** US2: inicio de sesión. Los errores de credenciales son genéricos (FR-014). */
 export async function login(deps: Deps, input: LoginInput): Promise<LoginResult> {
   const email = normalizeEmail(input.email);
+  const key = { ip: input.ip, accountKey: deps.opaque.hash(email) };
+
+  // FR-013: el bloqueo se comprueba ANTES de la base de datos y de argon2, para que el tráfico
+  // bloqueado no consuma la cola de hashing. El mensaje no revela si la cuenta existe.
+  const status = await deps.throttle.check(key);
+  if (status.blocked) {
+    await deps.audit.record({
+      type: 'login_blocked',
+      userId: null,
+      ip: input.ip,
+      requestId: input.requestId,
+    });
+    throw new DomainError('LOCKED', lockedMessage(status.retryAfterSeconds), {
+      retryAfterSeconds: status.retryAfterSeconds,
+    });
+  }
+
   const user = await deps.users.findByEmail(email);
 
   if (!user) {
     // Mismo costo que una verificación real: evita enumerar cuentas por tiempo de respuesta.
     await deps.hasher.hash(input.password);
+    await deps.throttle.recordFailure(key);
     await deps.audit.record({
       type: 'login_failed',
       userId: null,
@@ -43,6 +70,7 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
   }
   // SERVICE_BUSY (cola de argon2 llena) se propaga tal cual: no es un fallo de credenciales.
   if (!(await deps.hasher.verify(user.passwordHash, input.password))) {
+    await deps.throttle.recordFailure(key);
     await deps.audit.record({
       type: 'login_failed',
       userId: user.id,
@@ -53,6 +81,7 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
     throw new DomainError('INVALID_CREDENTIALS', INVALID);
   }
 
+  await deps.throttle.recordSuccess(key);
   await reconcileExpiredSessions(deps, user.id);
 
   const now = deps.clock.now();
