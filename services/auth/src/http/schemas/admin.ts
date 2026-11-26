@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SECURITY_EVENT_TYPES } from '../../application/ports/audit-log.js';
+import { decodeCursor } from '../../infrastructure/prisma/cursor.js';
 import { ROLES } from '../../domain/role.js';
 
 export const userIdParams = z.object({
@@ -16,7 +17,12 @@ const limit = z.coerce
   .min(1, 'El límite mínimo es 1')
   .max(100, 'El límite máximo es 100')
   .default(20);
-const cursor = z.string().min(1).max(300, 'El cursor no es válido').optional();
+const cursor = z
+  .string()
+  .min(1)
+  .max(300, 'El cursor no es válido')
+  .refine((c) => decodeCursor(c) !== null, 'El cursor no es válido')
+  .optional();
 const date = (name: string) =>
   z.iso.datetime({ offset: true, error: `${name} debe ser una fecha ISO 8601` });
 

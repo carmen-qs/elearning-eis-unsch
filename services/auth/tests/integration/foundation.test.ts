@@ -54,7 +54,11 @@ describe('base del servicio (integración)', () => {
     expect(row?.metadata).toEqual({ reason: 'bad_password', attempts: 3 });
   });
 
-  it('las lecturas pueden ir al cliente de lectura (sin réplica = primario)', async () => {
-    expect(h.db.read).toBe(h.db.write);
+  it('sin réplica configurada, una lectura por el cliente de lectura ve lo escrito por el primario', async () => {
+    const user = await h.db.write.user.create({
+      data: { name: 'Ana', email: 'foundation@unsch.edu.pe', passwordHash: 'x' },
+    });
+    const viaRead = await h.db.read.user.findUnique({ where: { id: user.id } });
+    expect(viaRead?.email).toBe('foundation@unsch.edu.pe');
   });
 });

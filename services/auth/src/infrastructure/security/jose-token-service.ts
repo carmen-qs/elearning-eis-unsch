@@ -9,21 +9,33 @@ export interface JoseKeyConfig {
   privateKey: string;
   publicKey: string;
   keyId: string;
+  /** Clave pública anterior: sigue en el JWKS para que los tokens vigentes se verifiquen. */
+  previous?: { publicKey: string; keyId: string };
 }
 
 /** JWT de acceso RS256 (research R-02). La clave privada llega por variable de entorno. */
 export class JoseTokenService implements TokenService {
   private constructor(
     private readonly privateKey: CryptoKey | KeyObject | Uint8Array,
-    private readonly publicJwk: Record<string, unknown>,
+    private readonly publicJwks: Array<Record<string, unknown>>,
     private readonly keyId: string,
   ) {}
 
   static async create(cfg: JoseKeyConfig): Promise<JoseTokenService> {
     const privateKey = await importPKCS8(cfg.privateKey, 'RS256');
     const publicKey = await importSPKI(cfg.publicKey, 'RS256', { extractable: true });
-    const jwk = { ...(await exportJWK(publicKey)), kid: cfg.keyId, alg: 'RS256', use: 'sig' };
-    return new JoseTokenService(privateKey, jwk, cfg.keyId);
+    const toJwk = async (key: KeyObject | CryptoKey, kid: string) => ({
+      ...(await exportJWK(key)),
+      kid,
+      alg: 'RS256',
+      use: 'sig',
+    });
+    const jwks = [await toJwk(publicKey, cfg.keyId)];
+    if (cfg.previous) {
+      const previous = await importSPKI(cfg.previous.publicKey, 'RS256', { extractable: true });
+      jwks.push(await toJwk(previous, cfg.previous.keyId));
+    }
+    return new JoseTokenService(privateKey, jwks, cfg.keyId);
   }
 
   async signAccess(claims: AccessClaims) {
@@ -40,6 +52,6 @@ export class JoseTokenService implements TokenService {
   }
 
   async jwks(): Promise<Jwks> {
-    return { keys: [this.publicJwk] };
+    return { keys: this.publicJwks };
   }
 }

@@ -90,4 +90,37 @@ describe('loadConfig', () => {
       expect(String(e)).not.toContain('super-secreta-123');
     }
   });
+
+  it('en producción exige PUBLIC_WEB_URL (los enlaces de los correos no pueden apuntar a localhost)', () => {
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/PUBLIC_WEB_URL/);
+    const c = loadConfig({
+      ...base,
+      NODE_ENV: 'production',
+      PUBLIC_WEB_URL: 'https://eis.unsch.edu.pe/',
+    });
+    expect(c.webBaseUrl).toBe('https://eis.unsch.edu.pe');
+    expect(loadConfig({ ...base, NODE_ENV: 'development' }).webBaseUrl).toBe(
+      'http://localhost:3000',
+    );
+  });
+
+  it('rotación de claves JWT: la clave pública anterior requiere su kid y viceversa', () => {
+    const pub = '-----BEGIN PUBLIC KEY-----\\nabc\\n-----END PUBLIC KEY-----';
+    const c = loadConfig({
+      ...base,
+      JWT_PRIVATE_KEY: 'k',
+      JWT_PUBLIC_KEY: 'p',
+      JWT_KEY_ID: 'nueva',
+      JWT_PREVIOUS_PUBLIC_KEY: pub,
+      JWT_PREVIOUS_KEY_ID: 'vieja',
+    });
+    expect(c.jwt?.previous).toEqual({ publicKey: pub.replace(/\\n/g, '\n'), keyId: 'vieja' });
+    expect(loadConfig({ ...base }).jwt).toBeUndefined();
+    expect(() => loadConfig({ ...base, JWT_PREVIOUS_PUBLIC_KEY: pub })).toThrow(
+      /JWT_PREVIOUS_KEY_ID/,
+    );
+    expect(() => loadConfig({ ...base, JWT_PREVIOUS_KEY_ID: 'vieja' })).toThrow(
+      /JWT_PREVIOUS_PUBLIC_KEY/,
+    );
+  });
 });

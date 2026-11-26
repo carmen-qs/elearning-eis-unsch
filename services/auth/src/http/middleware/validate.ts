@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { RequestHandler, Response } from 'express';
 import { AppError } from '@eis/shared';
 import { z, type ZodType } from 'zod';
 
@@ -34,4 +34,21 @@ export function validate(schemas: Schemas): RequestHandler {
     }
     next();
   };
+}
+
+/**
+ * Lee `params` o `query` ya validados por `validate(...)`. Express 5 deja `req.query` sin validar,
+ * así que los controladores deben leer de aquí y no de `req`. Falla de forma explícita si la ruta
+ * olvidó validar esa parte (error de programación, nunca de entrada).
+ */
+export function validated<S extends ZodType>(
+  res: Pick<Response, 'locals'>,
+  part: 'params' | 'query',
+  _schema: S,
+): z.output<S> {
+  const key = `valid_${part}`;
+  if (!(key in res.locals)) {
+    throw new Error(`La ruta no validó ${part}: falta validate({ ${part} })`);
+  }
+  return res.locals[key] as z.output<S>;
 }

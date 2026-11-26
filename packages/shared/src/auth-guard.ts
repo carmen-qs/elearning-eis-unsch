@@ -62,14 +62,16 @@ export function createAuthGuard(opts: AuthGuardOptions): RequestHandler {
   return async (req, res, next) => {
     if (skip(req)) return next();
 
-    const header = req.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) {
+    // RFC 7235: el esquema de autenticación no distingue mayúsculas.
+    const match = /^bearer +(\S+)$/i.exec(req.headers.authorization ?? '');
+    if (!match) {
       return next(new AppError('Debes iniciar sesión', 401, 'UNAUTHORIZED'));
     }
+    const bearer = match[1] as string;
 
     let ctx: AuthContext;
     try {
-      const { payload } = await jwtVerify(header.slice(7), opts.keys, {
+      const { payload } = await jwtVerify(bearer, opts.keys, {
         issuer,
         audience,
         algorithms: ['RS256'],

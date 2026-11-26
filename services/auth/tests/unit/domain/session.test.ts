@@ -69,3 +69,24 @@ describe('refresh token compuesto', () => {
     }
   });
 });
+
+describe('deviceLabel: caracteres de control (hallazgo 12)', () => {
+  it('elimina saltos de línea, tabulaciones y otros caracteres de control', () => {
+    expect(deviceLabel('Mozilla/5.0\r\nX-Inyectado: 1\t\u0000\u001b[31m')).toBe(
+      'Mozilla/5.0X-Inyectado: 1[31m',
+    );
+    expect(deviceLabel(null, 'Mi\u0007 laptop\u007f')).toBe('Mi laptop');
+  });
+
+  it('elimina las marcas de dirección de texto y los separadores de línea Unicode', () => {
+    expect(deviceLabel(null, 'a\u202eb\u2028c\u200bd')).toBe('abcd');
+  });
+
+  it('si solo quedan caracteres de control usa el texto por defecto', () => {
+    expect(deviceLabel('\u0000\u0001\n', '\t')).toBe('Dispositivo desconocido');
+  });
+
+  it('el límite de 255 se aplica después de limpiar', () => {
+    expect(deviceLabel('\u0000'.repeat(300) + 'a'.repeat(300))).toHaveLength(255);
+  });
+});

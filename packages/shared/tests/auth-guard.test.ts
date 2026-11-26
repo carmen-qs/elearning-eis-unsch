@@ -85,6 +85,22 @@ describe('auth-guard', () => {
     expect(error).toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
   });
 
+  it('acepta el esquema Bearer sin distinguir mayúsculas (RFC 7235)', async () => {
+    const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
+    for (const scheme of ['bearer', 'BEARER', 'BeArEr']) {
+      const { error } = await run(guard, { authorization: `${scheme} ${await sign()}` });
+      expect(error, scheme).toBeUndefined();
+    }
+  });
+
+  it('un Bearer sin token o con espacios de más responde 401', async () => {
+    const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
+    for (const authorization of ['Bearer', 'Bearer ', 'Bearerx abc']) {
+      const { error } = await run(guard, { authorization });
+      expect(error, authorization).toMatchObject({ statusCode: 401 });
+    }
+  });
+
   it('con un esquema distinto de Bearer responde 401', async () => {
     const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
     const { error } = await run(guard, { authorization: 'Basic abc' });

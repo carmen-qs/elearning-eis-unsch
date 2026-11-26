@@ -28,3 +28,11 @@ export async function directorSession(h: Harness, email = 'dir@unsch.edu.pe') {
   await h.db.write.user.update({ where: { id }, data: { role: 'director' } });
   return { id, token: await loginAs(h, email) };
 }
+
+/** Último enlace de correo publicado en el stream, devuelto como token (solo para pruebas). */
+export async function lastMailToken(h: Harness): Promise<string> {
+  const entries = await h.redis.xrange('notifications:email', '-', '+');
+  const fields = entries[entries.length - 1]![1];
+  const link = fields[fields.indexOf('link') + 1]!;
+  return new URL(link).searchParams.get('token')!;
+}

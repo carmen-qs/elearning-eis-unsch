@@ -95,8 +95,30 @@ alternativas y los ajustes necesarios. No quedan incógnitas pendientes.
   sentencias preparadas por sesión). Las migraciones usan `DIRECT_URL` (conexión directa a
   Postgres). Esquema `auth` con `@@schema("auth")`. Réplica opcional con
   `DATABASE_REPLICA_URL`.
-- **Pendiente de confirmar al implementar**: la versión vigente de Prisma y su forma de
-  configurar el adaptador de conexión y PgBouncer.
+- **Verificado (T092, 2026-11-26)** con Prisma **7.10.1** (la instalada) y PgBouncer **1.26.1**
+  (`edoburu/pgbouncer:latest`):
+  - Prisma 7 usa un _driver adapter_: `new PrismaClient({ adapter: new PrismaPg({ connectionString }) })`
+    (`src/infrastructure/prisma/client.ts`). La URL de conexión sale del código, no del esquema.
+  - PgBouncer debe estar en **modo transacción** ("For Prisma Client to work reliably, PgBouncer must
+    run in Transaction mode"). Con PgBouncer **≥ 1.21** la documentación recomienda **no** añadir
+    `?pgbouncer=true`; ese parámetro es solo para versiones anteriores. Nuestra `DATABASE_URL` no lo
+    lleva. Prisma usa sentencias preparadas: con PgBouncer ≥ 1.21 funcionan con `max_prepared_statements` > 0
+    (valor por defecto de la imagen); con versiones anteriores `pgbouncer=true` las desactiva.
+  - **Migraciones**: el motor de esquema usa una sola conexión y no soporta PgBouncer (error
+    `prepared statement "s0" already exists`). Se configura una conexión directa en `prisma.config.ts`
+    (`datasource.url = DIRECT_URL`), mientras el cliente usa la URL de PgBouncer. Es lo que ya hacíamos.
+  - Sin cambios necesarios en `schema.prisma` ni en `client.ts`.
+  - **Prueba real**: `pnpm --filter @eis/auth test:integration:pgbouncer` levanta Postgres y PgBouncer
+    (modo transacción, pool de 5 conexiones, para obligar a multiplexar) con Testcontainers: las
+    migraciones van por conexión directa y la aplicación por PgBouncer. Resultado: **151/151 pruebas de
+    integración en verde**, incluidas las transacciones interactivas (`role_changes`), las lecturas
+    tras escrituras y los 60 inicios concurrentes.
+  - **Hallazgo de infraestructura corregido**: la imagen de PgBouncer escucha en **5432** por defecto
+    (`LISTEN_PORT`), pero `infra/docker-compose.yml` publicaba y usaba **6432**; los servicios no habrían
+    podido conectarse. Se fijó `LISTEN_PORT: '6432'` en el compose y en el arnés.
+  - Fuentes consultadas: [Configure Prisma Client with PgBouncer (Prisma ORM v7)](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/databases-connections/pgbouncer),
+    [Connection pool (v7)](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/databases-connections/connection-pool),
+    [PostgreSQL con Prisma ORM (v7)](https://www.prisma.io/docs/orm/overview/databases/postgresql).
 - **Alternativas**: Drizzle o Kysely (el usuario eligió Prisma).
 
 ## R-11 Seed de la primera cuenta Dirección

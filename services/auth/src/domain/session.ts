@@ -26,9 +26,17 @@ export const REFRESH_REUSE_GRACE_SECONDS = 10;
 export const MAX_DEVICE_LENGTH = 255;
 const UNKNOWN_DEVICE = 'Dispositivo desconocido';
 
+/**
+ * Caracteres de control y de formato (saltos de línea, NUL, marcas de dirección de texto, espacios
+ * de ancho cero) y separadores de línea Unicode: la Dirección verá este texto (US6) y llega al
+ * historial y a los logs, así que no puede inyectar líneas ni ocultar contenido.
+ */
+const UNSAFE_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const clean = (v?: string | null) => (v ?? '').replace(UNSAFE_CHARS, '').trim();
+
 /** Etiqueta del dispositivo: el nombre dado por el cliente, si no el User-Agent, si no un texto por defecto. */
 export function deviceLabel(userAgent?: string | null, deviceName?: string | null): string {
-  const label = (deviceName?.trim() || userAgent?.trim() || UNKNOWN_DEVICE).slice(
+  const label = (clean(deviceName) || clean(userAgent) || UNKNOWN_DEVICE).slice(
     0,
     MAX_DEVICE_LENGTH,
   );

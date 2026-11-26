@@ -66,4 +66,30 @@ describe('JoseTokenService', () => {
       JoseTokenService.create({ privateKey: 'no', publicKey: 'no', keyId: 'x' }),
     ).rejects.toThrow();
   });
+
+  it('rotación: publica la clave anterior en el JWKS y los tokens viejos siguen verificándose', async () => {
+    const mk = () =>
+      generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+      });
+    const old = mk();
+    const fresh = mk();
+    const oldSvc = await JoseTokenService.create({ ...old, keyId: 'kid-viejo' });
+    const rotated = await JoseTokenService.create({
+      ...fresh,
+      keyId: 'kid-nuevo',
+      previous: { publicKey: old.publicKey, keyId: 'kid-viejo' },
+    });
+    const jwks = await rotated.jwks();
+    expect(jwks.keys.map((k) => k.kid)).toEqual(['kid-nuevo', 'kid-viejo']);
+    expect(jwks.keys.every((k) => !('d' in k))).toBe(true); // solo claves públicas
+
+    const { token: oldToken } = await oldSvc.signAccess(claims);
+    await expect(jwtVerify(oldToken, createLocalJWKSet(jwks))).resolves.toBeDefined();
+    const { token: newToken } = await rotated.signAccess(claims);
+    expect(decodeProtectedHeader(newToken).kid).toBe('kid-nuevo');
+    await expect(jwtVerify(newToken, createLocalJWKSet(jwks))).resolves.toBeDefined();
+  });
 });

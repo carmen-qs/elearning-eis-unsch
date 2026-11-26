@@ -88,6 +88,37 @@ describe('IP del cliente: una cabecera X-Forwarded-For falsificada no cambia la 
   });
 });
 
+describe('cabeceras de seguridad (hallazgo 10)', () => {
+  it('las respuestas con tokens llevan Cache-Control: no-store y nosniff', async () => {
+    await register();
+    const login = await request(h.app).post('/login').send(creds).expect(200);
+    const refresh = await request(h.app)
+      .post('/refresh')
+      .set(
+        'Cookie',
+        (login.headers['set-cookie'] as unknown as string[]).map((c) => c.split(';')[0]!),
+      )
+      .expect(200);
+    const me = await request(h.app)
+      .get('/me')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(200);
+    for (const res of [login, refresh, me]) {
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.headers['pragma']).toBe('no-cache');
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+    }
+  });
+
+  it('también en los errores, y nosniff en cualquier ruta', async () => {
+    const bad = await request(h.app).post('/login').send({ email: 'x@y.pe', password: 'x' });
+    expect(bad.status).toBe(401);
+    expect(bad.headers['cache-control']).toBe('no-store');
+    const health = await request(h.app).get('/health').expect(200);
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
+  });
+});
+
 describe('cuerpo de la petición', () => {
   it('JSON malformado responde 400 INVALID_JSON', async () => {
     const res = await request(h.app)

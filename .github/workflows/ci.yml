@@ -36,6 +36,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter='./packages/*'
+      # El cliente de Prisma está en .gitignore: sin generarlo, las pruebas de auth no compilan.
+      - name: Generar el cliente de Prisma
+        run: pnpm --filter @eis/auth prisma:generate
       - name: Pruebas unitarias con cobertura
         run: pnpm -r --if-present run test:coverage
       - name: Pruebas de integración (Testcontainers)

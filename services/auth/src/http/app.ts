@@ -22,6 +22,17 @@ export function createApp({
   // real). `true` permitiría que el cliente falsifique su IP. Ver infra/README.md.
   app.set('trust proxy', config.trustedProxyHops);
   app.use(createRequestId({ logger }));
+  // Hallazgo 10: nunca interpretar una respuesta como otro tipo; y las que llevan tokens no se
+  // guardan en cachés compartidas ni del navegador.
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  app.use(['/login', '/refresh', '/me'], (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
 

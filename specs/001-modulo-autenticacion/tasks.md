@@ -244,29 +244,32 @@
 
 **Purpose**: mejoras transversales y verificación final
 
-- [ ] T085 [P] Actualizar `services/auth/Dockerfile` para ejecutar `prisma generate` y conservar los datos de `geoip-lite`, y añadir las variables de auth al servicio `auth` en `infra/docker-compose.yml`
-- [ ] T086 [P] Crear la prueba de contrato que valida `services/auth/openapi.yaml`, las respuestas reales de cada endpoint (14 rutas) y que toda ruta rechaza con 400 entradas inválidas en params, query o body en `services/auth/tests/integration/openapi-contract.test.ts`
-- [ ] T087 [P] Crear la prueba que comprueba que ningún log ni evento contiene contraseñas, tokens ni enlaces completos en `services/auth/tests/integration/no-secrets-in-logs.test.ts`
-- [ ] T088 [P] Crear el escenario de carga de 5 000 inicios de sesión por minuto (SC-002 y SC-003) en `tests/load/auth-login.js` y documentarlo en `tests/load/README.md`
-- [ ] T089 Ejecutar `pnpm lint`, `pnpm typecheck` y `pnpm -r --if-present run test:coverage`, y confirmar el umbral de 70 % en `domain` y `application`
+- [x] T085 [P] Actualizar `services/auth/Dockerfile` para ejecutar `prisma generate` y conservar los datos de `geoip-lite`, y añadir las variables de auth al servicio `auth` en `infra/docker-compose.yml`
+- [x] T086 [P] Crear la prueba de contrato que valida `services/auth/openapi.yaml`, las respuestas reales de cada endpoint (14 rutas) y que toda ruta rechaza con 400 entradas inválidas en params, query o body en `services/auth/tests/integration/openapi-contract.test.ts`
+- [x] T087 [P] Crear la prueba que comprueba que ningún log ni evento contiene contraseñas, tokens ni enlaces completos en `services/auth/tests/integration/no-secrets-in-logs.test.ts`
+- [x] T088 [P] Crear el escenario de carga de 5 000 inicios de sesión por minuto (SC-002 y SC-003) en `tests/load/auth-login.js` y documentarlo en `tests/load/README.md`
+- [x] T089 Ejecutar `pnpm lint`, `pnpm typecheck` y `pnpm -r --if-present run test:coverage`, y confirmar el umbral de 70 % en `domain` y `application`
 - [ ] T090 Verificar en una PR de prueba que el job `test` de `.github/workflows/ci.yml` ejecuta las pruebas unitarias con cobertura y las de integración con Testcontainers, y que **falla** si la cobertura de `domain` o `application` baja de 70 %
-- [ ] T091 Ejecutar la validación de `specs/001-modulo-autenticacion/quickstart.md` de principio a fin contra el gateway
-- [ ] T092 **Verificar la conexión de Prisma con PgBouncer usando la documentación vigente de Prisma**: confirmar la versión actual y la forma de configurar el adaptador y PgBouncer en modo transacción (variables `DATABASE_URL` y `DIRECT_URL`), ajustar `services/auth/prisma/schema.prisma` y `services/auth/src/infrastructure/prisma/client.ts` si hace falta, ejecutar `prisma migrate deploy` y la suite de integración a través del PgBouncer de `infra/docker-compose.yml`, y registrar el resultado y las fuentes consultadas en `specs/001-modulo-autenticacion/research.md` (R-10)
+- [x] T091 Ejecutar la validación de `specs/001-modulo-autenticacion/quickstart.md` de principio a fin contra el gateway
+- [x] T092 **Verificar la conexión de Prisma con PgBouncer usando la documentación vigente de Prisma**: confirmar la versión actual y la forma de configurar el adaptador y PgBouncer en modo transacción (variables `DATABASE_URL` y `DIRECT_URL`), ajustar `services/auth/prisma/schema.prisma` y `services/auth/src/infrastructure/prisma/client.ts` si hace falta, ejecutar `prisma migrate deploy` y la suite de integración a través del PgBouncer de `infra/docker-compose.yml`, y registrar el resultado y las fuentes consultadas en `specs/001-modulo-autenticacion/research.md` (R-10)
 
 ### Notas de revisión diferidas a la fase de pulido (hallazgos LOW de la revisión de código)
 
-Sin tarea asignada todavía; revisar al llegar a esta fase:
+Resueltas en esta fase:
 
-- **#10** Añadir `Cache-Control: no-store` y cabeceras de seguridad (`X-Content-Type-Options: nosniff`) a las respuestas con tokens (`/login`, `/refresh`, `/me`).
-- **#11** Exigir `PUBLIC_WEB_URL` cuando `NODE_ENV=production` (hoy toma `http://localhost:3000` por defecto).
-- **#12** Quitar caracteres de control de `deviceName` y User-Agent antes de guardarlos (los verá la Dirección en US6); la UI debe escapar.
-- **#13** `login`: compensar (revocar la sesión) si `signAccess` o la auditoría fallan tras crear la sesión, y hacer la auditoría tolerante a fallos.
-- **#14** Rotación de claves JWT: aceptar una clave pública anterior (`JWT_PREVIOUS_PUBLIC_KEY` + `kid`) y publicarla en el JWKS (research R-02).
-- **#15** `openapi.yaml`: añadir 400 en `/refresh` y 503 en las rutas con `auth-guard` (`/me`, `/logout`).
-- **#16** `auth-guard`: aceptar el esquema `Bearer` sin distinguir mayúsculas.
-- **#17** Diferencias de tiempo entre cuenta existente y no existente en `/register` y `/verify-email/resend` (mitigadas por el límite del hallazgo 6).
-- **#18** `validate`: ofrecer un helper tipado para leer `params` y `query` ya validados (hoy quedan en `res.locals.valid_*`, mientras `req.query` sigue sin validar).
-- **#19** Quitar la aserción trivial `read === write` de `foundation.test.ts` o sustituirla por una de comportamiento.
+- [x] **#10** `Cache-Control: no-store`, `Pragma: no-cache` en `/login`, `/refresh` y `/me`, y `X-Content-Type-Options: nosniff` en todas las respuestas.
+- [x] **#11** `PUBLIC_WEB_URL` es obligatoria con `NODE_ENV=production`.
+- [x] **#12** `deviceLabel` elimina caracteres de control, de formato y separadores de línea Unicode (la UI sigue debiendo escapar).
+- [x] **#13** `login` revoca la sesión y cierra su historial si algo falla tras crearla; la auditoría de `login_ok` y la marca de acceso sospechoso toleran fallos.
+- [x] **#14** Rotación de claves JWT: `JWT_PREVIOUS_PUBLIC_KEY` + `JWT_PREVIOUS_KEY_ID` se publican en el JWKS.
+- [x] **#15** `openapi.yaml`: 400 en `/refresh` y 503 (`ServiceUnavailable`) en las rutas con `auth-guard`.
+- [x] **#16** `auth-guard` acepta el esquema `Bearer` sin distinguir mayúsculas.
+- [x] **#18** Ayudante tipado `validated(res, 'query' | 'params', schema)` en `http/middleware/validate.ts`, usado por las rutas de administración.
+- [x] **#19** `foundation.test.ts`: la aserción trivial se sustituyó por una de comportamiento (lectura por el cliente `read` tras escribir).
+
+Aceptada sin cambio:
+
+- **#17** Diferencias de tiempo entre cuenta existente y no existente en `/register` y `/verify-email/resend`: el límite por IP de `/register` (hallazgo 6, US5) y el de 3 solicitudes por hora en el reenvío acotan lo que un atacante puede medir. Un tiempo constante exigiría calcular argon2 aunque el correo exista, lo que agravaría la carga de CPU que se quiere proteger.
 
 ---
 

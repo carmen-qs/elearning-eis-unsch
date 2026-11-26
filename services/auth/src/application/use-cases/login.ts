@@ -113,59 +113,90 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
       country,
       createdAt: now,
     });
-  } catch (err) {
-    await deps.sessions.revoke(user.id, sid); // no dejar una sesión sin historial
-    throw err;
-  }
 
-  // US3: cerrar el historial de las sesiones expulsadas por el límite y auditarlas.
-  if (evicted.length > 0) {
-    await deps.sessionHistory.close(
-      evicted.map((e) => e.sid),
-      'limit_exceeded',
-      now,
+    // US3: cerrar el historial de las sesiones expulsadas por el límite y auditarlas.
+    if (evicted.length > 0) {
+      await deps.sessionHistory.close(
+        evicted.map((e) => e.sid),
+        'limit_exceeded',
+        now,
+      );
+      for (const e of evicted) {
+        await deps.audit.record({
+          type: 'session_evicted',
+          userId: user.id,
+          ip: input.ip,
+          requestId: input.requestId,
+          metadata: { evictedSessionId: e.sid, device: e.device },
+        });
+      }
+    }
+
+    // Inicios simultáneos: esta misma sesión pudo ser expulsada por otra antes de registrarse en
+    // el historial (el cierre de la otra petición no encontró la fila). Se cierra aquí para que el
+    // historial coincida con Redis.
+    if (!(await deps.sessions.exists(user.id, sid))) {
+      const reason = (await deps.sessions.wasEvicted(user.id, sid)) ? 'limit_exceeded' : 'expired';
+      await deps.sessionHistory.close([sid], reason, deps.clock.now());
+    }
+
+    // La marca de acceso sospechoso es informativa (FR-012): si falla no impide iniciar sesión.
+    await tolerate(deps, input, 'suspicious_flag', () =>
+      flagSuspiciousAccess(deps, { userId: user.id, sid, country, now, input }),
     );
-    for (const e of evicted) {
-      await deps.audit.record({
-        type: 'session_evicted',
+
+    const access = await deps.tokens.signAccess({
+      sub: user.id,
+      sid,
+      role: user.role,
+      ev: user.emailVerifiedAt !== null,
+    });
+    // La auditoría no debe tumbar un inicio de sesión que ya salió bien.
+    await tolerate(deps, input, 'audit_login_ok', () =>
+      deps.audit.record({
+        type: 'login_ok',
         userId: user.id,
         ip: input.ip,
         requestId: input.requestId,
-        metadata: { evictedSessionId: e.sid, device: e.device },
-      });
-    }
+      }),
+    );
+
+    return {
+      user,
+      accessToken: access.token,
+      expiresIn: access.expiresIn,
+      refreshToken: encodeRefreshToken(user.id, sid, refresh.token),
+      evictedSessions: evicted.map((e) => ({
+        id: e.sid,
+        device: e.device,
+        createdAt: e.createdAt,
+      })),
+    };
+  } catch (err) {
+    // Hallazgo 13: no dejar una sesión viva cuyo token nunca llegó al cliente.
+    await tolerate(deps, input, 'login_rollback', async () => {
+      await deps.sessions.revoke(user.id, sid);
+      await deps.sessionHistory.close([sid], 'logout', deps.clock.now());
+    });
+    throw err;
   }
+}
 
-  // Inicios simultáneos: esta misma sesión pudo ser expulsada por otra antes de registrarse en el
-  // historial (el cierre de la otra petición no encontró la fila). Se cierra aquí para que el
-  // historial coincida con Redis.
-  if (!(await deps.sessions.exists(user.id, sid))) {
-    const reason = (await deps.sessions.wasEvicted(user.id, sid)) ? 'limit_exceeded' : 'expired';
-    await deps.sessionHistory.close([sid], reason, deps.clock.now());
+/** Ejecuta un paso secundario; si falla lo registra (sin datos sensibles) y continúa. */
+async function tolerate(
+  deps: Deps,
+  input: RequestContext,
+  step: string,
+  fn: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    deps.logger.warn(
+      { step, requestId: input.requestId, error: err instanceof Error ? err.message : 'error' },
+      'Paso secundario del inicio de sesión fallido',
+    );
   }
-
-  await flagSuspiciousAccess(deps, { userId: user.id, sid, country, now, input });
-
-  const access = await deps.tokens.signAccess({
-    sub: user.id,
-    sid,
-    role: user.role,
-    ev: user.emailVerifiedAt !== null,
-  });
-  await deps.audit.record({
-    type: 'login_ok',
-    userId: user.id,
-    ip: input.ip,
-    requestId: input.requestId,
-  });
-
-  return {
-    user,
-    accessToken: access.token,
-    expiresIn: access.expiresIn,
-    refreshToken: encodeRefreshToken(user.id, sid, refresh.token),
-    evictedSessions: evicted.map((e) => ({ id: e.sid, device: e.device, createdAt: e.createdAt })),
-  };
 }
 
 /**

@@ -43,7 +43,6 @@ type Log = Pick<Logger, 'error'>;
  */
 export function createErrorMiddleware(logger: Logger): ErrorRequestHandler {
   // Express identifica el manejador de errores por sus 4 parámetros.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   return (err, _req, res, _next) => {
     const log: Log = (res.locals['log'] as Log | undefined) ?? logger;
     const requestId = res.locals['requestId'] as string | undefined;

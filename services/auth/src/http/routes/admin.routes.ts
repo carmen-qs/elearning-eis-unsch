@@ -6,7 +6,7 @@ import type { Deps } from '../../application/use-cases/deps.js';
 import { listSessions } from '../../application/use-cases/list-sessions.js';
 import { listSecurityEvents } from '../../application/use-cases/list-security-events.js';
 import { requireRole } from '../middleware/require-role.js';
-import { validate } from '../middleware/validate.js';
+import { validate, validated } from '../middleware/validate.js';
 import { toPublicUser } from '../presenters.js';
 import { changeRoleBody, pageQuery, securityEventsQuery, userIdParams } from '../schemas/admin.js';
 import { ctxOf } from './register.routes.js';
@@ -24,7 +24,7 @@ export function adminRoutes(deps: Deps, { guard }: { guard: RequestHandler }): R
       const auth = res.locals['auth'] as AuthContext;
       const user = await changeRole(deps, {
         actorId: auth.sub,
-        targetId: req.params['userId'] as string,
+        targetId: validated(res, 'params', userIdParams).userId,
         role: req.body.role,
         ...ctxOf(req, res),
       });
@@ -38,7 +38,7 @@ export function adminRoutes(deps: Deps, { guard }: { guard: RequestHandler }): R
     validate({ query: securityEventsQuery }),
     async (_req, res) => {
       const auth = res.locals['auth'] as AuthContext;
-      const q = res.locals['valid_query'] as ReturnType<typeof securityEventsQuery.parse>;
+      const q = validated(res, 'query', securityEventsQuery);
       const page = await listSecurityEvents(deps, { actorId: auth.sub, ...q });
       res.json({
         items: page.items.map((e) => ({
@@ -59,12 +59,12 @@ export function adminRoutes(deps: Deps, { guard }: { guard: RequestHandler }): R
     '/users/:userId/sessions',
     ...director,
     validate({ params: userIdParams, query: pageQuery }),
-    async (req, res) => {
+    async (_req, res) => {
       const auth = res.locals['auth'] as AuthContext;
-      const q = res.locals['valid_query'] as ReturnType<typeof pageQuery.parse>;
+      const q = validated(res, 'query', pageQuery);
       const page = await listSessions(deps, {
         actorId: auth.sub,
-        userId: req.params['userId'] as string,
+        userId: validated(res, 'params', userIdParams).userId,
         ...q,
       });
       res.json({
