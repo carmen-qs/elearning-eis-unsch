@@ -1,0 +1,111 @@
+import { DomainError } from '../../domain/errors.js';
+import { normalizeEmail } from '../../domain/email-normalizer.js';
+import { deviceLabel, encodeRefreshToken } from '../../domain/session.js';
+import type { UserRecord } from '../ports/user-repository.js';
+import type { Deps, RequestContext } from './deps.js';
+import { reconcileExpiredSessions } from './reconcile-expired-sessions.js';
+
+export interface LoginInput extends RequestContext {
+  email: string;
+  password: string;
+  deviceName?: string | undefined;
+  userAgent?: string | undefined;
+}
+
+export interface LoginResult {
+  user: UserRecord;
+  accessToken: string;
+  expiresIn: number;
+  /** Valor compuesto `uid.sid.token` para la cookie `refresh_token`. */
+  refreshToken: string;
+  /** Sesiones cerradas por superar el límite (US3). */
+  evictedSessions: Array<{ id: string; device: string; createdAt: Date }>;
+}
+
+const INVALID = 'Correo o contraseña incorrectos';
+
+/** US2: inicio de sesión. Los errores de credenciales son genéricos (FR-014). */
+export async function login(deps: Deps, input: LoginInput): Promise<LoginResult> {
+  const email = normalizeEmail(input.email);
+  const user = await deps.users.findByEmail(email);
+
+  if (!user) {
+    // Mismo costo que una verificación real: evita enumerar cuentas por tiempo de respuesta.
+    await deps.hasher.hash(input.password);
+    await deps.audit.record({
+      type: 'login_failed',
+      userId: null,
+      ip: input.ip,
+      requestId: input.requestId,
+      metadata: { reason: 'unknown_account' },
+    });
+    throw new DomainError('INVALID_CREDENTIALS', INVALID);
+  }
+  // SERVICE_BUSY (cola de argon2 llena) se propaga tal cual: no es un fallo de credenciales.
+  if (!(await deps.hasher.verify(user.passwordHash, input.password))) {
+    await deps.audit.record({
+      type: 'login_failed',
+      userId: user.id,
+      ip: input.ip,
+      requestId: input.requestId,
+      metadata: { reason: 'bad_password' },
+    });
+    throw new DomainError('INVALID_CREDENTIALS', INVALID);
+  }
+
+  await reconcileExpiredSessions(deps, user.id);
+
+  const now = deps.clock.now();
+  const sid = deps.newId();
+  const refresh = deps.opaque.generate();
+  const device = deviceLabel(input.userAgent, input.deviceName);
+  const country = deps.geo.country(input.ip);
+
+  const { evicted } = await deps.sessions.create(
+    {
+      sid,
+      userId: user.id,
+      ip: input.ip,
+      country,
+      device,
+      createdAt: now,
+      refreshHash: refresh.hash,
+      suspicious: false,
+    },
+    deps.maxActiveSessions,
+  );
+  try {
+    await deps.sessionHistory.open({
+      id: sid,
+      userId: user.id,
+      device,
+      ip: input.ip,
+      country,
+      createdAt: now,
+    });
+  } catch (err) {
+    await deps.sessions.revoke(user.id, sid); // no dejar una sesión sin historial
+    throw err;
+  }
+
+  const access = await deps.tokens.signAccess({
+    sub: user.id,
+    sid,
+    role: user.role,
+    ev: user.emailVerifiedAt !== null,
+  });
+  await deps.audit.record({
+    type: 'login_ok',
+    userId: user.id,
+    ip: input.ip,
+    requestId: input.requestId,
+  });
+
+  return {
+    user,
+    accessToken: access.token,
+    expiresIn: access.expiresIn,
+    refreshToken: encodeRefreshToken(user.id, sid, refresh.token),
+    evictedSessions: evicted.map((e) => ({ id: e.sid, device: e.device, createdAt: e.createdAt })),
+  };
+}

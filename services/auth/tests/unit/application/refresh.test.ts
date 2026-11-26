@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { login } from '../../../src/application/use-cases/login.js';
+import { refresh } from '../../../src/application/use-cases/refresh.js';
+import { claimsOf, ctx, makeDeps, seedUser } from '../../support/deps.js';
+
+async function loggedIn(verified = false) {
+  const s = makeDeps();
+  const user = await seedUser(s, { verified });
+  const res = await login(s.deps, { email: user.email, password: 'una-clave-larga-1', ...ctx });
+  return { s, user, res, sid: claimsOf(res.accessToken).sid! };
+}
+
+describe('refresh', () => {
+  it('rota el refresh token y emite un nuevo token de acceso', async () => {
+    const { s, res, sid } = await loggedIn();
+    const next = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    expect(next.refreshToken).not.toBe(res.refreshToken);
+    expect(next.expiresIn).toBe(900);
+    expect(claimsOf(next.accessToken).sid).toBe(sid);
+  });
+
+  it('el nuevo refresh token también puede rotarse', async () => {
+    const { s, res } = await loggedIn();
+    const a = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    await expect(refresh(s.deps, { refreshToken: a.refreshToken, ...ctx })).resolves.toBeDefined();
+  });
+
+  it('reutilizar un refresh ya rotado cierra la sesión y registra token_reuse', async () => {
+    const { s, user, res, sid } = await loggedIn();
+    const a = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    await expect(refresh(s.deps, { refreshToken: res.refreshToken, ...ctx })).rejects.toMatchObject(
+      { code: 'TOKEN_REUSED' },
+    );
+    expect(await s.sessions.exists(user.id, sid)).toBe(false);
+    expect(s.sessionHistory.records.get(sid)).toMatchObject({ endReason: 'token_reuse' });
+    expect(s.audit.ofType('token_reuse')).toHaveLength(1);
+    // el refresh legítimo más reciente tampoco sirve ya
+    await expect(refresh(s.deps, { refreshToken: a.refreshToken, ...ctx })).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    });
+  });
+
+  it('refleja el correo verificado después de la verificación (claim ev)', async () => {
+    const { s, user, res } = await loggedIn(false);
+    await s.users.markEmailVerified(user.id, s.clock.now());
+    const next = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    expect(claimsOf(next.accessToken).ev).toBe(true);
+  });
+
+  it('rechaza un refresh ausente o con formato inválido', async () => {
+    const { s } = await loggedIn();
+    await expect(refresh(s.deps, { refreshToken: undefined, ...ctx })).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    });
+    await expect(refresh(s.deps, { refreshToken: 'basura', ...ctx })).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    });
+  });
+
+  it('rechaza una sesión inexistente o ya cerrada', async () => {
+    const { s, res } = await loggedIn();
+    const claims = claimsOf(res.accessToken);
+    await s.sessions.revoke(claims.sub!, claims.sid!);
+    await expect(refresh(s.deps, { refreshToken: res.refreshToken, ...ctx })).rejects.toMatchObject(
+      { code: 'SESSION_CLOSED' },
+    );
+  });
+
+  it('rechaza un token que no corresponde a la sesión (hash distinto) sin cerrarla', async () => {
+    const { s, user, res, sid } = await loggedIn();
+    const forged = res.refreshToken.replace(/\.[^.]+$/, '.' + 'x'.repeat(43));
+    await expect(refresh(s.deps, { refreshToken: forged, ...ctx })).rejects.toMatchObject({
+      code: 'SESSION_CLOSED',
+    });
+    expect(await s.sessions.exists(user.id, sid)).toBe(true);
+  });
+});

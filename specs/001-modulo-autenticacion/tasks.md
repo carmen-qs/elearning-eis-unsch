@@ -97,25 +97,25 @@
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T034 [P] [US2] Pruebas unitarias de `login` (credenciales erróneas con mensaje genérico, claims `role` y `ev`), `logout`, `refresh` (rotación y detección de reutilización) y `get-me` en `services/auth/tests/unit/application/{login,logout,refresh,get-me}.test.ts`
-- [ ] T035 [P] [US2] Pruebas unitarias del servicio de tokens (firma RS256, `kid`, claims de `contracts/token-claims.md`, JWKS) en `services/auth/tests/unit/infrastructure/jose-token-service.test.ts`
-- [ ] T036 [P] [US2] Pruebas del `auth-guard` (firma inválida, vencido, sesión inexistente, **503 con `Retry-After` si Redis no responde**, rutas públicas exentas) en `packages/shared/tests/auth-guard.test.ts`; incluye que `requireVerifiedEmail` rechaza con 403 `EMAIL_NOT_VERIFIED` los tokens con `ev=false` y deja pasar `ev=true` (FR-006, SC-007)
-- [ ] T037 [P] [US2] Prueba de integración de `POST /login`, `POST /refresh`, `POST /logout`, `GET /me` y `GET /.well-known/jwks.json` (cookie `httpOnly`/`Secure`/`SameSite=Strict`, 200/401) en `services/auth/tests/integration/login-logout.test.ts`
-- [ ] T038 [P] [US2] Prueba de integración de revocación inmediata: tras `logout` el access token recibe 401 en < 5 s, y con Redis detenido una ruta protegida responde 503 y no 200 (ADR-013, SC-008) en `services/auth/tests/integration/revocation.test.ts`
-- [ ] T039 [P] [US2] Pruebas unitarias de sobrecarga: con la cola de argon2 llena, `login` responde `SERVICE_BUSY` (503 con `Retry-After`) sin calcular el hash, y se recupera al vaciarse, en `services/auth/tests/unit/application/login-overload.test.ts`
-- [ ] T040 [P] [US2] Pruebas unitarias de `reconcile-expired-sessions` (cierra con `sessions.end_reason` = `expired` las filas abiertas cuya sesión ya no existe en Redis; no toca las vivas) en `services/auth/tests/unit/application/reconcile-expired-sessions.test.ts`
+- [x] T034 [P] [US2] Pruebas unitarias de `login` (credenciales erróneas con mensaje genérico, claims `role` y `ev`), `logout`, `refresh` (rotación y detección de reutilización) y `get-me` en `services/auth/tests/unit/application/{login,logout,refresh,get-me}.test.ts`
+- [x] T035 [P] [US2] Pruebas unitarias del servicio de tokens (firma RS256, `kid`, claims de `contracts/token-claims.md`, JWKS) en `services/auth/tests/unit/infrastructure/jose-token-service.test.ts`
+- [x] T036 [P] [US2] Pruebas del `auth-guard` (firma inválida, vencido, sesión inexistente, **503 con `Retry-After` si Redis no responde**, rutas públicas exentas) en `packages/shared/tests/auth-guard.test.ts`; incluye que `requireVerifiedEmail` rechaza con 403 `EMAIL_NOT_VERIFIED` los tokens con `ev=false` y deja pasar `ev=true` (FR-006, SC-007)
+- [x] T037 [P] [US2] Prueba de integración de `POST /login`, `POST /refresh`, `POST /logout`, `GET /me` y `GET /.well-known/jwks.json` (cookie `httpOnly`/`Secure`/`SameSite=Strict`, 200/401) en `services/auth/tests/integration/login-logout.test.ts`
+- [x] T038 [P] [US2] Prueba de integración de revocación inmediata: tras `logout` el access token recibe 401 en < 5 s, y con Redis detenido una ruta protegida responde 503 y no 200 (ADR-013, SC-008) en `services/auth/tests/integration/revocation.test.ts`
+- [x] T039 [P] [US2] Pruebas unitarias de sobrecarga: con la cola de argon2 llena, `login` responde `SERVICE_BUSY` (503 con `Retry-After`) sin calcular el hash, y se recupera al vaciarse, en `services/auth/tests/unit/application/login-overload.test.ts`
+- [x] T040 [P] [US2] Pruebas unitarias de `reconcile-expired-sessions` (cierra con `sessions.end_reason` = `expired` las filas abiertas cuya sesión ya no existe en Redis; no toca las vivas) en `services/auth/tests/unit/application/reconcile-expired-sessions.test.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T041 [P] [US2] Implementar la entidad `Session` en `services/auth/src/domain/session.ts` (`data-model.md` `sessions.device`, `sessions.ip`, `sessions.country`, `sessions.end_reason`)
-- [ ] T042 [P] [US2] Implementar `TokenService` con `jose` (RS256, 15 min, claims `sub`, `sid`, `role`, `ev`) y el endpoint JWKS en `services/auth/src/infrastructure/security/jose-token-service.ts`
-- [ ] T043 [P] [US2] Implementar `SessionStore` en Redis (claves `auth:sessions:{uid}` y `auth:session:{uid}:{sid}`, script Lua `create_session` atómico, `exists`, `revoke`, `rotateRefresh` con hash previo) en `services/auth/src/infrastructure/redis/session-store.ts` y `services/auth/src/infrastructure/redis/lua/create-session.lua`
-- [ ] T044 [P] [US2] Implementar `SessionHistoryRepository` en `services/auth/src/infrastructure/prisma/session-history-repository.ts` (`data-model.md` `sessions.created_at`, `sessions.ended_at`; lecturas por el cliente `read` con respaldo al primario)
-- [ ] T045 [P] [US2] Implementar `auth-guard` (JWKS con caché de 10 min, firma, `iss`, `aud`, `exp`, `EXISTS` en Redis, falla cerrada con 503) y `requireVerifiedEmail` en `packages/shared/src/auth-guard.ts`, y exportarlos
-- [ ] T046 [P] [US2] Implementar la cola de concurrencia acotada para argon2 (`ARGON2_MAX_CONCURRENCY`, `ARGON2_MAX_QUEUE`) en `services/auth/src/infrastructure/security/argon2-password-hasher.ts`, que lanza un error de dominio `ServiceBusy` al llenarse
-- [ ] T047 [US2] Implementar los casos de uso `login`, `logout`, `refresh` y `get-me` en `services/auth/src/application/use-cases/` (registra dispositivo e IP; vigencia deslizante de 7 días con tope de 30; mapea `ServiceBusy` a 503 con `Retry-After`) y el caso de uso `reconcile-expired-sessions`, que `login` invoca para la cuenta que ingresa (`data-model.md` `sessions.end_reason`, `sessions.ended_at`)
-- [ ] T048 [US2] Implementar esquemas y rutas de `/login`, `/refresh`, `/logout`, `/me` y `/.well-known/jwks.json` en `services/auth/src/http/{schemas/session.ts,routes/session.routes.ts}`, con el middleware de autenticación basado en `auth-guard`
-- [ ] T049 [US2] Registrar eventos `login_ok`, `login_failed`, `logout` y `token_reuse` en `AuditLog` (`data-model.md` `security_events.type`)
+- [x] T041 [P] [US2] Implementar la entidad `Session` en `services/auth/src/domain/session.ts` (`data-model.md` `sessions.device`, `sessions.ip`, `sessions.country`, `sessions.end_reason`)
+- [x] T042 [P] [US2] Implementar `TokenService` con `jose` (RS256, 15 min, claims `sub`, `sid`, `role`, `ev`) y el endpoint JWKS en `services/auth/src/infrastructure/security/jose-token-service.ts`
+- [x] T043 [P] [US2] Implementar `SessionStore` en Redis (claves `auth:sessions:{uid}` y `auth:session:{uid}:{sid}`, script Lua `create_session` atómico, `exists`, `revoke`, `rotateRefresh` con hash previo) en `services/auth/src/infrastructure/redis/session-store.ts` y `services/auth/src/infrastructure/redis/lua/create-session.lua`
+- [x] T044 [P] [US2] Implementar `SessionHistoryRepository` en `services/auth/src/infrastructure/prisma/session-history-repository.ts` (`data-model.md` `sessions.created_at`, `sessions.ended_at`; lecturas por el cliente `read` con respaldo al primario)
+- [x] T045 [P] [US2] Implementar `auth-guard` (JWKS con caché de 10 min, firma, `iss`, `aud`, `exp`, `EXISTS` en Redis, falla cerrada con 503) y `requireVerifiedEmail` en `packages/shared/src/auth-guard.ts`, y exportarlos
+- [x] T046 [P] [US2] Implementar la cola de concurrencia acotada para argon2 (`ARGON2_MAX_CONCURRENCY`, `ARGON2_MAX_QUEUE`) en `services/auth/src/infrastructure/security/argon2-password-hasher.ts`, que lanza un error de dominio `ServiceBusy` al llenarse
+- [x] T047 [US2] Implementar los casos de uso `login`, `logout`, `refresh` y `get-me` en `services/auth/src/application/use-cases/` (registra dispositivo e IP; vigencia deslizante de 7 días con tope de 30; mapea `ServiceBusy` a 503 con `Retry-After`) y el caso de uso `reconcile-expired-sessions`, que `login` invoca para la cuenta que ingresa (`data-model.md` `sessions.end_reason`, `sessions.ended_at`)
+- [x] T048 [US2] Implementar esquemas y rutas de `/login`, `/refresh`, `/logout`, `/me` y `/.well-known/jwks.json` en `services/auth/src/http/{schemas/session.ts,routes/session.routes.ts}`, con el middleware de autenticación basado en `auth-guard`
+- [x] T049 [US2] Registrar eventos `login_ok`, `login_failed`, `logout` y `token_reuse` en `AuditLog` (`data-model.md` `security_events.type`)
 
 **Checkpoint**: US1 y US2 funcionan; MVP completo
 

@@ -1,5 +1,6 @@
-export type SessionEndReason =
-  'logout' | 'limit_exceeded' | 'password_reset' | 'expired' | 'token_reuse';
+import type { SessionEndReason } from '../../domain/session.js';
+
+export type { SessionEndReason };
 
 export interface SessionHistoryRecord {
   id: string;

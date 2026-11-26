@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer } from '@testcontainers/redis';
 import type { Express } from 'express';
@@ -17,6 +18,8 @@ export interface Harness {
   redisUrl: string;
   /** Vacía Redis y las tablas del esquema auth entre pruebas. */
   reset(): Promise<void>;
+  /** Detiene solo Redis (para probar la falla cerrada de ADR-013). */
+  stopRedis(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -33,14 +36,22 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
     stdio: 'pipe',
   });
 
+  const keys = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
   const config = loadConfig({
+    JWT_PRIVATE_KEY: keys.privateKey.replace(/\n/g, '\\n'),
+    JWT_PUBLIC_KEY: keys.publicKey.replace(/\n/g, '\\n'),
+    JWT_KEY_ID: 'test-key',
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
-    COOKIE_SECURE: 'false',
+    COOKIE_SECURE: 'true',
     LOG_LEVEL: 'silent',
     ...extraEnv,
   });
-  const container = buildContainer(config);
+  const container = await buildContainer(config);
   const { db, redis } = container;
 
   return {
@@ -56,10 +67,13 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
         'TRUNCATE auth.security_events, auth.role_changes, auth.sessions, auth.email_tokens, auth.users CASCADE',
       );
     },
+    async stopRedis() {
+      await redisContainer.stop();
+    },
     async stop() {
       await container.close();
       await pg.stop();
-      await redisContainer.stop();
+      await redisContainer.stop().catch(() => undefined);
     },
   };
 }

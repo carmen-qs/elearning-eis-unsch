@@ -4,8 +4,12 @@ import type { EmailSender } from '../ports/email-sender.js';
 import type { EmailTokenRepository } from '../ports/email-token-repository.js';
 import type { AppLogger } from '../ports/logger.js';
 import type { OpaqueTokens } from '../ports/opaque-tokens.js';
+import type { GeoLocator } from '../ports/geo-locator.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
 import type { ResendLimiter } from '../ports/resend-limiter.js';
+import type { SessionHistoryRepository } from '../ports/session-history-repository.js';
+import type { SessionStore } from '../ports/session-store.js';
+import type { TokenService } from '../ports/token-service.js';
 import type { UserRepository } from '../ports/user-repository.js';
 
 /** Dependencias (puertos) de los casos de uso. Crece con cada historia. */
@@ -21,6 +25,13 @@ export interface Deps {
   resendLimiter: ResendLimiter;
   /** URL pública de la web, sin barra final. */
   webBaseUrl: string;
+  sessions: SessionStore;
+  sessionHistory: SessionHistoryRepository;
+  tokens: TokenService;
+  geo: GeoLocator;
+  /** Máximo de sesiones activas por cuenta (US3 lo fija en 2). */
+  maxActiveSessions: number;
+  newId: () => string;
 }
 
 export interface RequestContext {

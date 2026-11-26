@@ -719,6 +719,10 @@ components:
                 - RATE_LIMITED
                 - EMAIL_NOT_VERIFIED
                 - SERVICE_BUSY
+                - UNAUTHORIZED
+                - TOKEN_EXPIRED
+                - TOKEN_REUSED
+                - SERVICE_UNAVAILABLE
             message:
               type: string
               description: Mensaje en español para el usuario

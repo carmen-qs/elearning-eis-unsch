@@ -26,6 +26,7 @@ export interface SessionStore {
     sid: string,
     currentHash: string,
     newHash: string,
+    now: Date,
   ): Promise<RefreshResult>;
   markSuspicious(userId: string, sid: string): Promise<void>;
 }

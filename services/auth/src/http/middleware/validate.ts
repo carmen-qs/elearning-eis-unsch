@@ -6,12 +6,13 @@ interface Schemas {
   params?: ZodType;
   query?: ZodType;
   body?: ZodType;
+  cookies?: ZodType;
 }
 
 /** Validación Zod obligatoria en toda ruta (principio VII). Responde 400 en español. */
 export function validate(schemas: Schemas): RequestHandler {
   return (req, res, next) => {
-    for (const part of ['params', 'query', 'body'] as const) {
+    for (const part of ['params', 'query', 'body', 'cookies'] as const) {
       const schema = schemas[part];
       if (!schema) continue;
       const result = schema.safeParse(req[part]);
@@ -25,6 +26,7 @@ export function validate(schemas: Schemas): RequestHandler {
         );
       }
       if (part === 'body') req.body = result.data;
+      else if (part === 'cookies') continue;
       else res.locals[`valid_${part}`] = result.data;
     }
     next();

@@ -1,8 +1,18 @@
-import { createLogger, createRedisClient, type Logger, type Redis } from '@eis/shared';
+import { randomUUID } from 'node:crypto';
+import { createLocalJWKSet } from 'jose';
+import {
+  createAuthGuard,
+  createLogger,
+  createRedisClient,
+  type Logger,
+  type Redis,
+} from '@eis/shared';
+import type { RequestHandler } from 'express';
 import type { Deps } from './application/use-cases/deps.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
-import type { Config } from './infrastructure/config.js';
+import { ConfigError, type Config } from './infrastructure/config.js';
 import { RedisStreamEmailSender } from './infrastructure/email/redis-stream-email-sender.js';
+import { NullGeoLocator } from './infrastructure/geoip/null-geo-locator.js';
 import {
   createPrismaClients,
   disconnectClients,
@@ -11,9 +21,12 @@ import {
 } from './infrastructure/prisma/client.js';
 import { PrismaEmailTokenRepository } from './infrastructure/prisma/email-token-repository.js';
 import { PrismaAuditLog } from './infrastructure/prisma/security-event-repository.js';
+import { PrismaSessionHistoryRepository } from './infrastructure/prisma/session-history-repository.js';
 import { PrismaUserRepository } from './infrastructure/prisma/user-repository.js';
 import { RedisResendLimiter } from './infrastructure/redis/resend-limiter.js';
+import { RedisSessionStore } from './infrastructure/redis/session-store.js';
 import { Argon2PasswordHasher } from './infrastructure/security/argon2-password-hasher.js';
+import { JoseTokenService } from './infrastructure/security/jose-token-service.js';
 import { CryptoOpaqueTokens } from './infrastructure/security/token-hash.js';
 
 /** Raíz de composición: único lugar donde se conectan puertos con adaptadores reales. */
@@ -23,16 +36,22 @@ export interface Container {
   db: Clients<AuthPrismaClient>;
   redis: Redis;
   deps: Deps;
+  auth: { guard: RequestHandler };
   close(): Promise<void>;
 }
 
-export function buildContainer(config: Config): Container {
+export async function buildContainer(config: Config): Promise<Container> {
+  if (!config.jwt) {
+    throw new ConfigError('Configuración inválida en: JWT_PRIVATE_KEY, JWT_PUBLIC_KEY, JWT_KEY_ID');
+  }
   const logger = createLogger('auth', config.logLevel);
   const db = createPrismaClients({
     primaryUrl: config.databaseUrl,
     replicaUrl: config.databaseReplicaUrl,
   });
   const redis = createRedisClient(config.redisUrl);
+  const tokens = await JoseTokenService.create(config.jwt);
+
   const deps: Deps = {
     users: new PrismaUserRepository(db),
     emailTokens: new PrismaEmailTokenRepository(db),
@@ -44,16 +63,31 @@ export function buildContainer(config: Config): Container {
     logger,
     resendLimiter: new RedisResendLimiter(redis),
     webBaseUrl: config.webBaseUrl,
+    sessions: new RedisSessionStore(redis),
+    sessionHistory: new PrismaSessionHistoryRepository(db),
+    tokens,
+    geo: new NullGeoLocator(),
+    // US3 lo fija en 2 junto con el script Lua de expulsión.
+    maxActiveSessions: Number.MAX_SAFE_INTEGER,
+    newId: randomUUID,
   };
+
+  // ADR-013: el propio servicio auth valida sus tokens con el mismo guard que usarán los demás.
+  const guard = createAuthGuard({ keys: createLocalJWKSet((await tokens.jwks()) as never), redis });
+
   return {
     config,
     logger,
     db,
     redis,
     deps,
+    auth: { guard },
     async close() {
       await disconnectClients(db);
-      await redis.quit();
+      await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(
+        () => undefined,
+      );
+      redis.disconnect();
     },
   };
 }

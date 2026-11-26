@@ -5,23 +5,32 @@ import {
   FakeClock,
   FakeEmailSender,
   FakeEmailTokenRepository,
+  FakeGeoLocator,
   FakeOpaqueTokens,
   FakePasswordHasher,
   FakeResendLimiter,
+  FakeSessionHistoryRepository,
+  FakeSessionStore,
+  FakeTokenService,
   FakeUserRepository,
 } from './fakes/index.js';
 
-export function makeDeps() {
+export function makeDeps(overrides: Partial<Deps> = {}) {
   const clock = new FakeClock();
   const users = new FakeUserRepository(clock);
   const emailTokens = new FakeEmailTokenRepository(clock);
   const emailSender = new FakeEmailSender();
   const audit = new FakeAuditLog(clock);
   const logger = { warn: vi.fn() };
+  const sessions = new FakeSessionStore();
+  const sessionHistory = new FakeSessionHistoryRepository();
+  const geo = new FakeGeoLocator({ '203.0.113.7': 'PE' });
+  const hasher = new FakePasswordHasher();
+  let n = 0;
   const deps: Deps = {
     users,
     emailTokens,
-    hasher: new FakePasswordHasher(),
+    hasher,
     opaque: new FakeOpaqueTokens(),
     emailSender,
     audit,
@@ -29,8 +38,49 @@ export function makeDeps() {
     logger,
     resendLimiter: new FakeResendLimiter(clock),
     webBaseUrl: 'https://eis.test',
+    sessions,
+    sessionHistory,
+    tokens: new FakeTokenService(),
+    geo,
+    // US3 fija el límite en 2; en US2 las pruebas no lo ejercitan.
+    maxActiveSessions: 1000,
+    newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    ...overrides,
   };
-  return { deps, clock, users, emailTokens, emailSender, audit, logger };
+  return {
+    deps,
+    clock,
+    users,
+    emailTokens,
+    emailSender,
+    audit,
+    logger,
+    sessions,
+    sessionHistory,
+    geo,
+    hasher,
+  };
 }
 
 export const ctx = { ip: '203.0.113.7', requestId: 'req-1' };
+
+/** Crea una cuenta lista para iniciar sesión (contraseña con el hasher falso). */
+export async function seedUser(
+  s: ReturnType<typeof makeDeps>,
+  opts: { email?: string; password?: string; verified?: boolean } = {},
+) {
+  const password = opts.password ?? 'una-clave-larga-1';
+  return s.users.create({
+    name: 'Ana Pérez',
+    email: opts.email ?? 'ana@unsch.edu.pe',
+    passwordHash: await s.hasher.hash(password),
+    role: 'student',
+    emailVerifiedAt: opts.verified ? s.clock.now() : null,
+  });
+}
+
+/** Lee los claims del token falso `jwt.<sub>.<sid>.<role>.<ev>`. */
+export function claimsOf(token: string) {
+  const [, sub, sid, role, ev] = token.split('.');
+  return { sub, sid, role, ev: ev === 'true' };
+}

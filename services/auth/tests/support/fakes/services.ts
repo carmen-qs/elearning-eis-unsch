@@ -164,6 +164,7 @@ export class FakeSessionStore implements SessionStore {
     sid: string,
     currentHash: string,
     newHash: string,
+    _now: Date,
   ): Promise<RefreshResult> {
     const s = this.sessions.get(this.k(userId, sid));
     if (!s) return 'missing';

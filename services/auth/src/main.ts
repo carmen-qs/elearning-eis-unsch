@@ -3,7 +3,7 @@ import { buildContainer } from './container.js';
 import { createApp } from './http/app.js';
 
 const config = loadConfig();
-const container = buildContainer(config);
+const container = await buildContainer(config);
 const { logger } = container;
 
 const server = createApp(container).listen(config.port, () => {

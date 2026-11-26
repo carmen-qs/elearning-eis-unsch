@@ -16,7 +16,9 @@ Cabecera: `alg=RS256`, `kid=<id de clave>`.
 
 ## Refresh token
 
-- Opaco, 32 bytes aleatorios en base64url; se guarda solo su hash.
+- Token opaco de 32 bytes aleatorios en base64url; se guarda solo su hash SHA-256.
+- Valor de la cookie: `uid.sid.token`. El uid y el sid permiten ubicar la sesión en Redis sin
+  buscar por token; solo `token` es secreto.
 - Cookie `refresh_token`: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/auth`,
   `Max-Age=604800`.
 - Cada `POST /refresh` lo rota. Reutilizar uno ya rotado cierra la sesión.

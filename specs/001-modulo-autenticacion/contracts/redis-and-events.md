@@ -1,7 +1,9 @@
 # Claves de Redis y eventos
 
-Todas las claves de un usuario comparten el hash tag `{uid}` para ser compatibles con Redis
-Cluster.
+Todas las claves de un usuario comparten el hash tag `{uid}` (las llaves son literales: p. ej.
+`auth:session:{<uuid>}:<sid>`) para ser compatibles con Redis Cluster. Las funciones
+`sessionKey` y `sessionsKey` de `@eis/shared` construyen estas claves; `auth-guard` y `auth`
+usan las mismas.
 
 | Clave                                | Tipo                                | TTL                         | Uso                                                                                    |
 | ------------------------------------ | ----------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |

@@ -4,10 +4,16 @@ import { createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/sh
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
 import { registerRoutes } from './routes/register.routes.js';
+import { sessionRoutes } from './routes/session.routes.js';
 
 export const SERVICE_NAME = 'auth';
 
-export function createApp({ logger, deps }: Pick<Container, 'logger' | 'deps'>): Express {
+export function createApp({
+  logger,
+  deps,
+  auth,
+  config,
+}: Pick<Container, 'logger' | 'deps' | 'auth' | 'config'>): Express {
   const app = express();
   app.disable('x-powered-by');
   // El gateway (nginx) termina TLS y reenvía la IP real en X-Forwarded-For.
@@ -22,6 +28,7 @@ export function createApp({ logger, deps }: Pick<Container, 'logger' | 'deps'>):
 
   // Rutas de cada historia (todas con validate(...) de Zod).
   app.use(registerRoutes(deps));
+  app.use(sessionRoutes(deps, { guard: auth.guard, cookieSecure: config.cookieSecure }));
 
   app.use(notFoundHandler);
   app.use(mapDomainErrors);
