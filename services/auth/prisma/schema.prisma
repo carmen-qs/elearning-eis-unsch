@@ -1,0 +1,115 @@
+// Esquema PostgreSQL "auth" (principio VI: un esquema por servicio). Ver specs/001-modulo-autenticacion/data-model.md
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["auth"]
+}
+
+enum Role {
+  student
+  teacher
+  director
+
+  @@schema("auth")
+}
+
+enum EmailTokenType {
+  verify_email
+  reset_password
+
+  @@schema("auth")
+}
+
+enum SessionEndReason {
+  logout
+  limit_exceeded
+  password_reset
+  expired
+  token_reuse
+
+  @@schema("auth")
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(120)
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  role            Role      @default(student)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  emailTokens EmailToken[]
+  sessions    Session[]
+
+  @@map("users")
+  @@schema("auth")
+}
+
+model EmailToken {
+  id        String         @id @default(uuid()) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  type      EmailTokenType
+  tokenHash String         @unique @map("token_hash")
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?      @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_tokens")
+  @@schema("auth")
+}
+
+model Session {
+  id           String            @id @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  device       String            @db.VarChar(255)
+  ip           String            @db.Inet
+  country      String?           @db.VarChar(2)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  endedAt      DateTime?         @map("ended_at") @db.Timestamptz(6)
+  endReason    SessionEndReason? @map("end_reason")
+  suspicious   Boolean           @default(false)
+  suspiciousAt DateTime?         @map("suspicious_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("sessions")
+  @@schema("auth")
+}
+
+model RoleChange {
+  id           String   @id @default(uuid()) @db.Uuid
+  targetUserId String   @map("target_user_id") @db.Uuid
+  changedBy    String   @map("changed_by") @db.Uuid
+  fromRole     Role     @map("from_role")
+  toRole       Role     @map("to_role")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([targetUserId, createdAt])
+  @@map("role_changes")
+  @@schema("auth")
+}
+
+model SecurityEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  type      String   @db.VarChar(40)
+  userId    String?  @map("user_id") @db.Uuid
+  ip        String   @db.Inet
+  requestId String   @map("request_id") @db.VarChar(64)
+  metadata  Json     @default("{}") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+  @@map("security_events")
+  @@schema("auth")
+}

@@ -21,10 +21,10 @@
 
 **Purpose**: dependencias, herramientas de prueba y configuración base
 
-- [ ] T001 Añadir dependencias y scripts (`test`, `test:integration`, `test:coverage`, `prisma:migrate`, `prisma:generate`) en `services/auth/package.json`: express 5, zod, @prisma/client, prisma, argon2, jose, cookie-parser, geoip-lite, vitest, @vitest/coverage-v8, supertest, testcontainers, @testcontainers/postgresql, @testcontainers/redis y sus `@types`
-- [ ] T002 [P] Crear `services/auth/vitest.config.ts` con proyectos `unit` e `integration` y umbrales de cobertura (líneas, funciones, ramas y sentencias) de 70 % solo sobre `src/domain/**` y `src/application/**`, de modo que `test:coverage` falle (y con él el job `test` del CI) si alguno baja de 70 %
-- [ ] T003 [P] Añadir variables de auth a `.env.example` (sin valores reales): `DATABASE_URL` (por PgBouncer), `DIRECT_URL`, `DATABASE_REPLICA_URL` (opcional), `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_KEY_ID`, `COOKIE_SECURE`, `SEED_DIRECTOR_NAME`, `SEED_DIRECTOR_EMAIL`, `SEED_DIRECTOR_PASSWORD`, parámetros de argon2, `ARGON2_MAX_CONCURRENCY`, `ARGON2_MAX_QUEUE` y `UV_THREADPOOL_SIZE`
-- [ ] T004 [P] Crear `services/auth/scripts/generate-dev-keys.mjs`, que genera un par RSA de desarrollo e imprime las variables para `.env` sin escribir claves en el repositorio
+- [x] T001 Añadir dependencias y scripts (`test`, `test:integration`, `test:coverage`, `prisma:migrate`, `prisma:generate`) en `services/auth/package.json`: express 5, zod, @prisma/client, prisma, argon2, jose, cookie-parser, geoip-lite, vitest, @vitest/coverage-v8, supertest, testcontainers, @testcontainers/postgresql, @testcontainers/redis y sus `@types`
+- [x] T002 [P] Crear `services/auth/vitest.config.ts` con proyectos `unit` e `integration` y umbrales de cobertura (líneas, funciones, ramas y sentencias) de 70 % solo sobre `src/domain/**` y `src/application/**`, de modo que `test:coverage` falle (y con él el job `test` del CI) si alguno baja de 70 %
+- [x] T003 [P] Añadir variables de auth a `.env.example` (sin valores reales): `DATABASE_URL` (por PgBouncer), `DIRECT_URL`, `DATABASE_REPLICA_URL` (opcional), `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_KEY_ID`, `COOKIE_SECURE`, `SEED_DIRECTOR_NAME`, `SEED_DIRECTOR_EMAIL`, `SEED_DIRECTOR_PASSWORD`, parámetros de argon2, `ARGON2_MAX_CONCURRENCY`, `ARGON2_MAX_QUEUE` y `UV_THREADPOOL_SIZE`
+- [x] T004 [P] Crear `services/auth/scripts/generate-dev-keys.mjs`, que genera un par RSA de desarrollo e imprime las variables para `.env` sin escribir claves en el repositorio
 
 ---
 
@@ -36,25 +36,25 @@
 
 ### Tests first
 
-- [ ] T005 [P] Pruebas unitarias de `normalizeEmail` y `Role` en `services/auth/tests/unit/domain/email-and-role.test.ts` (cita `data-model.md` `users.email`, `users.role`)
-- [ ] T006 [P] Pruebas unitarias de la política de contraseña (mínimo de 10 caracteres de la spec, sin otras reglas) en `services/auth/tests/unit/domain/password-policy.test.ts`
-- [ ] T007 [P] Pruebas unitarias de la validación de variables de entorno en `services/auth/tests/unit/infrastructure/config.test.ts`
-- [ ] T008 [P] Pruebas unitarias de la selección de cliente Prisma: con `DATABASE_REPLICA_URL` las lecturas usan la réplica, sin ella usan el primario, y las escrituras y transacciones siempre el primario, en `services/auth/tests/unit/infrastructure/prisma-client.test.ts`
-- [ ] T009 [P] Añadir a `packages/shared` vitest (con scripts `test` y `test:coverage`) y la dependencia `jose`, y crear la prueba del middleware de id de petición en `packages/shared/tests/request-id.test.ts`
+- [x] T005 [P] Pruebas unitarias de `normalizeEmail` y `Role` en `services/auth/tests/unit/domain/email-and-role.test.ts` (cita `data-model.md` `users.email`, `users.role`)
+- [x] T006 [P] Pruebas unitarias de la política de contraseña (mínimo de 10 caracteres de la spec, sin otras reglas) en `services/auth/tests/unit/domain/password-policy.test.ts`
+- [x] T007 [P] Pruebas unitarias de la validación de variables de entorno en `services/auth/tests/unit/infrastructure/config.test.ts`
+- [x] T008 [P] Pruebas unitarias de la selección de cliente Prisma: con `DATABASE_REPLICA_URL` las lecturas usan la réplica, sin ella usan el primario, y las escrituras y transacciones siempre el primario, en `services/auth/tests/unit/infrastructure/prisma-client.test.ts`
+- [x] T009 [P] Añadir a `packages/shared` vitest (con scripts `test` y `test:coverage`) y la dependencia `jose`, y crear la prueba del middleware de id de petición en `packages/shared/tests/request-id.test.ts`
 
 ### Implementation
 
-- [ ] T010 [P] Implementar `normalizeEmail`, `Role` y errores de dominio en `services/auth/src/domain/{email-normalizer,role,errors}.ts` (`data-model.md` `users.email`, `users.role`)
-- [ ] T011 [P] Implementar la política de contraseña en `services/auth/src/domain/password-policy.ts`
-- [ ] T012 Definir `services/auth/prisma/schema.prisma` (esquema `auth`, `@@schema("auth")`) con los modelos `users`, `email_tokens`, `sessions`, `role_changes` y `security_events` según `data-model.md`, haciendo cumplir en el esquema: unicidad de `users.email` (normalizado) y de `email_tokens.token_hash`, longitud de `users.name` y `sessions.device`, enums de `users.role`, `email_tokens.type`, `sessions.end_reason`, `role_changes.from_role` y `role_changes.to_role`, tipos de `sessions.ip` y `security_events.ip`, `security_events.request_id` y `security_events.metadata`, y los índices de `sessions` y `security_events`, y generar la migración inicial en `services/auth/prisma/migrations/`
-- [ ] T013 [P] Implementar la configuración validada con Zod en `services/auth/src/infrastructure/config.ts` (pasa las pruebas de configuración de esta fase)
-- [ ] T014 [P] Definir los puertos en `services/auth/src/application/ports/*.ts`: `UserRepository`, `EmailTokenRepository`, `SessionStore`, `SessionHistoryRepository`, `LoginThrottle`, `PasswordHasher`, `TokenService`, `EmailSender`, `GeoLocator`, `Clock`, `AuditLog`, `SecurityEventRepository`
-- [ ] T015 [P] Implementar el adaptador real `SystemClock` del puerto `Clock` en `services/auth/src/infrastructure/clock/system-clock.ts` (el falso `FakeClock` vive en `services/auth/tests/support/fakes/`)
-- [ ] T016 [P] Crear adaptadores falsos en memoria para cada puerto en `services/auth/tests/support/fakes/*.ts` (incluye `FakeEmailSender`, `FakeClock`, `FakeGeoLocator`)
-- [ ] T017 [P] Implementar el middleware de id de petición con logs JSON (pino) en `packages/shared/src/request-id.ts` y exportarlo en `packages/shared/src/index.ts`
-- [ ] T018 Implementar el cliente Prisma con dos clientes, `write` (primario) y `read` (réplica si existe `DATABASE_REPLICA_URL`, con respaldo al primario), que los repositorios reciben por inyección en `services/auth/src/infrastructure/prisma/client.ts`
-- [ ] T019 Implementar `AuditLog` sobre Prisma en `services/auth/src/infrastructure/prisma/security-event-repository.ts` (`data-model.md` `security_events.type`, `security_events.metadata`, `security_events.ip`, `security_events.request_id`: nunca guardar contraseñas ni tokens; depende del esquema y del cliente Prisma)
-- [ ] T020 Crear la composición de la aplicación: `services/auth/src/container.ts`, middleware de validación Zod y de mapeo de errores en `services/auth/src/http/middleware/`, y actualizar `services/auth/src/http/app.ts` y `services/auth/src/main.ts` (mantiene `GET /health`, añade id de petición y `cookie-parser`); el middleware `validate({ params, query, body })` con Zod es obligatorio en toda ruta
+- [x] T010 [P] Implementar `normalizeEmail`, `Role` y errores de dominio en `services/auth/src/domain/{email-normalizer,role,errors}.ts` (`data-model.md` `users.email`, `users.role`)
+- [x] T011 [P] Implementar la política de contraseña en `services/auth/src/domain/password-policy.ts`
+- [x] T012 Definir `services/auth/prisma/schema.prisma` (esquema `auth`, `@@schema("auth")`) con los modelos `users`, `email_tokens`, `sessions`, `role_changes` y `security_events` según `data-model.md`, haciendo cumplir en el esquema: unicidad de `users.email` (normalizado) y de `email_tokens.token_hash`, longitud de `users.name` y `sessions.device`, enums de `users.role`, `email_tokens.type`, `sessions.end_reason`, `role_changes.from_role` y `role_changes.to_role`, tipos de `sessions.ip` y `security_events.ip`, `security_events.request_id` y `security_events.metadata`, y los índices de `sessions` y `security_events`, y generar la migración inicial en `services/auth/prisma/migrations/`
+- [x] T013 [P] Implementar la configuración validada con Zod en `services/auth/src/infrastructure/config.ts` (pasa las pruebas de configuración de esta fase)
+- [x] T014 [P] Definir los puertos en `services/auth/src/application/ports/*.ts`: `UserRepository`, `EmailTokenRepository`, `SessionStore`, `SessionHistoryRepository`, `LoginThrottle`, `PasswordHasher`, `TokenService`, `EmailSender`, `GeoLocator`, `Clock`, `AuditLog`, `SecurityEventRepository`
+- [x] T015 [P] Implementar el adaptador real `SystemClock` del puerto `Clock` en `services/auth/src/infrastructure/clock/system-clock.ts` (el falso `FakeClock` vive en `services/auth/tests/support/fakes/`)
+- [x] T016 [P] Crear adaptadores falsos en memoria para cada puerto en `services/auth/tests/support/fakes/*.ts` (incluye `FakeEmailSender`, `FakeClock`, `FakeGeoLocator`)
+- [x] T017 [P] Implementar el middleware de id de petición con logs JSON (pino) en `packages/shared/src/request-id.ts` y exportarlo en `packages/shared/src/index.ts`
+- [x] T018 Implementar el cliente Prisma con dos clientes, `write` (primario) y `read` (réplica si existe `DATABASE_REPLICA_URL`, con respaldo al primario), que los repositorios reciben por inyección en `services/auth/src/infrastructure/prisma/client.ts`
+- [x] T019 Implementar `AuditLog` sobre Prisma en `services/auth/src/infrastructure/prisma/security-event-repository.ts` (`data-model.md` `security_events.type`, `security_events.metadata`, `security_events.ip`, `security_events.request_id`: nunca guardar contraseñas ni tokens; depende del esquema y del cliente Prisma)
+- [x] T020 Crear la composición de la aplicación: `services/auth/src/container.ts`, middleware de validación Zod y de mapeo de errores en `services/auth/src/http/middleware/`, y actualizar `services/auth/src/http/app.ts` y `services/auth/src/main.ts` (mantiene `GET /health`, añade id de petición y `cookie-parser`); el middleware `validate({ params, query, body })` con Zod es obligatorio en toda ruta
 - [ ] T021 Crear el arnés de integración (Testcontainers de PostgreSQL y Redis, `prisma migrate deploy`, construcción de la app con adaptadores reales, limpieza entre pruebas) en `services/auth/tests/integration/helpers/harness.ts` (depende del esquema y de la composición de la aplicación de esta fase)
 
 **Checkpoint**: base lista; las historias pueden empezar

@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Cliente Prisma generado
+services/auth/src/infrastructure/prisma/generated/

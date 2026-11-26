@@ -1,0 +1,32 @@
+import type { RequestHandler } from 'express';
+import { AppError } from '@eis/shared';
+import type { ZodType } from 'zod';
+
+interface Schemas {
+  params?: ZodType;
+  query?: ZodType;
+  body?: ZodType;
+}
+
+/** Validación Zod obligatoria en toda ruta (principio VII). Responde 400 en español. */
+export function validate(schemas: Schemas): RequestHandler {
+  return (req, res, next) => {
+    for (const part of ['params', 'query', 'body'] as const) {
+      const schema = schemas[part];
+      if (!schema) continue;
+      const result = schema.safeParse(req[part]);
+      if (!result.success) {
+        const fields = result.error.issues.map((i) => ({
+          campo: [part, ...i.path].join('.'),
+          motivo: i.message,
+        }));
+        return next(
+          new AppError('Los datos enviados no son válidos', 400, 'VALIDATION_ERROR', fields),
+        );
+      }
+      if (part === 'body') req.body = result.data;
+      else res.locals[`valid_${part}`] = result.data;
+    }
+    next();
+  };
+}
