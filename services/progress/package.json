@@ -1,0 +1,24 @@
+{
+  "name": "@eis/progress",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Progreso del estudiante",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.10",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "@eis/shared": "workspace:*",
+    "express": "^5.3.0"
+  }
+}

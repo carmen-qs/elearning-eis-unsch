@@ -1,0 +1,128 @@
+name: eis-unsch
+
+x-app: &app
+  restart: unless-stopped
+  profiles: ['apps']
+  environment: &app-env
+    NODE_ENV: production
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DATABASE_URL: postgresql://${POSTGRES_USER:-eis}:${POSTGRES_PASSWORD:-eis_dev_password}@pgbouncer:6432/${POSTGRES_DB:-eis}
+    REDIS_URL: redis://redis:6379
+  depends_on:
+    pgbouncer: { condition: service_started }
+    redis: { condition: service_healthy }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eis_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-eis}
+    ports: ['${POSTGRES_PORT:-5432}:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-eis} -d ${POSTGRES_DB:-eis}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_USER: ${POSTGRES_USER:-eis}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-eis_dev_password}
+      DB_NAME: ${POSTGRES_DB:-eis}
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: '1000'
+      DEFAULT_POOL_SIZE: '20'
+    ports: ['${PGBOUNCER_PORT:-6432}:6432']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports: ['${REDIS_PORT:-6379}:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    # NGINX_TEMPLATE=dev (servicios en el host) | apps (contenedores, con --profile apps)
+    ports: ['${GATEWAY_PORT:-8080}:80']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes:
+      - ./nginx/${NGINX_TEMPLATE:-dev}.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/proxy_params.conf:/etc/nginx/proxy_params.conf:ro
+
+  auth:
+    <<: *app
+    build: { context: .., dockerfile: services/auth/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3001'
+
+  catalog:
+    <<: *app
+    build: { context: .., dockerfile: services/catalog/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3002'
+
+  purchase:
+    <<: *app
+    build: { context: .., dockerfile: services/purchase/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3003'
+
+  progress:
+    <<: *app
+    build: { context: .., dockerfile: services/progress/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3004'
+
+  certificate:
+    <<: *app
+    build: { context: .., dockerfile: services/certificate/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3005'
+
+  ai-assistant:
+    <<: *app
+    build: { context: .., dockerfile: services/ai-assistant/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3006'
+
+  notification-worker:
+    <<: *app
+    build: { context: .., dockerfile: services/notification-worker/Dockerfile }
+    environment:
+      <<: *app-env
+      PORT: '3007'
+
+  web:
+    <<: *app
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+    depends_on: []
+
+volumes:
+  pgdata:

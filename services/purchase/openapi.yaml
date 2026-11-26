@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: purchase
+  description: Compras y pagos
+  version: 0.1.0
+servers:
+  - url: /api/purchase
+paths:
+  /health:
+    get:
+      summary: Estado del servicio
+      operationId: health
+      responses:
+        '200':
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: purchase }

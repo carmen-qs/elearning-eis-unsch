@@ -1,0 +1,23 @@
+openapi: 3.1.0
+info:
+  title: notification-worker
+  description: Worker de notificaciones
+  version: 0.1.0
+servers:
+  - url: /api/notification-worker
+paths:
+  /health:
+    get:
+      summary: Estado del servicio
+      operationId: health
+      responses:
+        '200':
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: notification-worker }

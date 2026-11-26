@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - services/*
+  - packages/*
+injectWorkspacePackages: true
+allowBuilds:
+  esbuild: true
