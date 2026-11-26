@@ -1,0 +1,29 @@
+import type { AuditLog } from '../ports/audit-log.js';
+import type { Clock } from '../ports/clock.js';
+import type { EmailSender } from '../ports/email-sender.js';
+import type { EmailTokenRepository } from '../ports/email-token-repository.js';
+import type { AppLogger } from '../ports/logger.js';
+import type { OpaqueTokens } from '../ports/opaque-tokens.js';
+import type { PasswordHasher } from '../ports/password-hasher.js';
+import type { ResendLimiter } from '../ports/resend-limiter.js';
+import type { UserRepository } from '../ports/user-repository.js';
+
+/** Dependencias (puertos) de los casos de uso. Crece con cada historia. */
+export interface Deps {
+  users: UserRepository;
+  emailTokens: EmailTokenRepository;
+  hasher: PasswordHasher;
+  opaque: OpaqueTokens;
+  emailSender: EmailSender;
+  audit: AuditLog;
+  clock: Clock;
+  logger: AppLogger;
+  resendLimiter: ResendLimiter;
+  /** URL pública de la web, sin barra final. */
+  webBaseUrl: string;
+}
+
+export interface RequestContext {
+  ip: string;
+  requestId: string;
+}

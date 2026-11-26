@@ -1,4 +1,6 @@
-export type EmailTokenType = 'verify_email' | 'reset_password';
+import type { EmailTokenType } from '../../domain/email-token.js';
+
+export type { EmailTokenType };
 
 export interface EmailTokenRecord {
   id: string;

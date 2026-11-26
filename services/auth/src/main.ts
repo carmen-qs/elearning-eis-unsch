@@ -6,7 +6,7 @@ const config = loadConfig();
 const container = buildContainer(config);
 const { logger } = container;
 
-const server = createApp({ logger }).listen(config.port, () => {
+const server = createApp(container).listen(config.port, () => {
   logger.info({ port: config.port }, 'servicio iniciado');
 });
 

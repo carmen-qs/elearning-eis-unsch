@@ -14,9 +14,12 @@ const STATUS: Record<string, number> = {
 };
 
 /** Traduce DomainError (sin dependencias de framework) a AppError para el middleware compartido. */
-export const mapDomainErrors: ErrorRequestHandler = (err, _req, _res, next) => {
+export const mapDomainErrors: ErrorRequestHandler = (err, _req, res, next) => {
   if (err instanceof DomainError) {
-    return next(new AppError(err.message, STATUS[err.code] ?? 400, err.code));
+    const retryAfter = (err.details as { retryAfterSeconds?: number } | undefined)
+      ?.retryAfterSeconds;
+    if (retryAfter) res.setHeader('Retry-After', String(retryAfter));
+    return next(new AppError(err.message, STATUS[err.code] ?? 400, err.code, err.details));
   }
   next(err);
 };

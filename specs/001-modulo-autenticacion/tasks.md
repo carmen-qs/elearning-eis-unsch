@@ -69,21 +69,21 @@
 
 ### Tests for User Story 1 ⚠️ (escribir primero y ver fallar)
 
-- [ ] T022 [P] [US1] Pruebas unitarias del caso de uso `register` (correo duplicado con otra capitalización, rol `student`, envío de correo, fallo del correo no bloquea) en `services/auth/tests/unit/application/register.test.ts`
-- [ ] T023 [P] [US1] Pruebas unitarias de `verify-email` y `resend-verification` (vencido, usado, reemplazado, límite de 3 reenvíos por hora) en `services/auth/tests/unit/application/verify-email.test.ts`
-- [ ] T024 [P] [US1] Pruebas unitarias del dominio de token de correo (vigencia de 24 h, un solo uso) en `services/auth/tests/unit/domain/email-token.test.ts`
-- [ ] T025 [P] [US1] Prueba de integración de `POST /register`, `POST /verify-email` y `POST /verify-email/resend` (códigos 201, 400, 409, 410, 202, 429 de `services/auth/openapi.yaml`) en `services/auth/tests/integration/register-verify.test.ts`
+- [x] T022 [P] [US1] Pruebas unitarias del caso de uso `register` (correo duplicado con otra capitalización, rol `student`, envío de correo, fallo del correo no bloquea) en `services/auth/tests/unit/application/register.test.ts`
+- [x] T023 [P] [US1] Pruebas unitarias de `verify-email` y `resend-verification` (vencido, usado, reemplazado, límite de 3 reenvíos por hora) en `services/auth/tests/unit/application/verify-email.test.ts`
+- [x] T024 [P] [US1] Pruebas unitarias del dominio de token de correo (vigencia de 24 h, un solo uso) en `services/auth/tests/unit/domain/email-token.test.ts`
+- [x] T025 [P] [US1] Prueba de integración de `POST /register`, `POST /verify-email` y `POST /verify-email/resend` (códigos 201, 400, 409, 410, 202, 429 de `services/auth/openapi.yaml`) en `services/auth/tests/integration/register-verify.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T026 [P] [US1] Implementar las entidades `User` y `EmailToken` en `services/auth/src/domain/{user,email-token}.ts` (`data-model.md` `users.name`, `users.email_verified_at`, `email_tokens.type`, `email_tokens.expires_at`, `email_tokens.used_at`)
-- [ ] T027 [P] [US1] Implementar `PasswordHasher` con argon2id en `services/auth/src/infrastructure/security/argon2-password-hasher.ts` y el hash SHA-256 de tokens en `services/auth/src/infrastructure/security/token-hash.ts` (`data-model.md` `email_tokens.token_hash`)
-- [ ] T028 [P] [US1] Implementar `UserRepository` y `EmailTokenRepository` sobre Prisma en `services/auth/src/infrastructure/prisma/{user-repository,email-token-repository}.ts` (consumo del token en una transacción; lecturas por el cliente `read`, salvo las que siguen a una escritura reciente o van en transacción, que usan el primario)
-- [ ] T029 [P] [US1] Implementar `RedisStreamEmailSender` (stream `notifications:email`, `MAXLEN ~ 10000`, evento con `locale: "es"`, según `contracts/redis-and-events.md`) en `services/auth/src/infrastructure/email/redis-stream-email-sender.ts`
-- [ ] T030 [P] [US1] Implementar el limitador de reenvíos en `services/auth/src/infrastructure/redis/resend-limiter.ts`
-- [ ] T031 [US1] Implementar los casos de uso `register`, `verify-email` y `resend-verification` en `services/auth/src/application/use-cases/` (depende de las tareas anteriores de US1)
-- [ ] T032 [US1] Implementar esquemas Zod y rutas de los tres endpoints en `services/auth/src/http/{schemas/register.ts,routes/register.routes.ts}` con mensajes en español y respuestas genéricas donde `openapi.yaml` lo indica
-- [ ] T033 [US1] Registrar eventos `register` y `email_verified` en `AuditLog` desde los casos de uso (`data-model.md` `security_events.type`)
+- [x] T026 [P] [US1] Implementar las entidades `User` y `EmailToken` en `services/auth/src/domain/{user,email-token}.ts` (`data-model.md` `users.name`, `users.email_verified_at`, `email_tokens.type`, `email_tokens.expires_at`, `email_tokens.used_at`)
+- [x] T027 [P] [US1] Implementar `PasswordHasher` con argon2id en `services/auth/src/infrastructure/security/argon2-password-hasher.ts` y el hash SHA-256 de tokens en `services/auth/src/infrastructure/security/token-hash.ts` (`data-model.md` `email_tokens.token_hash`)
+- [x] T028 [P] [US1] Implementar `UserRepository` y `EmailTokenRepository` sobre Prisma en `services/auth/src/infrastructure/prisma/{user-repository,email-token-repository}.ts` (consumo del token en una transacción; lecturas por el cliente `read`, salvo las que siguen a una escritura reciente o van en transacción, que usan el primario)
+- [x] T029 [P] [US1] Implementar `RedisStreamEmailSender` (stream `notifications:email`, `MAXLEN ~ 10000`, evento con `locale: "es"`, según `contracts/redis-and-events.md`) en `services/auth/src/infrastructure/email/redis-stream-email-sender.ts`
+- [x] T030 [P] [US1] Implementar el limitador de reenvíos en `services/auth/src/infrastructure/redis/resend-limiter.ts`
+- [x] T031 [US1] Implementar los casos de uso `register`, `verify-email` y `resend-verification` en `services/auth/src/application/use-cases/` (depende de las tareas anteriores de US1)
+- [x] T032 [US1] Implementar esquemas Zod y rutas de los tres endpoints en `services/auth/src/http/{schemas/register.ts,routes/register.routes.ts}` con mensajes en español y respuestas genéricas donde `openapi.yaml` lo indica
+- [x] T033 [US1] Registrar eventos `register` y `email_verified` en `AuditLog` desde los casos de uso (`data-model.md` `security_events.type`)
 
 **Checkpoint**: US1 funciona y se prueba sola
 

@@ -22,6 +22,7 @@ const schema = z.object({
   JWT_PRIVATE_KEY: optionalString,
   JWT_PUBLIC_KEY: optionalString,
   JWT_KEY_ID: optionalString,
+  PUBLIC_WEB_URL: z.preprocess(emptyToUndefined, z.string().url().default('http://localhost:3000')),
   COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   SEED_DIRECTOR_NAME: optionalString,
   SEED_DIRECTOR_EMAIL: optionalString,
@@ -41,6 +42,7 @@ export interface Config {
   databaseReplicaUrl: string | undefined;
   redisUrl: string;
   jwt: { privateKey: string; publicKey: string; keyId: string } | undefined;
+  webBaseUrl: string;
   cookieSecure: boolean;
   seedDirector: { name: string; email: string; password: string } | undefined;
   argon2: {
@@ -86,6 +88,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseReplicaUrl: e.DATABASE_REPLICA_URL,
     redisUrl: e.REDIS_URL,
     jwt,
+    webBaseUrl: e.PUBLIC_WEB_URL.replace(/\/$/, ''),
     cookieSecure: e.COOKIE_SECURE === 'true',
     seedDirector,
     argon2: {

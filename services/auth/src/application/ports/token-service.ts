@@ -15,7 +15,4 @@ export interface Jwks {
 export interface TokenService {
   signAccess(claims: AccessClaims): Promise<{ token: string; expiresIn: number }>;
   jwks(): Promise<Jwks>;
-  /** Token opaco aleatorio (refresh, verificación, recuperación) y su hash SHA-256. */
-  generateOpaqueToken(): { token: string; hash: string };
-  hashToken(token: string): string;
 }

@@ -18,6 +18,8 @@ import type {
   SessionStore,
 } from '../../../src/application/ports/session-store.js';
 import type { Clock } from '../../../src/application/ports/clock.js';
+import type { OpaqueTokens } from '../../../src/application/ports/opaque-tokens.js';
+import type { ResendLimiter } from '../../../src/application/ports/resend-limiter.js';
 
 export class FakeEmailSender implements EmailSender {
   readonly sent: EmailMessage[] = [];
@@ -54,12 +56,34 @@ export class FakeTokenService implements TokenService {
   async jwks(): Promise<Jwks> {
     return { keys: [] };
   }
-  generateOpaqueToken() {
+}
+
+export class FakeOpaqueTokens implements OpaqueTokens {
+  generate() {
     const token = randomBytes(32).toString('base64url');
-    return { token, hash: this.hashToken(token) };
+    return { token, hash: this.hash(token) };
   }
-  hashToken(token: string) {
+  hash(token: string) {
     return createHash('sha256').update(token).digest('hex');
+  }
+}
+
+export class FakeResendLimiter implements ResendLimiter {
+  private readonly hits = new Map<string, { count: number; resetAt: number }>();
+  constructor(
+    private readonly clock: Clock,
+    private readonly max = 3,
+    private readonly windowMs = 3_600_000,
+  ) {}
+  async hit(key: string) {
+    const now = this.clock.now().getTime();
+    let e = this.hits.get(key);
+    if (!e || e.resetAt <= now) e = { count: 0, resetAt: now + this.windowMs };
+    e.count += 1;
+    this.hits.set(key, e);
+    return e.count <= this.max
+      ? { allowed: true as const }
+      : { allowed: false as const, retryAfterSeconds: Math.ceil((e.resetAt - now) / 1000) };
   }
 }
 

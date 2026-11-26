@@ -1,15 +1,13 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
-import { createErrorMiddleware, createRequestId, notFoundHandler, type Logger } from '@eis/shared';
+import { createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
+import { registerRoutes } from './routes/register.routes.js';
 
 export const SERVICE_NAME = 'auth';
 
-export interface AppDeps {
-  logger: Logger;
-}
-
-export function createApp({ logger }: AppDeps): Express {
+export function createApp({ logger, deps }: Pick<Container, 'logger' | 'deps'>): Express {
   const app = express();
   app.disable('x-powered-by');
   // El gateway (nginx) termina TLS y reenvía la IP real en X-Forwarded-For.
@@ -22,7 +20,8 @@ export function createApp({ logger }: AppDeps): Express {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  // Las rutas de cada historia se montan aquí (todas con validate(...) de Zod).
+  // Rutas de cada historia (todas con validate(...) de Zod).
+  app.use(registerRoutes(deps));
 
   app.use(notFoundHandler);
   app.use(mapDomainErrors);

@@ -13,6 +13,7 @@ describe('loadConfig', () => {
     expect(c.databaseUrl).toBe(base.DATABASE_URL);
     expect(c.directUrl).toBeUndefined();
     expect(c.cookieSecure).toBe(true);
+    expect(c.webBaseUrl).toBe('http://localhost:3000');
     expect(c.argon2).toEqual({
       memoryKib: 19456,
       timeCost: 2,
