@@ -24,17 +24,33 @@ export interface Harness {
 }
 
 /** Arnés de integración: PostgreSQL y Redis reales (Testcontainers) con migraciones aplicadas. */
-export async function startHarness(extraEnv: Record<string, string> = {}): Promise<Harness> {
+export interface HarnessOptions {
+  /** Levanta una segunda base de datos vacía y la usa como réplica de lectura (desfasada a propósito). */
+  replica?: boolean;
+}
+
+export async function startHarness(
+  extraEnv: Record<string, string> = {},
+  opts: HarnessOptions = {},
+): Promise<Harness> {
   const pg = await new PostgreSqlContainer('pgvector/pgvector:pg16').start();
   const redisContainer = await new RedisContainer('redis:7-alpine').start();
   const databaseUrl = pg.getConnectionUri();
   const redisUrl = redisContainer.getConnectionUrl();
 
-  execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
-    cwd: new URL('../../../', import.meta.url).pathname,
-    env: { ...process.env, DIRECT_URL: databaseUrl, DATABASE_URL: databaseUrl },
-    stdio: 'pipe',
-  });
+  const migrate = (url: string) =>
+    execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
+      cwd: new URL('../../../', import.meta.url).pathname,
+      env: { ...process.env, DIRECT_URL: url, DATABASE_URL: url },
+      stdio: 'pipe',
+    });
+  migrate(databaseUrl);
+
+  // Réplica "desfasada": misma estructura pero sin datos, para detectar lecturas que la usen.
+  const replicaPg = opts.replica
+    ? await new PostgreSqlContainer('pgvector/pgvector:pg16').start()
+    : undefined;
+  if (replicaPg) migrate(replicaPg.getConnectionUri());
 
   const keys = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -47,8 +63,9 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
     JWT_KEY_ID: 'test-key',
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
+    ...(replicaPg ? { DATABASE_REPLICA_URL: replicaPg.getConnectionUri() } : {}),
     COOKIE_SECURE: 'true',
-    LOG_LEVEL: 'silent',
+    LOG_LEVEL: 'error',
     ...extraEnv,
   });
   const container = await buildContainer(config);
@@ -73,6 +90,7 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
     async stop() {
       await container.close();
       await pg.stop();
+      await replicaPg?.stop();
       await redisContainer.stop().catch(() => undefined);
     },
   };

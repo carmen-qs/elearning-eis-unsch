@@ -25,17 +25,18 @@ const isUniqueViolation = (e: unknown) =>
 export class PrismaUserRepository implements UserRepository {
   constructor(private readonly db: Clients<AuthPrismaClient>) {}
 
-  // Lecturas puras: cliente de lectura (réplica si existe, si no el primario).
+  // ADR-014: las consultas de autenticación leen SIEMPRE del primario. Una réplica con retraso
+  // podría aceptar una contraseña ya cambiada o dar un rol/verificación desactualizados.
   async findByEmail(email: string) {
-    const r = await this.db.read.user.findUnique({ where: { email } });
+    const r = await this.db.write.user.findUnique({ where: { email } });
     return r ? toRecord(r) : null;
   }
   async findById(id: string) {
-    const r = await this.db.read.user.findUnique({ where: { id } });
+    const r = await this.db.write.user.findUnique({ where: { id } });
     return r ? toRecord(r) : null;
   }
   async hasDirector() {
-    return (await this.db.read.user.count({ where: { role: 'director' } })) > 0;
+    return (await this.db.write.user.count({ where: { role: 'director' } })) > 0;
   }
 
   // Escrituras: siempre el primario. La unicidad de `users.email` la impone la base de datos.

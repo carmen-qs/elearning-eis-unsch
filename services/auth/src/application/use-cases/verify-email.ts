@@ -1,12 +1,9 @@
 import { DomainError } from '../../domain/errors.js';
 import { normalizeEmail } from '../../domain/email-normalizer.js';
-import { checkToken } from '../../domain/email-token.js';
 import type { Deps, RequestContext } from './deps.js';
+import { assertTokenUsable, MSG_TOKEN_USED } from './email-token-checks.js';
 import { issueEmailTokenSafely } from './issue-email-token.js';
-
-const MSG_UNKNOWN = 'El enlace no es válido. Solicita uno nuevo.';
-const MSG_USED = 'Este enlace ya fue usado. Si aún no puedes comprar, solicita uno nuevo.';
-const MSG_EXPIRED = 'El enlace venció. Solicita uno nuevo.';
+import { enforceMailLimit } from './rate-limit.js';
 
 /** Verifica el correo con un token de un solo uso (FR-005). */
 export async function verifyEmail(
@@ -14,16 +11,15 @@ export async function verifyEmail(
   input: RequestContext & { token: string },
 ): Promise<void> {
   const now = deps.clock.now();
-  const record = await deps.emailTokens.findByHash(deps.opaque.hash(input.token), 'verify_email');
-  if (!record) throw new DomainError('TOKEN_INVALID', MSG_UNKNOWN);
-
-  const state = checkToken(record, now);
-  if (state === 'used') throw new DomainError('TOKEN_INVALID', MSG_USED);
-  if (state === 'expired') throw new DomainError('TOKEN_INVALID', MSG_EXPIRED);
+  const record = assertTokenUsable(
+    await deps.emailTokens.findByHash(deps.opaque.hash(input.token), 'verify_email'),
+    now,
+  );
 
   // Consumo atómico: si dos peticiones compiten, solo una gana.
-  if (!(await deps.emailTokens.consume(record.id, now)))
-    throw new DomainError('TOKEN_INVALID', MSG_USED);
+  if (!(await deps.emailTokens.consume(record.id, now))) {
+    throw new DomainError('TOKEN_INVALID', MSG_TOKEN_USED);
+  }
 
   await deps.users.markEmailVerified(record.userId, now);
   await deps.audit.record({
@@ -43,17 +39,7 @@ export async function resendVerification(
   input: RequestContext & { email: string },
 ): Promise<void> {
   const email = normalizeEmail(input.email);
-  const keys = [`verify_email:acct:${deps.opaque.hash(email)}`, `verify_email:ip:${input.ip}`];
-  const results = await Promise.all(keys.map((k) => deps.resendLimiter.hit(k)));
-  const blocked = results.filter((r) => !r.allowed);
-  if (blocked.length > 0) {
-    const retryAfterSeconds = Math.max(
-      ...blocked.map((r) => (r.allowed ? 0 : r.retryAfterSeconds)),
-    );
-    throw new DomainError('RATE_LIMITED', 'Demasiadas solicitudes. Intenta más tarde.', {
-      retryAfterSeconds,
-    });
-  }
+  await enforceMailLimit(deps, 'verify_email', email, input.ip);
 
   const user = await deps.users.findByEmail(email);
   if (!user || user.emailVerifiedAt) return;

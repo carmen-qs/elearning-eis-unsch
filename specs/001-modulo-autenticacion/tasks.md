@@ -154,14 +154,14 @@
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T057 [P] [US4] Pruebas unitarias de `forgot-password` (respuesta idéntica exista o no la cuenta, un nuevo token invalida los anteriores) y `reset-password` (1 h de vigencia, un solo uso, cierra todas las sesiones, política de contraseña) en `services/auth/tests/unit/application/password-recovery.test.ts`
-- [ ] T058 [P] [US4] Prueba de integración de `POST /password/forgot` y `POST /password/reset` (202, 204, 400, 410, 429) en `services/auth/tests/integration/password-recovery.test.ts`
+- [x] T057 [P] [US4] Pruebas unitarias de `forgot-password` (respuesta idéntica exista o no la cuenta, un nuevo token invalida los anteriores) y `reset-password` (1 h de vigencia, un solo uso, cierra todas las sesiones, política de contraseña) en `services/auth/tests/unit/application/password-recovery.test.ts`
+- [x] T058 [P] [US4] Prueba de integración de `POST /password/forgot` y `POST /password/reset` (202, 204, 400, 410, 429) en `services/auth/tests/integration/password-recovery.test.ts`
 
 ### Implementation for User Story 4
 
-- [ ] T059 [P] [US4] Añadir `revokeAll(userId)` al `SessionStore` en `services/auth/src/infrastructure/redis/session-store.ts` y su cierre en el historial (`sessions.end_reason` = `password_reset`)
-- [ ] T060 [US4] Implementar los casos de uso `forgot-password` y `reset-password` en `services/auth/src/application/use-cases/` (token de tipo `reset_password`, `data-model.md` `email_tokens.type`, `email_tokens.expires_at`)
-- [ ] T061 [US4] Implementar esquemas y rutas en `services/auth/src/http/{schemas/password.ts,routes/password.routes.ts}`, con eventos `password_reset_requested` y `password_reset_done` en `AuditLog`
+- [x] T059 [P] [US4] Añadir `revokeAll(userId)` al `SessionStore` en `services/auth/src/infrastructure/redis/session-store.ts` y su cierre en el historial (`sessions.end_reason` = `password_reset`)
+- [x] T060 [US4] Implementar los casos de uso `forgot-password` y `reset-password` en `services/auth/src/application/use-cases/` (token de tipo `reset_password`, `data-model.md` `email_tokens.type`, `email_tokens.expires_at`)
+- [x] T061 [US4] Implementar esquemas y rutas en `services/auth/src/http/{schemas/password.ts,routes/password.routes.ts}`, con eventos `password_reset_requested` y `password_reset_done` en `AuditLog`
 
 **Checkpoint**: US4 funciona de forma independiente
 

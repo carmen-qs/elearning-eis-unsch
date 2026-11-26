@@ -1,15 +1,11 @@
 import { DomainError } from '../../domain/errors.js';
 import { normalizeEmail } from '../../domain/email-normalizer.js';
-import {
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  validatePassword,
-} from '../../domain/password-policy.js';
 import { DEFAULT_ROLE } from '../../domain/role.js';
 import { MAX_NAME_LENGTH, validateName } from '../../domain/user.js';
 import type { UserRecord } from '../ports/user-repository.js';
 import type { Deps, RequestContext } from './deps.js';
 import { issueEmailTokenSafely } from './issue-email-token.js';
+import { assertPasswordPolicy } from './password-rules.js';
 
 export interface RegisterInput extends RequestContext {
   name: string;
@@ -28,12 +24,7 @@ export async function register(deps: Deps, input: RegisterInput): Promise<UserRe
         : `El nombre no puede superar ${MAX_NAME_LENGTH} caracteres`,
     );
   }
-  if (!validatePassword(input.password).ok) {
-    throw new DomainError(
-      'VALIDATION_ERROR',
-      `La contraseña debe tener entre ${MIN_PASSWORD_LENGTH} y ${MAX_PASSWORD_LENGTH} caracteres`,
-    );
-  }
+  assertPasswordPolicy(input.password);
 
   const email = normalizeEmail(input.email);
   if (await deps.users.findByEmail(email))
