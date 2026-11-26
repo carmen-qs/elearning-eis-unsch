@@ -24,13 +24,14 @@ Cluster.
 
 `XADD notifications:email MAXLEN ~ 10000 * ...` con los campos:
 
-| Campo       | Valor                                                  |
-| ----------- | ------------------------------------------------------ |
-| `type`      | `verify_email` o `reset_password`                      |
-| `to`        | correo del destinatario                                |
-| `name`      | nombre de la cuenta                                    |
-| `link`      | enlace con el token en claro (nunca registrar en logs) |
-| `expiresAt` | ISO 8601                                               |
-| `requestId` | id de la petición origen                               |
+| Campo       | Valor                                                                       |
+| ----------- | --------------------------------------------------------------------------- |
+| `type`      | `verify_email` o `reset_password`                                           |
+| `to`        | correo del destinatario                                                     |
+| `name`      | nombre de la cuenta                                                         |
+| `link`      | enlace con el token en claro (nunca registrar en logs)                      |
+| `expiresAt` | ISO 8601                                                                    |
+| `requestId` | id de la petición origen                                                    |
+| `locale`    | `es` (idioma de la plantilla; la plantilla la aporta `notification-worker`) |
 
 El consumidor (`notification-worker`) lee con un grupo de consumidores y confirma con `XACK`.

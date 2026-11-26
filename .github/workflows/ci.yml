@@ -20,3 +20,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+
+  test:
+    # Pruebas con cobertura (Vitest) e integración con Testcontainers (Docker viene en ubuntu-latest).
+    # Los umbrales de cobertura (70 % en domain y application) viven en cada vitest.config.ts y
+    # hacen fallar este job si se incumplen.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter='./packages/*'
+      - name: Pruebas unitarias con cobertura
+        run: pnpm -r --if-present run test:coverage
+      - name: Pruebas de integración (Testcontainers)
+        run: pnpm -r --if-present run test:integration

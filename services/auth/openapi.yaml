@@ -2,20 +2,20 @@ openapi: 3.1.0
 info:
   title: auth
   description: Autenticación, sesiones y roles de la Plataforma E-learning EIS-UNSCH.
-  version: 0.2.0
+  version: 0.3.0
 servers:
   - url: /api/auth
 tags:
-  - { name: Cuenta }
-  - { name: Sesión }
-  - { name: Contraseña }
-  - { name: Administración }
-  - { name: Sistema }
-
+  - name: Cuenta
+  - name: Sesión
+  - name: Contraseña
+  - name: Administración
+  - name: Sistema
 paths:
   /health:
     get:
-      tags: [Sistema]
+      tags:
+        - Sistema
       summary: Estado del servicio
       operationId: health
       responses:
@@ -25,71 +25,90 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status, service]
+                required:
+                  - status
+                  - service
                 properties:
-                  status: { type: string, example: ok }
-                  service: { type: string, example: auth }
-
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: auth
   /.well-known/jwks.json:
     get:
-      tags: [Sistema]
+      tags:
+        - Sistema
       summary: Claves públicas para validar el JWT (JWKS)
       operationId: jwks
       responses:
         '200':
           description: Conjunto de claves
           headers:
-            Cache-Control: { schema: { type: string, example: 'public, max-age=300' } }
+            Cache-Control:
+              schema:
+                type: string
+                example: public, max-age=300
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Jwks' }
-
+              schema:
+                $ref: '#/components/schemas/Jwks'
   /register:
     post:
-      tags: [Cuenta]
+      tags:
+        - Cuenta
       summary: Registrar una cuenta de estudiante
       operationId: register
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
           description: Cuenta creada sin verificar; se envía el correo de verificación
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '409':
           description: El correo ya está en uso
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /verify-email:
     post:
-      tags: [Cuenta]
+      tags:
+        - Cuenta
       summary: Verificar el correo con el token recibido
       operationId: verifyEmail
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TokenRequest' }
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
       responses:
-        '204': { description: Correo verificado (refrescar el token para ver ev=true) }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '204':
+          description: Correo verificado (refrescar el token para ver ev=true)
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '410':
           description: Token vencido, usado o inválido
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
+              schema:
+                $ref: '#/components/schemas/Error'
   /verify-email/resend:
     post:
-      tags: [Cuenta]
+      tags:
+        - Cuenta
       summary: Reenviar el correo de verificación
       description: Responde siempre 202 para no revelar si el correo existe.
       operationId: resendVerification
@@ -97,52 +116,77 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/EmailRequest' }
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
       responses:
-        '202': { description: Solicitud aceptada }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
+        '202':
+          description: Solicitud aceptada
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /login:
     post:
-      tags: [Sesión]
+      tags:
+        - Sesión
       summary: Iniciar sesión
-      description: >
-        Devuelve el token de acceso (15 min) y establece la cookie `refresh_token`. Si la cuenta
-        ya tenía 2 sesiones activas, se cierra la más antigua y se informa en `evictedSessions`.
+      description:
+        'Devuelve el token de acceso (15 min) y establece la cookie `refresh_token`. Si la
+        cuenta ya tenía 2 sesiones activas, se cierra la más antigua y se informa en `evictedSessions`.
+
+        '
       operationId: login
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/LoginRequest' }
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
           description: Sesión iniciada
           headers:
             Set-Cookie:
               description: Cookie `refresh_token` (HttpOnly, Secure, SameSite=Strict, Path=/api/auth)
-              schema: { type: string }
+              schema:
+                type: string
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/LoginResponse' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           description: Credenciales incorrectas (mensaje genérico)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           description: Acceso bloqueado temporalmente por IP o por cuenta
           headers:
-            Retry-After: { schema: { type: integer }, description: Segundos de espera }
+            Retry-After:
+              schema:
+                type: integer
+              description: Segundos de espera
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Servicio saturado; reintentar luego
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /refresh:
     post:
-      tags: [Sesión]
+      tags:
+        - Sesión
       summary: Renovar el token de acceso y rotar el refresh token
       description: Usa la cookie `refresh_token`. Reutilizar un refresh ya rotado cierra la sesión.
       operationId: refresh
@@ -150,46 +194,57 @@ paths:
         '200':
           description: Nuevo token de acceso y nueva cookie
           headers:
-            Set-Cookie: { schema: { type: string } }
+            Set-Cookie:
+              schema:
+                type: string
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TokenResponse' }
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
         '401':
           description: Refresh ausente, vencido, reutilizado o sesión cerrada
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
+              schema:
+                $ref: '#/components/schemas/Error'
   /logout:
     post:
-      tags: [Sesión]
+      tags:
+        - Sesión
       summary: Cerrar la sesión actual
       operationId: logout
-      security: [{ bearerAuth: [] }]
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Sesión cerrada; la cookie se borra
           headers:
-            Set-Cookie: { schema: { type: string } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
+            Set-Cookie:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /me:
     get:
-      tags: [Cuenta]
+      tags:
+        - Cuenta
       summary: Datos de la cuenta autenticada
       operationId: getMe
-      security: [{ bearerAuth: [] }]
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Cuenta
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /password/forgot:
     post:
-      tags: [Contraseña]
+      tags:
+        - Contraseña
       summary: Solicitar recuperación de contraseña
       description: Responde siempre 202 con el mismo mensaje; si la cuenta existe, envía el correo.
       operationId: forgotPassword
@@ -197,15 +252,19 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/EmailRequest' }
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
       responses:
-        '202': { description: Solicitud aceptada }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-
+        '202':
+          description: Solicitud aceptada
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /password/reset:
     post:
-      tags: [Contraseña]
+      tags:
+        - Contraseña
       summary: Definir una nueva contraseña con el token recibido
       description: Cierra todas las sesiones activas de la cuenta.
       operationId: resetPassword
@@ -213,64 +272,136 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
-        '204': { description: Contraseña cambiada }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '204':
+          description: Contraseña cambiada
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '410':
           description: Token vencido, usado o inválido
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-
+              schema:
+                $ref: '#/components/schemas/Error'
   /users/{userId}/role:
     put:
-      tags: [Administración]
+      tags:
+        - Administración
       summary: Asignar rol a una cuenta (solo Dirección)
       operationId: changeRole
-      security: [{ bearerAuth: [] }]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ChangeRoleRequest' }
+            schema:
+              $ref: '#/components/schemas/ChangeRoleRequest'
       responses:
         '200':
           description: Rol actualizado y registrado
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /users/{userId}/sessions:
     get:
-      tags: [Administración]
+      tags:
+        - Administración
       summary: Sesiones de una cuenta (solo Dirección)
       operationId: listSessions
-      security: [{ bearerAuth: [] }]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
-        - {
-            name: limit,
-            in: query,
-            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
-          }
-        - { name: cursor, in: query, schema: { type: string } }
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
       responses:
         '200':
           description: Sesiones, de la más reciente a la más antigua
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/SessionPage' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-
+              schema:
+                $ref: '#/components/schemas/SessionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /security-events:
+    get:
+      tags:
+        - Administración
+      summary: Consultar eventos de seguridad (solo Dirección)
+      operationId: listSecurityEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/SecurityEventType'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Eventos, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEventPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -282,168 +413,370 @@ components:
       name: userId
       in: path
       required: true
-      schema: { type: string, format: uuid }
+      schema:
+        type: string
+        format: uuid
   responses:
     ValidationError:
       description: Entrada inválida
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            $ref: '#/components/schemas/Error'
     Unauthorized:
       description: Sin token válido o sesión cerrada
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            $ref: '#/components/schemas/Error'
     Forbidden:
       description: El rol no permite esta acción
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: No existe
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            $ref: '#/components/schemas/Error'
     TooManyRequests:
       description: Demasiadas solicitudes
       headers:
-        Retry-After: { schema: { type: integer } }
+        Retry-After:
+          schema:
+            type: integer
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Role:
       type: string
-      enum: [student, teacher, director]
+      enum:
+        - student
+        - teacher
+        - director
     RegisterRequest:
       type: object
-      required: [name, email, password]
+      required:
+        - name
+        - email
+        - password
       properties:
-        name: { type: string, minLength: 1, maxLength: 120 }
-        email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 10, maxLength: 128, format: password }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+          format: password
     LoginRequest:
       type: object
-      required: [email, password]
+      required:
+        - email
+        - password
       properties:
-        email: { type: string, format: email }
-        password: { type: string, format: password }
-        deviceName: { type: string, maxLength: 80, description: Nombre opcional del dispositivo }
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        deviceName:
+          type: string
+          maxLength: 80
+          description: Nombre opcional del dispositivo
     EmailRequest:
       type: object
-      required: [email]
+      required:
+        - email
       properties:
-        email: { type: string, format: email }
+        email:
+          type: string
+          format: email
     TokenRequest:
       type: object
-      required: [token]
+      required:
+        - token
       properties:
-        token: { type: string, minLength: 20, maxLength: 200 }
+        token:
+          type: string
+          minLength: 20
+          maxLength: 200
     ResetPasswordRequest:
       type: object
-      required: [token, password]
+      required:
+        - token
+        - password
       properties:
-        token: { type: string, minLength: 20, maxLength: 200 }
-        password: { type: string, minLength: 10, maxLength: 128, format: password }
+        token:
+          type: string
+          minLength: 20
+          maxLength: 200
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+          format: password
     ChangeRoleRequest:
       type: object
-      required: [role]
+      required:
+        - role
       properties:
-        role: { $ref: '#/components/schemas/Role' }
+        role:
+          $ref: '#/components/schemas/Role'
     User:
       type: object
-      required: [id, name, email, role, emailVerified, createdAt]
+      required:
+        - id
+        - name
+        - email
+        - role
+        - emailVerified
+        - createdAt
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        email: { type: string, format: email }
-        role: { $ref: '#/components/schemas/Role' }
-        emailVerified: { type: boolean }
-        createdAt: { type: string, format: date-time }
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        emailVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
     TokenResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn]
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
       properties:
-        accessToken: { type: string }
-        tokenType: { type: string, enum: [Bearer] }
-        expiresIn: { type: integer, example: 900 }
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          example: 900
     LoginResponse:
       allOf:
         - $ref: '#/components/schemas/TokenResponse'
         - type: object
-          required: [user, evictedSessions]
+          required:
+            - user
+            - evictedSessions
           properties:
-            user: { $ref: '#/components/schemas/User' }
+            user:
+              $ref: '#/components/schemas/User'
             evictedSessions:
               type: array
               description: Sesiones cerradas por superar el límite de 2
-              items: { $ref: '#/components/schemas/SessionSummary' }
+              items:
+                $ref: '#/components/schemas/SessionSummary'
     SessionSummary:
       type: object
-      required: [id, device, createdAt]
+      required:
+        - id
+        - device
+        - createdAt
       properties:
-        id: { type: string, format: uuid }
-        device: { type: string }
-        createdAt: { type: string, format: date-time }
+        id:
+          type: string
+          format: uuid
+        device:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     Session:
       type: object
-      required: [id, device, ip, createdAt, suspicious]
+      required:
+        - id
+        - device
+        - ip
+        - createdAt
+        - suspicious
       properties:
-        id: { type: string, format: uuid }
-        device: { type: string }
-        ip: { type: string }
-        country: { type: [string, 'null'], example: PE }
-        createdAt: { type: string, format: date-time }
-        endedAt: { type: [string, 'null'], format: date-time }
+        id:
+          type: string
+          format: uuid
+        device:
+          type: string
+        ip:
+          type: string
+        country:
+          type:
+            - string
+            - 'null'
+          example: PE
+        createdAt:
+          type: string
+          format: date-time
+        endedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
         endReason:
-          type: [string, 'null']
-          enum: [logout, limit_exceeded, password_reset, expired, token_reuse, null]
-        suspicious: { type: boolean }
+          type:
+            - string
+            - 'null'
+          enum:
+            - logout
+            - limit_exceeded
+            - password_reset
+            - expired
+            - token_reuse
+            - null
+        suspicious:
+          type: boolean
     SessionPage:
       type: object
-      required: [items]
+      required:
+        - items
       properties:
         items:
           type: array
-          items: { $ref: '#/components/schemas/Session' }
-        nextCursor: { type: [string, 'null'] }
+          items:
+            $ref: '#/components/schemas/Session'
+        nextCursor:
+          type:
+            - string
+            - 'null'
     Jwks:
       type: object
-      required: [keys]
+      required:
+        - keys
       properties:
         keys:
           type: array
           items:
             type: object
-            required: [kty, kid, alg, use, n, e]
+            required:
+              - kty
+              - kid
+              - alg
+              - use
+              - n
+              - e
             properties:
-              kty: { type: string, enum: [RSA] }
-              kid: { type: string }
-              alg: { type: string, enum: [RS256] }
-              use: { type: string, enum: [sig] }
-              n: { type: string }
-              e: { type: string }
+              kty:
+                type: string
+                enum:
+                  - RSA
+              kid:
+                type: string
+              alg:
+                type: string
+                enum:
+                  - RS256
+              use:
+                type: string
+                enum:
+                  - sig
+              n:
+                type: string
+              e:
+                type: string
     Error:
       type: object
-      required: [error]
+      required:
+        - error
       properties:
         error:
           type: object
-          required: [code, message]
+          required:
+            - code
+            - message
           properties:
             code:
               type: string
               examples:
-                [
-                  VALIDATION_ERROR,
-                  INVALID_CREDENTIALS,
-                  EMAIL_IN_USE,
-                  TOKEN_INVALID,
-                  SESSION_EVICTED,
-                  LOCKED,
-                  FORBIDDEN,
-                  NOT_FOUND,
-                  RATE_LIMITED,
-                ]
-            message: { type: string, description: Mensaje en español para el usuario }
+                - VALIDATION_ERROR
+                - INVALID_CREDENTIALS
+                - EMAIL_IN_USE
+                - TOKEN_INVALID
+                - SESSION_EVICTED
+                - LOCKED
+                - FORBIDDEN
+                - NOT_FOUND
+                - RATE_LIMITED
+                - EMAIL_NOT_VERIFIED
+                - SERVICE_BUSY
+            message:
+              type: string
+              description: Mensaje en español para el usuario
             details: {}
+    SecurityEventType:
+      type: string
+      enum:
+        - register
+        - login_ok
+        - login_failed
+        - login_blocked
+        - logout
+        - session_evicted
+        - session_suspicious
+        - password_reset_requested
+        - password_reset_done
+        - email_verified
+        - role_changed
+        - token_reuse
+    SecurityEvent:
+      type: object
+      required:
+        - id
+        - type
+        - ip
+        - requestId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/SecurityEventType'
+        userId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        ip:
+          type: string
+        requestId:
+          type: string
+        metadata:
+          type: object
+          description: Nunca contiene contraseñas ni tokens
+        createdAt:
+          type: string
+          format: date-time
+    SecurityEventPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityEvent'
+        nextCursor:
+          type:
+            - string
+            - 'null'

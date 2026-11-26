@@ -118,3 +118,31 @@ alternativas y los ajustes necesarios. No quedan incógnitas pendientes.
   `src/application`; Supertest contra la app real con Testcontainers (PostgreSQL con
   migraciones aplicadas y Redis). Adaptadores falsos en las unitarias. La carga se medirá luego
   en `tests/load` contra SC-003.
+
+## R-14 Conciliación de sesiones expiradas
+
+- **Decisión**: cuando una sesión caduca por TTL en Redis, su fila de historial queda abierta.
+  El caso de uso `reconcile-expired-sessions(userId)` cierra con `end_reason = expired` y
+  `ended_at = now` toda fila abierta del usuario cuya clave `auth:session:{uid}:{sid}` ya no
+  exista. Se ejecuta al iniciar sesión y al listar sesiones (FR-022).
+- **Rationale**: sin jobs ni estado nuevo, y mantiene el invariante del modelo de datos.
+
+## R-15 Protección ante sobrecarga
+
+- **Decisión**: el hash argon2 pasa por una cola de concurrencia acotada (`ARGON2_MAX_CONCURRENCY`
+  y `ARGON2_MAX_QUEUE`). Si la cola se llena, `POST /login` responde 503 `SERVICE_BUSY` con
+  `Retry-After` y mensaje en español, en vez de degradar a todos.
+- **Rationale**: cumple el caso límite de la spec (pico por encima de la capacidad) y protege el
+  bucle de eventos.
+
+## R-16 Lecturas por réplica
+
+- **Decisión**: los repositorios de Prisma usan el cliente de lectura (`DATABASE_REPLICA_URL`) para
+  consultas de solo lectura y el primario si la variable no existe. Las lecturas que dependen de
+  una escritura reciente (por ejemplo, el token tras crearse) y las que ocurren dentro de una
+  transacción usan siempre el primario, para evitar el retraso de replicación.
+
+## R-17 Eventos de seguridad consultables
+
+- **Decisión**: `GET /security-events` (solo Dirección) con paginación por cursor y filtros
+  `userId`, `type`, `from` y `to`. Se apoya en los índices de `security_events`.

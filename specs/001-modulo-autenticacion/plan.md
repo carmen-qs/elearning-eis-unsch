@@ -42,7 +42,7 @@ carga normal
 variables de entorno; límite de 2 sesiones sin condiciones de carrera; invalidar una sesión en
 < 5 s en todo el sistema
 
-**Scale/Scope**: miles de cuentas con picos de inscripción; 13 endpoints; 7 historias de usuario
+**Scale/Scope**: miles de cuentas con picos de inscripción; 14 endpoints; 7 historias de usuario
 
 ## Constitution Check
 
@@ -97,15 +97,18 @@ services/auth/
 │   │   └── errors.ts
 │   ├── application/
 │   │   ├── ports/             # UserRepository, SessionStore, LoginThrottle, PasswordHasher,
-│   │   │                      # TokenService, EmailSender, GeoLocator, Clock, AuditLog
+│   │   │                      # TokenService, EmailSender, GeoLocator, Clock, AuditLog,
+│   │   │                      # SecurityEventRepository
 │   │   └── use-cases/         # register, verify-email, resend-verification, login, logout,
 │   │                          # refresh, forgot-password, reset-password, change-role,
-│   │                          # list-sessions, get-me, seed-director
+│   │                          # list-sessions, list-security-events, reconcile-expired-sessions,
+│   │                          # get-me, seed-director
 │   ├── infrastructure/
 │   │   ├── prisma/            # repositorios
 │   │   ├── redis/             # session-store (Lua), login-throttle, email-stream
 │   │   ├── security/          # argon2, jose (RS256), hash de tokens
 │   │   ├── geoip/             # geoip-lite
+│   │   ├── clock/             # SystemClock (el falso vive en tests/support)
 │   │   ├── email/             # RedisStreamEmailSender, FakeEmailSender
 │   │   └── config.ts          # variables de entorno validadas con Zod
 │   ├── http/
@@ -114,7 +117,9 @@ services/auth/
 ├── tests/
 │   ├── unit/                  # domain y application (adaptadores falsos)
 │   └── integration/           # Supertest + Testcontainers
-└── vitest.config.ts           # umbral de cobertura 70 % en domain y application
+└── vitest.config.ts           # umbral de cobertura 70 % en domain y application (falla el CI)
+
+.github/workflows/ci.yml       # jobs: verify (lint, typecheck) y test (cobertura + integración)
 
 packages/shared/src/
 ├── request-id.ts              # middleware de id de petición (nuevo)

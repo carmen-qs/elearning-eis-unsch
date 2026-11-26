@@ -43,6 +43,8 @@ Esquema PostgreSQL `auth`. Los identificadores son UUID. Las fechas son `timesta
 | suspicious    | boolean                                                                  | por defecto falso                      |
 | suspicious_at | timestamptz?                                                             |                                        |
 
+**Cierre por expiración**: lo escribe `reconcile-expired-sessions` (research R-14).
+
 **Invariante**: por usuario, a lo sumo 2 sesiones sin `ended_at` y vigentes (lo hace cumplir
 Redis, ver contratos).
 

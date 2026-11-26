@@ -29,6 +29,7 @@ pnpm --filter @eis/auth test:integration  # Supertest + Testcontainers (requiere
    previas quedan cerradas.
 7. **Roles**: con el token del seed Dirección, `PUT /api/auth/users/{id}/role`.
 8. **JWKS**: `GET /api/auth/.well-known/jwks.json`.
+9. **Eventos de seguridad**: con el token de Dirección, `GET /api/auth/security-events?userId=<id>&type=login_failed&from=<fecha>`.
 
 ## Resultado esperado
 

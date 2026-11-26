@@ -8,7 +8,7 @@
 
 **Input**: User description: "Módulo de Autenticación. Los estudiantes, docentes y la Dirección de Escuela se registran con nombre, correo y contraseña, y verifican su correo antes de poder comprar o inscribirse. Inician y cierran sesión, y pueden recuperar su contraseña por correo. Cada cuenta tiene un rol: estudiante, docente o Dirección. Para evitar cuentas compartidas, una cuenta puede tener como máximo 2 sesiones activas: al iniciar una tercera se cierra la más antigua y se avisa al usuario. Se registra el dispositivo y la IP de cada sesión, y se marca como sospechoso el acceso simultáneo desde ubicaciones incompatibles. Tras 5 intentos fallidos de inicio de sesión en un minuto, se bloquea temporalmente el acceso por IP y por cuenta. El inicio de sesión debe responder rápido incluso cuando miles de usuarios entran a la vez, por ejemplo al abrir la inscripción de un curso popular."
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Registro y verificación de correo (Priority: P1)
 
@@ -59,7 +59,7 @@ comprobar que la sesión ya no es válida; repetir bajo carga simulada.
 3. **Given** una sesión activa, **When** el usuario cierra sesión, **Then** esa sesión deja de
    ser válida de inmediato en cualquier dispositivo o instancia del sistema.
 4. **Given** miles de usuarios iniciando sesión a la vez, **When** se abre la inscripción de un
-   curso popular, **Then** la gran mayoría ingresa en pocos segundos sin errores.
+   curso popular, **Then** se cumple SC-003: el 95 % ingresa en menos de 3 segundos y menos del 1 % recibe un error del sistema.
 
 ---
 
@@ -194,7 +194,7 @@ informa correctamente a los demás módulos.
 - Sesión expirada por inactividad o por vigencia máxima: se pide ingresar de nuevo.
 - Usuario que cambia de red (IP) con una sesión activa: no cierra su sesión por sí solo.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -241,6 +241,8 @@ informa correctamente a los demás módulos.
 - **FR-021**: Los mensajes y correos dirigidos al usuario MUST estar en español.
 - **FR-022**: La Dirección MUST poder consultar las sesiones de una cuenta, con dispositivo,
   IP, fechas y marca de sospecha.
+- **FR-023**: La Dirección MUST poder consultar los eventos de seguridad, de forma paginada y
+  filtrable por usuario, tipo de evento y rango de fechas; ningún otro rol puede hacerlo.
 
 ### Key Entities
 
@@ -258,14 +260,14 @@ informa correctamente a los demás módulos.
 - **Evento de seguridad**: registro de auditoría de acciones sensibles.
 - **Cambio de rol**: quién, a quién, de qué rol a cuál y cuándo.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 
 - **SC-001**: Una persona nueva completa el registro en menos de 2 minutos, sin contar la
   verificación del correo.
-- **SC-002**: El 95 % de los inicios de sesión se completa en menos de 1 segundo en condiciones
-  normales.
+- **SC-002**: El 95 % de los inicios de sesión se completa en menos de 1 segundo con carga normal
+  (hasta 50 inicios de sesión por segundo).
 - **SC-003**: Con 5 000 usuarios iniciando sesión en un minuto, el 95 % lo logra en menos de 3
   segundos y menos del 1 % recibe un error del sistema.
 - **SC-004**: Ninguna cuenta supera jamás 2 sesiones activas, ni siquiera con inicios de sesión
@@ -291,13 +293,15 @@ informa correctamente a los demás módulos.
 - La contraseña exige un mínimo de 10 caracteres; no se imponen otras reglas de composición.
 - Una sesión expira tras un periodo de inactividad y tiene una vigencia máxima, valores que se
   definen en la planificación.
-- "Ubicaciones incompatibles" significa ubicaciones geográficas tan distantes que una misma
-  persona no podría estar en ambas en el tiempo transcurrido entre los accesos.
+- "Ubicaciones incompatibles" significa que dos sesiones activas de la cuenta se inician desde
+  países distintos dentro de una ventana de 1 hora (configurable). No se calculan distancias.
 - El aviso de cierre de sesión por límite se muestra al usuario en la sesión nueva y en la
   sesión cerrada al reintentar; no se envía por correo.
 - Quedan fuera de este módulo: ingreso con proveedores externos (Google, etc.), autenticación
   de dos factores, eliminación de cuenta y perfil de usuario más allá del nombre.
 - Depende de un servicio de envío de correo; el módulo funciona con su versión de prueba
-  mientras no exista el real.
+  mientras no exista el real. Este módulo publica el evento de correo con idioma `es`; la
+  plantilla en español y el envío real los implementará `notification-worker` en otra feature,
+  y hasta entonces no hay entrega real de correos.
 - La compra e inscripción las implementan otros módulos, que consultan la verificación y el rol
   informados por este módulo.
