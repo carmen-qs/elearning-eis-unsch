@@ -7,8 +7,23 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
 
 ## Estado de la implementación
 
-Fase base lista (arnés, esquema, outbox, relé, purga del borde y `GET /health`). Las rutas de cada
-historia se agregan por fases (ver `specs/002-catalogo-cursos/tasks.md`).
+- Fase base lista: arnés, esquema, outbox, relé, purga del borde y `GET /health`.
+- **US1 lista** (consulta pública, sin sesión): `GET /categories`, `GET /courses` (búsqueda en español
+  sin tildes, filtros, orden y paginación), `GET /courses/{slug}` y `GET /courses/{slug}/reviews`.
+  Solo cursos publicados; uno que no lo está responde igual que uno inexistente (404).
+- Pendientes: US2 (docente), US3 (Dirección) y US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
+
+## Caché de lectura pública (ADR-015)
+
+Cada respuesta pública pasa por una caché Redis con claves versionadas y single-flight:
+
+- `X-Cache: MISS` la primera vez y `HIT` después (también para quien esperó a que otra petición
+  llenara la caché). Si Redis cae, las lecturas siguen (de la base de datos) con `X-Cache: MISS`.
+- `Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=120` (variables `EDGE_*`).
+  Un 404 lleva `s-maxage=15`; los errores y todo lo autenticado, `no-store`.
+- Invalidar es incrementar `courses:list:ver`, `course:{slug}:ver` o `catalog:categories:ver` (lo hace
+  el relé del outbox). Para ver cursos sembrados por SQL al instante: `redis-cli INCR courses:list:ver`.
+- Cursos de prueba para carga: `ALLOW_LOAD_SEED=true DIRECT_URL=... node scripts/seed-load-courses.mjs 500`.
 
 ## Variables de entorno
 

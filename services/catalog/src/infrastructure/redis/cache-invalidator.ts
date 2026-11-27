@@ -1,9 +1,10 @@
 import type { Redis } from '@eis/shared';
+import {
+  CATEGORIES_VERSION_KEY,
+  LIST_VERSION_KEY,
+  courseVersionKey,
+} from '../../application/cache-keys.js';
 import type { CacheBump, CacheInvalidator } from '../../application/ports/cache-invalidator.js';
-
-export const LIST_VERSION_KEY = 'courses:list:ver';
-export const CATEGORIES_VERSION_KEY = 'catalog:categories:ver';
-export const courseVersionKey = (slug: string) => `course:${slug}:ver`;
 
 /** Invalidar es incrementar la versión: las claves viejas quedan huérfanas y caducan (ADR-015). */
 export class RedisCacheInvalidator implements CacheInvalidator {

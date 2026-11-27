@@ -8,6 +8,8 @@ import {
   type Redis,
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
+import type { PublicDeps } from './application/use-cases/public/index.js';
+import { ReadThroughCache } from './application/use-cases/cached.js';
 import type { CdnPurger } from './application/ports/cdn-purger.js';
 import type { CacheInvalidator } from './application/ports/cache-invalidator.js';
 import type { EventPublisher } from './application/ports/event-publisher.js';
@@ -16,6 +18,7 @@ import { LogCdnPurger, NoopCdnPurger } from './infrastructure/cdn/purgers.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import type { Config } from './infrastructure/config.js';
 import { OutboxRelay } from './infrastructure/outbox/outbox-relay.js';
+import { PrismaCatalogReadModel } from './infrastructure/prisma/catalog-read-model.js';
 import { PrismaOutbox } from './infrastructure/outbox/prisma-outbox.js';
 import {
   createPrismaClients,
@@ -24,6 +27,7 @@ import {
   type Clients,
 } from './infrastructure/prisma/client.js';
 import { ReadExecutor } from './infrastructure/prisma/read-executor.js';
+import { RedisCatalogCache } from './infrastructure/redis/catalog-cache.js';
 import { RedisCacheInvalidator } from './infrastructure/redis/cache-invalidator.js';
 import { RedisStreamEventPublisher } from './infrastructure/redis/event-publisher.js';
 
@@ -34,6 +38,8 @@ export interface Container {
   db: Clients<CatalogPrismaClient>;
   /** Lecturas públicas: réplica con respaldo al primario. */
   reads: ReadExecutor<CatalogPrismaClient>;
+  /** Dependencias de la lectura pública (modelo de lectura, caché del origen y reloj). */
+  publicDeps: PublicDeps;
   redis: Redis;
   outbox: OutboxStore;
   invalidator: CacheInvalidator;
@@ -71,6 +77,16 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
   const reads = new ReadExecutor(db, { logger });
   const redis = createRedisClient(config.redisUrl);
 
+  const publicDeps: PublicDeps = {
+    reads: new PrismaCatalogReadModel(reads),
+    cache: new ReadThroughCache({
+      cache: new RedisCatalogCache(redis),
+      logger,
+      ttlSeconds: config.cacheTtlSeconds,
+    }),
+    clock,
+  };
+
   const outbox = new PrismaOutbox(db);
   const invalidator = new RedisCacheInvalidator(redis);
   const events = new RedisStreamEventPublisher(redis);
@@ -96,6 +112,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     logger,
     db,
     reads,
+    publicDeps,
     redis,
     outbox,
     invalidator,

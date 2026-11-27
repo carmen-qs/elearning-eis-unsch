@@ -82,29 +82,29 @@
 
 ### Tests for User Story 1 (write first; MUST fail)
 
-- [ ] T034 [P] [US1] Pruebas unitarias de `catalog-query` (rangos de `minPrice`/`maxPrice`, `minRating` 1–5, `pageSize` ≤ 50 por defecto 12, `page` ≤ 200, `q` ≤ 100 caracteres, orden `relevance` solo con `q`; mensajes en español; consulta canónica estable ante el orden de parámetros y los valores por defecto) en `C/tests/unit/domain/catalog-query.test.ts`
-- [ ] T035 [P] [US1] Pruebas unitarias de la ventana de acceso (`upcoming`, `open`, `closed`; cita `data-model.md` `courses.access_start`, `courses.access_end`) y de la presentación de la valoración (un decimal; `null` si no hay reseñas; cita `data-model.md` `courses.rating_sum`, `courses.rating_count`) en `C/tests/unit/domain/access-window-and-rating.test.ts`
-- [ ] T036 [P] [US1] Pruebas unitarias de la lectura con caché (acierto, fallo con single-flight, versión en la clave, TTL con jitter entre 240 y 300 s, coalescencia en proceso, Redis caído → lee la base de datos, caché negativa de 15 s) en `C/tests/unit/application/cached.test.ts`
-- [ ] T037 [P] [US1] Pruebas unitarias de `list-courses`, `get-course` (404 idéntico para borrador, en revisión, rechazado e inexistente), `list-reviews` y `list-categories` con adaptadores falsos en `C/tests/unit/application/public-use-cases.test.ts`
-- [ ] T038 [P] [US1] Pruebas unitarias del middleware de cabeceras (`Cache-Control` público configurable, `404` con `s-maxage=15`, `no-store` en errores y en rutas autenticadas, `Vary: Authorization`, `Cache-Tag` solo con `CDN_PURGE_MODE=tag`) en `C/tests/unit/http/cache-headers.test.ts`
-- [ ] T039 [P] [US1] Prueba de integración del modelo de lectura en `C/tests/integration/catalog-read-model.test.ts`: búsqueda sin tildes ni mayúsculas en título, descripción, categoría y docente; filtros combinados con Y; orden por relevancia, novedad, valoración y precio; total y paginación; cursos sin reseñas fuera del filtro de valoración; ventana vencida fuera del listado pero accesible por detalle; el uso del índice GIN con `EXPLAIN`; textos con comillas, `&`, `:*`, `\` y `'; DROP TABLE` se tratan como texto sin error ni inyección
-- [ ] T040 [P] [US1] Prueba de integración de las rutas públicas en `C/tests/integration/public-routes.test.ts`: `GET /courses`, `/courses/{slug}`, `/courses/{slug}/reviews`, `/categories`; `X-Cache: MISS` y luego `HIT`; cabeceras de caché; 400 en español con parámetros inválidos; ningún curso no publicado visible (SC-005); catálogo vacío devuelve lista vacía
-- [ ] T041 [P] [US1] Prueba de integración de estampida en `C/tests/integration/stampede.test.ts`: 200 peticiones simultáneas al mismo detalle recién invalidado ejecutan **una** consulta a la base de datos (espía sobre el modelo de lectura) y todas reciben 200
-- [ ] T042 [P] [US1] Prueba de integración de resiliencia en `C/tests/integration/read-resilience.test.ts`: con Redis detenido las rutas públicas responden 200 con `X-Cache: MISS`; con `DATABASE_REPLICA_URL` apuntando a un puerto sin servicio responden 200 desde el primario
+- [x] T034 [P] [US1] Pruebas unitarias de `catalog-query` (rangos de `minPrice`/`maxPrice`, `minRating` 1–5, `pageSize` ≤ 50 por defecto 12, `page` ≤ 200, `q` ≤ 100 caracteres, orden `relevance` solo con `q`; mensajes en español; consulta canónica estable ante el orden de parámetros y los valores por defecto) en `C/tests/unit/domain/catalog-query.test.ts`
+- [x] T035 [P] [US1] Pruebas unitarias de la ventana de acceso (`upcoming`, `open`, `closed`; cita `data-model.md` `courses.access_start`, `courses.access_end`) y de la presentación de la valoración (un decimal; `null` si no hay reseñas; cita `data-model.md` `courses.rating_sum`, `courses.rating_count`) en `C/tests/unit/domain/access-window-and-rating.test.ts`
+- [x] T036 [P] [US1] Pruebas unitarias de la lectura con caché (acierto, fallo con single-flight, versión en la clave, TTL con jitter entre 240 y 300 s, coalescencia en proceso, Redis caído → lee la base de datos, caché negativa de 15 s) en `C/tests/unit/application/cached.test.ts`
+- [x] T037 [P] [US1] Pruebas unitarias de `list-courses`, `get-course` (404 idéntico para borrador, en revisión, rechazado e inexistente), `list-reviews` y `list-categories` con adaptadores falsos en `C/tests/unit/application/public-use-cases.test.ts`
+- [x] T038 [P] [US1] Pruebas unitarias del middleware de cabeceras (`Cache-Control` público configurable, `404` con `s-maxage=15`, `no-store` en errores y en rutas autenticadas, `Vary: Authorization`, `Cache-Tag` solo con `CDN_PURGE_MODE=tag`) en `C/tests/unit/http/cache-headers.test.ts`
+- [x] T039 [P] [US1] Prueba de integración del modelo de lectura en `C/tests/integration/catalog-read-model.test.ts`: búsqueda sin tildes ni mayúsculas en título, descripción, categoría y docente; filtros combinados con Y; orden por relevancia, novedad, valoración y precio; total y paginación; cursos sin reseñas fuera del filtro de valoración; ventana vencida fuera del listado pero accesible por detalle; el uso del índice GIN con `EXPLAIN`; textos con comillas, `&`, `:*`, `\` y `'; DROP TABLE` se tratan como texto sin error ni inyección
+- [x] T040 [P] [US1] Prueba de integración de las rutas públicas en `C/tests/integration/public-routes.test.ts`: `GET /courses`, `/courses/{slug}`, `/courses/{slug}/reviews`, `/categories`; `X-Cache: MISS` y luego `HIT`; cabeceras de caché; 400 en español con parámetros inválidos; ningún curso no publicado visible (SC-005); catálogo vacío devuelve lista vacía
+- [x] T041 [P] [US1] Prueba de integración de estampida en `C/tests/integration/stampede.test.ts`: 200 peticiones simultáneas al mismo detalle recién invalidado ejecutan **una** consulta a la base de datos (espía sobre el modelo de lectura) y todas reciben 200
+- [x] T042 [P] [US1] Prueba de integración de resiliencia en `C/tests/integration/read-resilience.test.ts`: con Redis detenido las rutas públicas responden 200 con `X-Cache: MISS`; con `DATABASE_REPLICA_URL` apuntando a un puerto sin servicio responden 200 desde el primario
 
 ### Implementation for User Story 1
 
-- [ ] T043 [P] [US1] Implementar `catalog-query.ts` (validación y consulta canónica) en `C/src/domain/`
-- [ ] T044 [P] [US1] Implementar `access-window.ts` y `rating.ts` en `C/src/domain/` y los errores de dominio en `C/src/domain/errors.ts`
-- [ ] T045 [P] [US1] Definir los puertos `CatalogReadModel` (listado, detalle, reseñas y categorías) y `CatalogCache` (get/set versionado, candado) en `C/src/application/ports/`
-- [ ] T046 [US1] Implementar `PrismaCatalogReadModel` en `C/src/infrastructure/prisma/catalog-read-model.ts`: SQL parametrizado con `Prisma.sql` y `websearch_to_tsquery('catalog.es_unaccent', …)`, filtros, orden, `COUNT(*) OVER()`, solo `status = 'published'`, ventana vigente en el listado, lecturas por `ReadExecutor` (pasa T039; depende de T023)
-- [ ] T047 [P] [US1] Implementar `RedisCatalogCache` (lectura de versión y valor, escritura con `EX` y jitter hacia abajo, candado `SET NX PX 5000` y liberación por script Lua) en `C/src/infrastructure/redis/catalog-cache.ts`
-- [ ] T048 [US1] Implementar la lectura con caché (versión, single-flight, sondeo cada 25 ms hasta 2 s, coalescencia en proceso, falla abierta) en `C/src/application/use-cases/cached.ts` (pasa T036 y T041)
-- [ ] T049 [US1] Implementar `list-courses`, `get-course`, `list-reviews` y `list-categories` en `C/src/application/use-cases/public/` (pasa T037)
-- [ ] T050 [P] [US1] Esquemas Zod de las rutas públicas en `C/src/http/schemas/public.ts`
-- [ ] T051 [P] [US1] Implementar el middleware de cabeceras de caché en `C/src/http/middleware/cache-headers.ts` (pasa T038)
-- [ ] T052 [US1] Implementar `C/src/http/routes/public.routes.ts` y `C/src/http/presenters.ts`, y montarlos en `C/src/http/app.ts` sin `auth-guard` (pasa T040 y T042)
-- [ ] T053 [P] [US1] Crear `C/scripts/seed-load-courses.mjs`: inserta N cursos publicados con temario y reseñas de prueba (solo entornos de prueba; usa `DIRECT_URL`)
+- [x] T043 [P] [US1] Implementar `catalog-query.ts` (validación y consulta canónica) en `C/src/domain/`
+- [x] T044 [P] [US1] Implementar `access-window.ts` y `rating.ts` en `C/src/domain/` y los errores de dominio en `C/src/domain/errors.ts`
+- [x] T045 [P] [US1] Definir los puertos `CatalogReadModel` (listado, detalle, reseñas y categorías) y `CatalogCache` (get/set versionado, candado) en `C/src/application/ports/`
+- [x] T046 [US1] Implementar `PrismaCatalogReadModel` en `C/src/infrastructure/prisma/catalog-read-model.ts`: SQL parametrizado con `Prisma.sql` y `websearch_to_tsquery('catalog.es_unaccent', …)`, filtros, orden, `COUNT(*) OVER()`, solo `status = 'published'`, ventana vigente en el listado, lecturas por `ReadExecutor` (pasa T039; depende de T023)
+- [x] T047 [P] [US1] Implementar `RedisCatalogCache` (lectura de versión y valor, escritura con `EX` y jitter hacia abajo, candado `SET NX PX 5000` y liberación por script Lua) en `C/src/infrastructure/redis/catalog-cache.ts`
+- [x] T048 [US1] Implementar la lectura con caché (versión, single-flight, sondeo cada 25 ms hasta 2 s, coalescencia en proceso, falla abierta) en `C/src/application/use-cases/cached.ts` (pasa T036 y T041)
+- [x] T049 [US1] Implementar `list-courses`, `get-course`, `list-reviews` y `list-categories` en `C/src/application/use-cases/public/` (pasa T037)
+- [x] T050 [P] [US1] Esquemas Zod de las rutas públicas en `C/src/http/schemas/public.ts`
+- [x] T051 [P] [US1] Implementar el middleware de cabeceras de caché en `C/src/http/middleware/cache-headers.ts` (pasa T038)
+- [x] T052 [US1] Implementar `C/src/http/routes/public.routes.ts` y `C/src/http/presenters.ts`, y montarlos en `C/src/http/app.ts` sin `auth-guard` (pasa T040 y T042)
+- [x] T053 [P] [US1] Crear `C/scripts/seed-load-courses.mjs`: inserta N cursos publicados con temario y reseñas de prueba (solo entornos de prueba; usa `DIRECT_URL`)
 
 **Checkpoint**: la consulta pública funciona y es demostrable de forma independiente (MVP)
 
@@ -216,6 +216,7 @@
 - `plan.md` cuenta 17 rutas de `openapi.yaml`; las operaciones HTTP son 25 (una ruta puede tener varios métodos).
 - `CloudflareCdnPurger` y la regla de borde se documentan en el quickstart (sección 6) pero no se construyen en esta versión.
 - SC-008 y SC-009 se miden con la interfaz web (entrega posterior); aquí solo se garantiza que las operaciones existen.
+- Aumentar la espera de Postgres (`waitForPostgres`, hoy 30 s) en los arneses de integración de `auth` (`A/tests/integration/helpers/harness.ts`) y de `catalog` (`C/tests/integration/helpers/harness.ts`) y hacerla configurable por variable de entorno (p. ej. `TEST_PG_WAIT_MS`, por defecto 90 s): el contenedor falló al arrancar (`ECONNREFUSED`) en ejecuciones largas o con muchos contenedores a la vez.
 
 ---
 

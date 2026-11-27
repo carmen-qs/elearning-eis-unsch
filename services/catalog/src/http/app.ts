@@ -1,11 +1,18 @@
 import express, { type Express } from 'express';
 import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
 import type { Container } from '../container.js';
+import { createCacheHeaders } from './middleware/cache-headers.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
+import { publicRoutes } from './routes/public.routes.js';
 
 export const SERVICE_NAME = 'catalog';
 
-export function createApp({ logger, health }: Pick<Container, 'logger' | 'health'>): Express {
+export function createApp({
+  logger,
+  health,
+  publicDeps,
+  config,
+}: Pick<Container, 'logger' | 'health' | 'publicDeps' | 'config'>): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(createRequestId({ logger }));
@@ -36,7 +43,10 @@ export function createApp({ logger, health }: Pick<Container, 'logger' | 'health
     }
   });
 
+  const cacheHeaders = createCacheHeaders({ edge: config.edge, mode: config.cdn.mode });
+
   // Las rutas de cada historia se montan aquí (públicas sin guard; el resto con `auth.guard`).
+  app.use(publicRoutes(publicDeps, cacheHeaders));
 
   app.use(notFoundHandler);
   app.use(mapDomainErrors);

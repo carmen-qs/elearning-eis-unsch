@@ -43,9 +43,11 @@ export interface SeedCourseOptions {
   /** Reseñas visibles sembradas (valoraciones). Actualizan rating_sum y rating_count. */
   ratings?: number[];
   publishedAt?: Date;
+  /** Por defecto `published`. Los demás estados no se muestran al público (FR-002). */
+  status?: 'draft' | 'in_review' | 'published' | 'rejected';
 }
 
-/** Inserta un curso **publicado** con temario y reseñas por SQL (sin pasar por la API). */
+/** Inserta un curso (por defecto **publicado**) con temario y reseñas por SQL (sin pasar por la API). */
 export async function seedPublishedCourse(h: Harness, o: SeedCourseOptions) {
   const id = randomUUID();
   const title = o.title ?? `Curso ${id.slice(0, 6)}`;
@@ -58,6 +60,7 @@ export async function seedPublishedCourse(h: Harness, o: SeedCourseOptions) {
   const sections = o.sections ?? 1;
   const lessonsPerSection = o.lessonsPerSection ?? 2;
   const ratings = o.ratings ?? [];
+  const status = o.status ?? 'published';
 
   await h.db.write.$transaction(async (tx) => {
     await tx.$executeRawUnsafe(
@@ -65,7 +68,7 @@ export async function seedPublishedCourse(h: Harness, o: SeedCourseOptions) {
          (id, slug, title, description, category_id, teacher_id, teacher_name, status, modality,
           price_cents, access_start, access_end, min_progress_pct, published_at,
           duration_seconds, lesson_count, rating_sum, rating_count)
-       VALUES ($1::uuid,$2,$3,$4,$5::uuid,$6::uuid,$7,'published',$8::catalog."Modality",$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+       VALUES ($1::uuid,$2,$3,$4,$5::uuid,$6::uuid,$7,$18::catalog."CourseStatus",$8::catalog."Modality",$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       id,
       slug,
       title,
@@ -78,11 +81,12 @@ export async function seedPublishedCourse(h: Harness, o: SeedCourseOptions) {
       modality === 'free_limited' ? start : null,
       modality === 'free_limited' ? end : null,
       modality === 'free_limited' ? (o.minProgressPct ?? 80) : null,
-      o.publishedAt ?? new Date(),
+      status === 'published' ? (o.publishedAt ?? new Date()) : null,
       sections * lessonsPerSection * 600,
       sections * lessonsPerSection,
       ratings.reduce((a, b) => a + b, 0),
       ratings.length,
+      status,
     );
     for (let s = 1; s <= sections; s++) {
       const sectionId = randomUUID();
@@ -119,4 +123,17 @@ export async function seedPublishedCourse(h: Harness, o: SeedCourseOptions) {
     }
   });
   return { id, slug, title, categoryId };
+}
+
+/** Inserta una reseña oculta por la Dirección (no cuenta en la valoración). */
+export async function seedHiddenReview(h: Harness, courseId: string, rating = 1) {
+  await h.db.write.$executeRawUnsafe(
+    `INSERT INTO catalog.reviews (id, course_id, student_id, author_name, rating, comment, hidden_at, hidden_by, hidden_reason)
+     VALUES ($1::uuid,$2::uuid,$3::uuid,'Anónimo',$4,'Comentario inapropiado',now(),$5::uuid,'Lenguaje ofensivo')`,
+    randomUUID(),
+    courseId,
+    randomUUID(),
+    rating,
+    randomUUID(),
+  );
 }
