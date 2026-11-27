@@ -23,6 +23,8 @@ import {
 import type { CourseStatus, CourseTerms } from '../../../src/domain/course.js';
 import { DomainError } from '../../../src/domain/errors.js';
 import type { Submission } from '../../../src/domain/submission.js';
+import type { Review } from '../../../src/domain/review.js';
+import type { CourseRef } from '../../../src/application/ports/course-repository.js';
 import { FakeAuditLog, FakeClock, FakeOutbox } from './index.js';
 
 const DAY = 86_400_000;
@@ -40,6 +42,7 @@ export class FakeStore implements UnitOfWork, CourseReader {
   courses = new Map<string, CourseRecord>();
   sections = new Map<string, SyllabusSection[]>();
   submissions: Submission[] = [];
+  reviews: Review[] = [];
   categories = new Map<string, CategoryRecord>();
   readonly audit = new FakeAuditLog();
   readonly outbox: FakeOutbox;
@@ -98,6 +101,30 @@ export class FakeStore implements UnitOfWork, CourseReader {
     return course;
   }
 
+  /** Siembra una reseña y la cuenta en la valoración del curso si es visible. */
+  seedReview(o: Partial<Review> & { courseId: string }): Review {
+    const r: Review = {
+      id: this.nextId('rev'),
+      studentId: this.nextId('stu'),
+      authorName: 'Estudiante',
+      rating: 5,
+      comment: 'Muy bueno',
+      createdAt: this.clock.now(),
+      editedAt: null,
+      hiddenAt: null,
+      hiddenBy: null,
+      hiddenReason: null,
+      ...o,
+    };
+    this.reviews.push(r);
+    const c = this.courses.get(r.courseId);
+    if (c && !r.hiddenAt) {
+      c.ratingSum += r.rating;
+      c.ratingCount += 1;
+    }
+    return r;
+  }
+
   seedSubmission(o: Partial<Submission> & { courseId: string }): Submission {
     const s: Submission = {
       id: o.id ?? this.nextId('sub'),
@@ -143,6 +170,7 @@ export class FakeStore implements UnitOfWork, CourseReader {
       courses: structuredClone(this.courses),
       sections: structuredClone(this.sections),
       submissions: structuredClone(this.submissions),
+      reviews: structuredClone(this.reviews),
       categories: structuredClone(this.categories),
       audit: this.audit.entries.length,
       outbox: this.outbox.rows.length,
@@ -153,6 +181,7 @@ export class FakeStore implements UnitOfWork, CourseReader {
       this.courses = snapshot.courses;
       this.sections = snapshot.sections;
       this.submissions = snapshot.submissions;
+      this.reviews = snapshot.reviews;
       this.categories = snapshot.categories;
       this.audit.entries.length = snapshot.audit;
       this.outbox.rows.length = snapshot.outbox;
@@ -187,6 +216,33 @@ export class FakeStore implements UnitOfWork, CourseReader {
             throw new DomainError('CONFLICT', 'Ya existe una categoría con ese nombre');
           }
           Object.assign(c, patch);
+        },
+      },
+      reviews: {
+        async insert(r) {
+          if (self.reviews.some((x) => x.courseId === r.courseId && x.studentId === r.studentId)) {
+            throw new DomainError('REVIEW_EXISTS', 'Ya reseñaste este curso');
+          }
+          self.reviews.push(structuredClone(r));
+        },
+        async lockMine(courseId, studentId) {
+          const r = self.reviews.find((x) => x.courseId === courseId && x.studentId === studentId);
+          return r ? structuredClone(r) : null;
+        },
+        async lockById(id) {
+          const r = self.reviews.find((x) => x.id === id);
+          return r ? structuredClone(r) : null;
+        },
+        async update(id, patch) {
+          Object.assign(
+            self.reviews.find((x) => x.id === id)!,
+            patch,
+          );
+        },
+        async adjustRating(courseId, d) {
+          const c = self.courses.get(courseId)!;
+          c.ratingSum += d.sum;
+          c.ratingCount += d.count;
         },
       },
       courses: {
@@ -260,6 +316,28 @@ export class FakeStore implements UnitOfWork, CourseReader {
   }
 
   // ---------------------------------------------------------------- lecturas
+  private ref(c: CourseRecord | undefined): CourseRef | null {
+    return c
+      ? {
+          id: c.id,
+          slug: c.slug,
+          status: c.status,
+          teacherId: c.teacherId,
+          category: { ...c.category },
+        }
+      : null;
+  }
+  async courseRefBySlug(slug: string) {
+    return this.ref([...this.courses.values()].find((c) => c.slug === slug));
+  }
+  async courseRefById(id: string) {
+    return this.ref(this.courses.get(id));
+  }
+  async findReview(courseId: string, studentId: string) {
+    const r = this.reviews.find((x) => x.courseId === courseId && x.studentId === studentId);
+    return r ? structuredClone(r) : null;
+  }
+
   async getManaged(
     courseId: string,
     opts: { includeHistory?: boolean } = {},

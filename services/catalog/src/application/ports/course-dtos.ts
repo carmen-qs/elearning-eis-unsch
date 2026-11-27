@@ -67,3 +67,16 @@ export interface ManagedCourseDto extends ManagedCourseSummaryDto {
   /** Historial de revisiones (FR-021); solo en la vista de la Dirección. */
   submissions?: SubmissionDto[];
 }
+
+/** Reseña tal como la ven su autor y la Dirección (la lista pública usa `ReviewDto`). */
+export interface ReviewViewDto {
+  id: string;
+  rating: number;
+  comment: string;
+  authorName: string;
+  createdAt: string;
+  editedAt: string | null;
+  hidden: boolean;
+  /** Solo lo ve la Dirección. */
+  hiddenReason?: string | null;
+}

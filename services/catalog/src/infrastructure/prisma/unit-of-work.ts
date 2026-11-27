@@ -1,6 +1,7 @@
 import { Prisma } from './generated/client.js';
 import type { PrismaClient } from './generated/client.js';
 import type {
+  ReviewWriter,
   CategoryWriter,
   CourseWriter,
   CoursePatch,
@@ -14,7 +15,7 @@ import { PrismaOutbox } from '../outbox/prisma-outbox.js';
 import { PrismaAuditLog } from './audit-log.js';
 import type { CatalogPrismaClient, Clients } from './client.js';
 import { isUniqueViolation } from './errors.js';
-import { courseInclude, proposedJson, toCourseRecord, toSubmission } from './mappers.js';
+import { courseInclude, proposedJson, toCourseRecord, toReview, toSubmission } from './mappers.js';
 
 type Client = Prisma.TransactionClient;
 
@@ -196,6 +197,60 @@ function submissionWriter(tx: Client): SubmissionWriter {
   };
 }
 
+function reviewWriter(tx: Client): ReviewWriter {
+  return {
+    async insert(r) {
+      try {
+        await tx.review.create({
+          data: {
+            id: r.id,
+            courseId: r.courseId,
+            studentId: r.studentId,
+            authorName: r.authorName,
+            rating: r.rating,
+            comment: r.comment,
+            createdAt: r.createdAt,
+          },
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) {
+          throw new DomainError(
+            'REVIEW_EXISTS',
+            'Ya reseñaste este curso: edita tu reseña existente',
+          );
+        }
+        throw err;
+      }
+    },
+    async lockMine(courseId, studentId) {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM catalog.reviews
+         WHERE course_id = ${courseId}::uuid AND student_id = ${studentId}::uuid FOR UPDATE`;
+      const first = locked[0];
+      if (!first) return null;
+      const row = await tx.review.findUnique({ where: { id: first.id } });
+      return row ? toReview(row) : null;
+    },
+    async lockById(id) {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM catalog.reviews WHERE id = ${id}::uuid FOR UPDATE`;
+      if (locked.length === 0) return null;
+      const row = await tx.review.findUnique({ where: { id } });
+      return row ? toReview(row) : null;
+    },
+    async update(id, patch) {
+      await tx.review.update({ where: { id }, data: patch });
+    },
+    async adjustRating(courseId, d) {
+      // Incremento atómico (sin leer y reescribir): reseñas simultáneas no pierden actualizaciones.
+      await tx.$executeRaw`
+        UPDATE catalog.courses
+           SET rating_sum = rating_sum + ${d.sum}, rating_count = rating_count + ${d.count}
+         WHERE id = ${courseId}::uuid`;
+    },
+  };
+}
+
 function categoryWriter(tx: Client): CategoryWriter {
   return {
     async findById(id) {
@@ -245,6 +300,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
           courses: courseWriter(ptx),
           submissions: submissionWriter(ptx),
           categories: categoryWriter(ptx),
+          reviews: reviewWriter(ptx),
           audit: { record: (e) => this.audit.record(e, ptx) },
           outbox: { add: (entries) => this.outbox.add(entries, ptx) },
         }),

@@ -1,4 +1,5 @@
 import type { CourseStatus, CourseTerms } from '../../domain/course.js';
+import type { Review, RatingDelta } from '../../domain/review.js';
 import type { Submission } from '../../domain/submission.js';
 import type { AuditLog } from './audit-log.js';
 import type { ManagedCourseDto, ManagedCourseSummaryDto, SubmissionDto } from './course-dtos.js';
@@ -106,11 +107,32 @@ export interface CategoryWriter {
   update(id: string, patch: { name?: string; description?: string }): Promise<void>;
 }
 
+export interface ReviewPatch {
+  rating?: number;
+  comment?: string;
+  editedAt?: Date | null;
+  hiddenAt?: Date | null;
+  hiddenBy?: string | null;
+  hiddenReason?: string | null;
+}
+
+export interface ReviewWriter {
+  /** Lanza `DomainError('REVIEW_EXISTS')` si el estudiante ya reseñó el curso. */
+  insert(review: Review): Promise<void>;
+  /** `SELECT … FOR UPDATE` de la reseña del estudiante en el curso. */
+  lockMine(courseId: string, studentId: string): Promise<Review | null>;
+  lockById(reviewId: string): Promise<Review | null>;
+  update(reviewId: string, patch: ReviewPatch): Promise<void>;
+  /** `UPDATE courses SET rating_sum = rating_sum + $s, rating_count = rating_count + $c` (atómico). */
+  adjustRating(courseId: string, delta: RatingDelta): Promise<void>;
+}
+
 /** Repositorios ligados a una misma transacción: lo escrito se confirma o se revierte junto. */
 export interface Tx {
   courses: CourseWriter;
   submissions: SubmissionWriter;
   categories: CategoryWriter;
+  reviews: ReviewWriter;
   audit: AuditLog;
   outbox: Outbox;
 }
@@ -124,8 +146,20 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+/** Lo mínimo de un curso para decidir si admite reseñas. */
+export interface CourseRef {
+  id: string;
+  slug: string;
+  status: CourseStatus;
+  teacherId: string;
+  category: CategoryRecord;
+}
+
 /** Lecturas de gestión: siempre del **primario** (una lectura tras escribir no puede ir a la réplica). */
 export interface CourseReader {
+  courseRefBySlug(slug: string): Promise<CourseRef | null>;
+  courseRefById(courseId: string): Promise<CourseRef | null>;
+  findReview(courseId: string, studentId: string): Promise<Review | null>;
   getManaged(
     courseId: string,
     opts?: { includeHistory?: boolean },

@@ -20,7 +20,10 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
   `GET /director/courses/{id}` (curso completo con historial), `POST …/approve` y `…/reject` (motivo
   obligatorio), y `POST`/`PUT /categories`. El autor de un curso no puede decidir sobre él. Al
   autorizar, el outbox invalida la caché y purga el borde en segundos y publica `course.published`.
-- Pendiente: US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
+- **US4 lista** (reseñas): `POST /courses/{slug}/reviews`, `GET`/`PATCH …/reviews/me` (estudiante
+  inscrito, una por curso) y `PUT /reviews/{id}/visibility` (Dirección: ocultar con motivo o mostrar).
+  Crear o editar una reseña no invalida el listado (el promedio se actualiza por TTL, ≤ 5 min); ocultar
+  o mostrar sí, y ajusta el promedio en la misma transacción. Ver `specs/002-catalogo-cursos/tasks.md`.
 
 ## Caché de lectura pública (ADR-015)
 

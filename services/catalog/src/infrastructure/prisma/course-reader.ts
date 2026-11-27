@@ -9,11 +9,41 @@ import type {
 import type { CourseStatus } from '../../domain/course.js';
 import type { Submission } from '../../domain/submission.js';
 import type { CatalogPrismaClient, Clients } from './client.js';
-import { courseInclude, toCourseRecord, toSubmission } from './mappers.js';
+import { courseInclude, toCourseRecord, toReview, toSubmission } from './mappers.js';
+import type { CourseRef } from '../../application/ports/course-repository.js';
 
 /** Lecturas de gestión del docente y de la Dirección: siempre del **primario** (sin retardo de réplica). */
 export class PrismaCourseReader implements CourseReader {
   constructor(private readonly db: Clients<CatalogPrismaClient>) {}
+
+  private async ref(where: Prisma.CourseWhereUniqueInput): Promise<CourseRef | null> {
+    const c = await this.db.write.course.findUnique({
+      where,
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        teacherId: true,
+        category: { select: { id: true, slug: true, name: true, description: true } },
+      },
+    });
+    return c;
+  }
+
+  courseRefBySlug(slug: string) {
+    return this.ref({ slug });
+  }
+
+  courseRefById(id: string) {
+    return this.ref({ id });
+  }
+
+  async findReview(courseId: string, studentId: string) {
+    const row = await this.db.write.review.findUnique({
+      where: { courseId_studentId: { courseId, studentId } },
+    });
+    return row ? toReview(row) : null;
+  }
 
   async getManaged(courseId: string, opts: { includeHistory?: boolean } = {}) {
     const row = await this.db.write.course.findUnique({

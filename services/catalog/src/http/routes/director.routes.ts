@@ -6,6 +6,7 @@ import {
   approveSubmission,
   createCategory,
   getCourseAsDirector,
+  setReviewVisibility,
   listSubmissions,
   rejectSubmission,
   updateCategory,
@@ -14,6 +15,7 @@ import {
 import type { CacheHeaders } from '../middleware/cache-headers.js';
 import { validate, validated } from '../middleware/validate.js';
 import { courseIdParams } from '../schemas/teacher.js';
+import { reviewIdParams, visibilityBody } from '../schemas/reviews.js';
 import {
   categoryBody,
   categoryIdParams,
@@ -123,6 +125,25 @@ export function directorRoutes(
           categoryId,
           name: req.body.name,
           ...(req.body.description !== undefined ? { description: req.body.description } : {}),
+        }),
+      );
+    },
+  );
+
+  // FR-032: oculta (con motivo) o vuelve a mostrar una reseña.
+  r.put(
+    '/reviews/:reviewId/visibility',
+    ...write,
+    validate({ params: reviewIdParams, body: visibilityBody }),
+    async (req, res) => {
+      const { reviewId } = validated(res, 'params', reviewIdParams);
+      res.json(
+        await setReviewVisibility(deps, {
+          directorId: directorOf(res),
+          requestId: requestIdOf(res),
+          reviewId,
+          hidden: req.body.hidden,
+          reason: req.body.reason,
         }),
       );
     },

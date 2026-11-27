@@ -1,5 +1,6 @@
 import type { Prisma } from './generated/client.js';
 import type { CourseRecord } from '../../application/ports/course-repository.js';
+import type { Review } from '../../domain/review.js';
 import type { Submission } from '../../domain/submission.js';
 import { termsFromDto, termsToDto } from '../../application/managed-course-view.js';
 import type { ProposedTermsDto } from '../../application/ports/course-dtos.js';
@@ -56,3 +57,19 @@ export function toSubmission(s: SubmissionRow): Submission {
 
 export const proposedJson = (s: Submission): Prisma.InputJsonValue | undefined =>
   s.proposed ? (termsToDto(s.proposed) as unknown as Prisma.InputJsonValue) : undefined;
+
+export function toReview(r: Prisma.ReviewGetPayload<object>): Review {
+  return {
+    id: r.id,
+    courseId: r.courseId,
+    studentId: r.studentId,
+    authorName: r.authorName,
+    rating: r.rating,
+    comment: r.comment,
+    createdAt: r.createdAt,
+    editedAt: r.editedAt,
+    hiddenAt: r.hiddenAt,
+    hiddenBy: r.hiddenBy,
+    hiddenReason: r.hiddenReason,
+  };
+}
