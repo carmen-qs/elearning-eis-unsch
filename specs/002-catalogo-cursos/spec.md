@@ -8,6 +8,19 @@
 
 **Input**: User description: "Módulo de Catálogo de cursos. Cualquier visitante, sin iniciar sesión, puede ver los cursos publicados con su categoría, docente, duración, precio, modalidad (de pago o gratuito por tiempo limitado) y valoración promedio; buscarlos por texto y filtrarlos por categoría, precio, modalidad y valoración; y ver el detalle de un curso con su temario (secciones y clases). Los docentes crean y editan sus cursos con secciones, clases, precio y modalidad; en los cursos gratuitos definen la ventana de acceso (fechas de inicio y fin) y el porcentaje mínimo de avance para certificar. Un curso nuevo queda en borrador, el docente lo envía a revisión y solo se publica cuando la Dirección de Escuela lo autoriza; la Dirección también puede rechazarlo con un motivo. Los estudiantes inscritos en un curso pueden dejar una reseña con valoración de 1 a 5 y comentario, una sola por curso, y editarla. El catálogo es la parte más consultada de la plataforma: miles de usuarios lo recorren a la vez, sobre todo al abrir la inscripción de un curso popular, y debe responder rápido sin sobrecargar la base de datos. Un curso publicado o editado debe verse actualizado en el catálogo en pocos minutos como máximo. Prioridades: P1 ver, buscar y filtrar el catálogo y el detalle; P2 gestión de cursos por el docente y autorización de la Dirección; P3 reseñas."
 
+## Clarifications
+
+### Session 2026-11-27
+
+- Q: ¿Qué ediciones de un curso publicado requieren una nueva autorización de la Dirección antes de
+  verse en el catálogo? → A: Solo los cambios de precio, modalidad, ventana de acceso y porcentaje
+  mínimo para certificar; mientras se revisan, el curso sigue publicado con los valores anteriores.
+  El resto de las ediciones se publica de inmediato.
+- Q: ¿Se moderan las reseñas? → A: No hay moderación previa; la Dirección puede ocultar una reseña
+  inapropiada indicando el motivo (P3).
+- Q: ¿De dónde provienen la identidad y los roles? → A: Del módulo de autenticación, ya integrado en
+  `main` (verificación de sesión, control de rol y claves públicas de firma).
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Explorar, buscar y filtrar el catálogo y ver el detalle de un curso (Priority: P1) 🎯 MVP
@@ -118,9 +131,13 @@ recibe con ese motivo y que el curso no aparece públicamente.
    curso (incluido uno propio), **Then** el sistema lo rechaza: solo la Dirección decide.
 5. **Given** un curso que no está en revisión (borrador, publicado o rechazado), **When** la
    Dirección intenta autorizarlo o rechazarlo, **Then** el sistema lo impide con un mensaje claro.
-6. **Given** un curso publicado que el docente edita, **When** el cambio se guarda, **Then** el
-   catálogo público muestra la versión vigente según las reglas de edición de cursos publicados
-   (ver FR-013) y, en pocos minutos, el catálogo refleja el cambio.
+6. **Given** un curso publicado cuyo docente edita la descripción o el temario, **When** guarda,
+   **Then** el catálogo público muestra el cambio en pocos minutos sin nueva autorización.
+7. **Given** un curso publicado cuyo docente cambia el precio, la modalidad, la ventana de acceso o
+   el porcentaje para certificar, **When** guarda, **Then** el cambio pasa a revisión de la
+   Dirección y el catálogo sigue mostrando los valores anteriores; **When** la Dirección lo
+   autoriza, **Then** los nuevos valores se ven en pocos minutos; **When** lo rechaza con un
+   motivo, **Then** se conservan los valores anteriores y el docente ve el motivo.
 
 ---
 
@@ -157,6 +174,10 @@ del curso refleja la valoración vigente.
 7. **Given** un curso con reseñas, **When** un visitante abre su detalle, **Then** ve la
    valoración promedio, el número de reseñas y la lista de reseñas, de la más reciente a la más
    antigua y paginada.
+8. **Given** una reseña inapropiada, **When** la Dirección la oculta indicando un motivo, **Then**
+   deja de mostrarse al público y de contar en el promedio, se conserva con su motivo, y la
+   Dirección puede volver a mostrarla; **When** otro rol intenta ocultarla o no indica motivo,
+   **Then** el sistema lo impide.
 
 ---
 
@@ -225,14 +246,17 @@ del curso refleja la valoración vigente.
 - **FR-011**: Un curso de pago MUST tener un precio mayor que cero. Un curso gratuito por tiempo
   limitado MUST tener una ventana de acceso con inicio anterior al fin y un porcentaje mínimo de
   avance para certificar entre 1 % y 100 %.
-- **FR-012**: Solo el docente autor MUST poder ver y modificar un curso mientras esté en borrador o
-  rechazado; ningún otro docente ni estudiante MUST poder hacerlo. La Dirección MUST poder
+- **FR-012**: Solo el docente autor MUST poder ver y modificar un curso mientras esté en borrador,
+  rechazado o publicado (este último según FR-013); ningún otro docente ni estudiante MUST poder
+  hacerlo. La Dirección MUST poder
   consultar cualquier curso.
-- **FR-013**: Las ediciones de un curso ya publicado MUST seguir la regla de aprobación definida
-  en la clarificación: [NEEDS CLARIFICATION: ¿qué ediciones de un curso publicado requieren una
-  nueva autorización de la Dirección antes de verse en el catálogo? Opciones: A) toda edición;
-  B) solo cambios de precio, modalidad, ventana de acceso o porcentaje de certificación, y el
-  resto se publica de inmediato; C) ninguna, todas se publican de inmediato]
+- **FR-013**: El docente autor MUST poder editar un curso publicado. Las ediciones de título,
+  descripción, categoría y temario (secciones y clases) MUST publicarse de inmediato. Los cambios de
+  precio, modalidad, ventana de acceso o porcentaje mínimo para certificar MUST requerir una nueva
+  autorización de la Dirección: el cambio queda en revisión, el curso MUST seguir publicado con los
+  valores anteriores hasta que la Dirección autorice (entonces rigen los nuevos) y, si la Dirección
+  lo rechaza con un motivo, los valores anteriores se conservan y el docente ve el motivo. Mientras
+  un cambio esté en revisión, el docente MUST poder retirarlo.
 - **FR-014**: El sistema MUST validar que un curso esté completo antes de enviarlo a revisión
   (descripción, categoría, al menos una sección con al menos una clase, y precio o ventana
   válidos) e indicar en español qué falta.
@@ -266,6 +290,10 @@ del curso refleja la valoración vigente.
   máximo de longitud) y rechazar lo inválido con mensajes en español.
 - **FR-026**: El sistema MUST mostrar las reseñas de un curso publicado, de la más reciente a la
   más antigua y paginadas, con el nombre del autor y la fecha.
+- **FR-032**: La Dirección MUST poder ocultar una reseña inapropiada indicando un motivo no vacío, y
+  volver a mostrarla; una reseña oculta MUST NOT mostrarse al público ni contar en la valoración
+  promedio, y MUST conservarse con quién la ocultó, cuándo y el motivo. Ningún otro rol MUST poder
+  hacerlo.
 
 **Rendimiento y frescura**
 
@@ -298,7 +326,11 @@ del curso refleja la valoración vigente.
 - **Revisión**: registro de cada envío, autorización o rechazo de un curso, con quién, cuándo y el
   motivo (obligatorio en un rechazo).
 - **Reseña**: valoración entera de 1 a 5 y comentario de un estudiante inscrito sobre un curso;
-  única por estudiante y curso; con fechas de creación y de última edición.
+  única por estudiante y curso; con fechas de creación y de última edición; puede estar oculta por
+  la Dirección (con motivo, autor y fecha).
+- **Cambio pendiente de autorización**: nuevos valores de precio, modalidad, ventana de acceso o
+  porcentaje para certificar de un curso publicado, en espera de la decisión de la Dirección; el
+  curso conserva sus valores vigentes mientras tanto.
 - **Valoración del curso**: promedio y número de reseñas vigentes de un curso, derivados de sus
   reseñas.
 
@@ -348,8 +380,13 @@ del curso refleja la valoración vigente.
 - **Reglas de certificación de cursos de pago**: se definen en el módulo de certificados; este
   módulo solo guarda el porcentaje mínimo de los cursos gratuitos.
 - **Orden por defecto del catálogo**: más recientes primero; con búsqueda, por relevancia.
-- **Reseñas**: no hay moderación previa ni respuestas del docente en esta versión; un comentario
-  admite hasta 2 000 caracteres. La valoración promedio se muestra con un decimal.
+- **Reseñas**: no hay moderación previa; la Dirección puede ocultar a posteriori una reseña
+  inapropiada indicando el motivo (FR-032). No hay respuestas del docente en esta versión; un
+  comentario admite hasta 2 000 caracteres. La valoración promedio se muestra con un decimal y no
+  cuenta las reseñas ocultas.
+- **Autenticación disponible**: el módulo de autenticación ya está integrado en `main`; este módulo
+  reutiliza su verificación de sesión, su control de rol y sus claves públicas de firma, sin
+  duplicarlos.
 - **Retirada de cursos publicados** (despublicar o archivar) queda fuera de esta versión.
 - **Frescura**: "pocos minutos" se concreta en menos de 5 minutos entre el cambio y su visibilidad
   pública.

@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,9 +31,11 @@
 
 ## Notes
 
-- Pendiente: 1 marcador `[NEEDS CLARIFICATION]` en FR-013 (qué ediciones de un curso publicado
-  requieren una nueva autorización). Se resuelve con la respuesta del usuario y entonces se
-  marca el ítem y se puede continuar con `/speckit-clarify` o `/speckit-plan`.
+- Resuelto (2026-11-27): FR-013 adopta la opción B (solo precio, modalidad, ventana de acceso y
+  porcentaje de certificación requieren nueva autorización; el curso sigue publicado con los
+  valores anteriores). Listo para `/speckit-plan`.
 - Decisiones tomadas por defecto y registradas en la sección Assumptions: ventana vencida oculta del
-  listado principal pero accesible por enlace, moneda PEN, un docente por curso, sin moderación de
-  reseñas, páginas de 12 (máximo 50), frescura < 5 min, despublicar fuera de alcance.
+  listado principal pero accesible por enlace, moneda PEN, un docente por curso, páginas de 12
+  (máximo 50), frescura < 5 min, despublicar fuera de alcance.
+- Ajuste aprobado: las reseñas no se moderan antes de publicarse, pero la Dirección puede ocultar
+  una reseña inapropiada indicando el motivo (FR-032, US4 escenario 8).
