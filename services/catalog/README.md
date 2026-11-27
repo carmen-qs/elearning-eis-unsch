@@ -11,7 +11,12 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
 - **US1 lista** (consulta pública, sin sesión): `GET /categories`, `GET /courses` (búsqueda en español
   sin tildes, filtros, orden y paginación), `GET /courses/{slug}` y `GET /courses/{slug}/reviews`.
   Solo cursos publicados; uno que no lo está responde igual que uno inexistente (404).
-- Pendientes: US2 (docente), US3 (Dirección) y US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
+- **US2 lista** (gestión del docente, con sesión de docente): `GET`/`POST /teacher/courses`,
+  `GET`/`PATCH /teacher/courses/{id}`, `PUT …/syllabus`, `POST …/submit` y `…/withdraw`. En un curso
+  publicado el título, la descripción, la categoría y el temario se publican de inmediato; precio,
+  modalidad, ventana de acceso y porcentaje quedan como **cambio pendiente** hasta que la Dirección
+  lo autorice (FR-013, opción B).
+- Pendientes: US3 (Dirección) y US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
 
 ## Caché de lectura pública (ADR-015)
 
@@ -23,6 +28,7 @@ Cada respuesta pública pasa por una caché Redis con claves versionadas y singl
   Un 404 lleva `s-maxage=15`; los errores y todo lo autenticado, `no-store`.
 - Invalidar es incrementar `courses:list:ver`, `course:{slug}:ver` o `catalog:categories:ver` (lo hace
   el relé del outbox). Para ver cursos sembrados por SQL al instante: `redis-cli INCR courses:list:ver`.
+- Inscripciones de desarrollo (mientras no exista el módulo de compra): `REDIS_URL=... node scripts/dev-enroll.mjs <courseId> <userId>`.
 - Cursos de prueba para carga: `ALLOW_LOAD_SEED=true DIRECT_URL=... node scripts/seed-load-courses.mjs 500`.
 
 ## Variables de entorno

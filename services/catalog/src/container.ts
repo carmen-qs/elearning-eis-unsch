@@ -8,6 +8,9 @@ import {
   type Redis,
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
+import { randomUUID } from 'node:crypto';
+import type { TeacherDeps } from './application/use-cases/teacher/deps.js';
+import { randomSuffix } from './domain/slug.js';
 import type { PublicDeps } from './application/use-cases/public/index.js';
 import { ReadThroughCache } from './application/use-cases/cached.js';
 import type { CdnPurger } from './application/ports/cdn-purger.js';
@@ -18,6 +21,10 @@ import { LogCdnPurger, NoopCdnPurger } from './infrastructure/cdn/purgers.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import type { Config } from './infrastructure/config.js';
 import { OutboxRelay } from './infrastructure/outbox/outbox-relay.js';
+import {
+  RedisEnrollmentChecker,
+  InMemoryEnrollmentChecker,
+} from './infrastructure/enrollment/enrollment-checkers.js';
 import { PrismaCatalogReadModel } from './infrastructure/prisma/catalog-read-model.js';
 import { PrismaOutbox } from './infrastructure/outbox/prisma-outbox.js';
 import {
@@ -26,6 +33,8 @@ import {
   type CatalogPrismaClient,
   type Clients,
 } from './infrastructure/prisma/client.js';
+import { PrismaCourseReader } from './infrastructure/prisma/course-reader.js';
+import { PrismaUnitOfWork } from './infrastructure/prisma/unit-of-work.js';
 import { ReadExecutor } from './infrastructure/prisma/read-executor.js';
 import { RedisCatalogCache } from './infrastructure/redis/catalog-cache.js';
 import { RedisCacheInvalidator } from './infrastructure/redis/cache-invalidator.js';
@@ -40,6 +49,8 @@ export interface Container {
   reads: ReadExecutor<CatalogPrismaClient>;
   /** Dependencias de la lectura pública (modelo de lectura, caché del origen y reloj). */
   publicDeps: PublicDeps;
+  /** Gestión de cursos por el docente (US2). */
+  teacherDeps: TeacherDeps;
   redis: Redis;
   outbox: OutboxStore;
   invalidator: CacheInvalidator;
@@ -55,6 +66,8 @@ export interface Container {
 export interface ContainerOverrides {
   /** Pruebas: claves públicas locales en lugar del JWKS remoto de `auth`. */
   jwks?: JWTVerifyGetKey;
+  /** Pruebas: purgador del borde en lugar del configurado. */
+  purger?: CdnPurger;
 }
 
 const HEALTH_TIMEOUT_MS = 1_500;
@@ -91,7 +104,8 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
   const invalidator = new RedisCacheInvalidator(redis);
   const events = new RedisStreamEventPublisher(redis);
   const purger: CdnPurger =
-    config.cdn.purger === 'noop' ? new NoopCdnPurger() : new LogCdnPurger(logger);
+    overrides.purger ??
+    (config.cdn.purger === 'noop' ? new NoopCdnPurger() : new LogCdnPurger(logger));
   const relay = new OutboxRelay({
     store: outbox,
     invalidator,
@@ -103,6 +117,20 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     purgeMode: config.cdn.mode,
   });
 
+  const teacherDeps: TeacherDeps = {
+    uow: new PrismaUnitOfWork(db),
+    reader: new PrismaCourseReader(db),
+    enrollments:
+      config.enrollmentChecker === 'fake'
+        ? new InMemoryEnrollmentChecker()
+        : new RedisEnrollmentChecker(redis),
+    clock,
+    newId: randomUUID,
+    newSuffix: () => randomSuffix(),
+    // Justo tras confirmar una escritura, el relé procesa el outbox sin esperar al sondeo.
+    kick: () => relay.kick(),
+  };
+
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).
   const keys = overrides.jwks ?? remoteJwks(config.authJwksUrl);
   const guard = createAuthGuard({ keys, redis });
@@ -113,6 +141,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     db,
     reads,
     publicDeps,
+    teacherDeps,
     redis,
     outbox,
     invalidator,

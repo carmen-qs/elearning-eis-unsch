@@ -14,6 +14,7 @@ import { RedisContainer } from '@testcontainers/redis';
 import type { Express } from 'express';
 import { sessionKey, sessionsKey, type AuthRole, type Redis } from '@eis/shared';
 import { buildContainer, type Container } from '../../../src/container.js';
+import { FakeCdnPurger } from '../../support/fakes/index.js';
 import { loadConfig, type Config } from '../../../src/infrastructure/config.js';
 import type { CatalogPrismaClient, Clients } from '../../../src/infrastructure/prisma/client.js';
 import { createApp } from '../../../src/http/app.js';
@@ -39,6 +40,8 @@ export interface Harness {
   app: Express;
   config: Config;
   container: Container;
+  /** Purgador del borde falso: registra qué se purgaría. */
+  purger: FakeCdnPurger;
   db: Clients<CatalogPrismaClient>;
   redis: Redis;
   redisUrl: string;
@@ -179,7 +182,11 @@ export async function startHarness(
     LOG_LEVEL: 'error',
     ...extraEnv,
   });
-  const container = buildContainer(config, { jwks: createLocalJWKSet({ keys: [publicJwk] }) });
+  const purger = new FakeCdnPurger();
+  const container = buildContainer(config, {
+    jwks: createLocalJWKSet({ keys: [publicJwk] }),
+    purger,
+  });
   const { db, redis } = container;
 
   async function session(o: SessionOptions = {}): Promise<TestUser> {
@@ -207,6 +214,7 @@ export async function startHarness(
     app: createApp(container),
     config,
     container,
+    purger,
     db,
     redis,
     redisUrl,

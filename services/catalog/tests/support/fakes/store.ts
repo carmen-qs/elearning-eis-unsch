@@ -1,0 +1,341 @@
+import type { AuditEntry } from '../../../src/application/ports/audit-log.js';
+import type {
+  CategoryRecord,
+  CourseRecord,
+  CoursePatch,
+  CourseReader,
+  NewCourse,
+  Page,
+  SubmissionDecision,
+  SyllabusSection,
+  Tx,
+  UnitOfWork,
+} from '../../../src/application/ports/course-repository.js';
+import type { EnrollmentChecker } from '../../../src/application/ports/enrollment-checker.js';
+import type {
+  ManagedCourseDto,
+  SubmissionDto,
+} from '../../../src/application/ports/course-dtos.js';
+import {
+  buildManagedCourse,
+  submissionToDto,
+} from '../../../src/application/managed-course-view.js';
+import type { CourseStatus, CourseTerms } from '../../../src/domain/course.js';
+import { DomainError } from '../../../src/domain/errors.js';
+import type { Submission } from '../../../src/domain/submission.js';
+import { FakeAuditLog, FakeClock, FakeOutbox } from './index.js';
+
+const DAY = 86_400_000;
+
+export const paidTerms = (priceCents = 9900): CourseTerms => ({
+  modality: 'paid',
+  priceCents,
+  accessStart: null,
+  accessEnd: null,
+  minProgressPct: null,
+});
+
+/** Todo el almacén de escritura y lectura del catálogo en memoria, con reversión al fallar. */
+export class FakeStore implements UnitOfWork, CourseReader {
+  courses = new Map<string, CourseRecord>();
+  sections = new Map<string, SyllabusSection[]>();
+  submissions: Submission[] = [];
+  categories = new Map<string, CategoryRecord>();
+  readonly audit = new FakeAuditLog();
+  readonly outbox: FakeOutbox;
+  private seq = 0;
+
+  constructor(readonly clock: FakeClock = new FakeClock()) {
+    this.outbox = new FakeOutbox(clock);
+  }
+
+  nextId(prefix = 'id') {
+    return `${prefix}-${++this.seq}`;
+  }
+
+  // ---------------------------------------------------------------- siembra
+  seedCategory(o: Partial<CategoryRecord> = {}): CategoryRecord {
+    const id = o.id ?? this.nextId('cat');
+    const c = {
+      id,
+      slug: o.slug ?? `cat-${id}`,
+      name: o.name ?? `Categoría ${id}`,
+      description: o.description ?? '',
+    };
+    this.categories.set(id, c);
+    return c;
+  }
+
+  seedCourse(o: Partial<CourseRecord> & { sections?: SyllabusSection[] } = {}): CourseRecord {
+    const id = o.id ?? this.nextId('course');
+    const category = o.category ?? this.seedCategory();
+    const now = this.clock.now();
+    const { sections, ...rest } = o;
+    const course: CourseRecord = {
+      id,
+      slug: `curso-${id}`,
+      title: 'Curso de prueba',
+      description: 'Descripción',
+      category,
+      teacherId: 't-1',
+      teacherName: 'Ana Pérez',
+      status: 'draft',
+      version: 1,
+      rejectionReason: null,
+      publishedAt: null,
+      durationSeconds: 0,
+      lessonCount: 0,
+      ratingSum: 0,
+      ratingCount: 0,
+      createdAt: now,
+      updatedAt: now,
+      ...paidTerms(),
+      ...rest,
+    };
+    this.courses.set(id, course);
+    this.sections.set(id, sections ?? []);
+    if (sections) this.recount(id);
+    return course;
+  }
+
+  seedSubmission(o: Partial<Submission> & { courseId: string }): Submission {
+    const s: Submission = {
+      id: o.id ?? this.nextId('sub'),
+      kind: 'initial',
+      status: 'pending',
+      proposed: null,
+      submittedBy: 't-1',
+      submittedAt: this.clock.now(),
+      decidedBy: null,
+      decidedAt: null,
+      reason: null,
+      ...o,
+    };
+    this.submissions.push(s);
+    return s;
+  }
+
+  static syllabus(sections = 1, lessons = 2): SyllabusSection[] {
+    return Array.from({ length: sections }, (_, s) => ({
+      id: `sec-${s + 1}`,
+      title: `Sección ${s + 1}`,
+      lessons: Array.from({ length: lessons }, (_, l) => ({
+        id: `les-${s + 1}-${l + 1}`,
+        title: `Clase ${l + 1}`,
+        durationSeconds: 600,
+      })),
+    }));
+  }
+
+  private recount(courseId: string) {
+    const c = this.courses.get(courseId)!;
+    const secs = this.sections.get(courseId) ?? [];
+    c.lessonCount = secs.reduce((a, s) => a + s.lessons.length, 0);
+    c.durationSeconds = secs.reduce(
+      (a, s) => a + s.lessons.reduce((x, l) => x + l.durationSeconds, 0),
+      0,
+    );
+  }
+
+  // ------------------------------------------------------------ transacción
+  async run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    const snapshot = {
+      courses: structuredClone(this.courses),
+      sections: structuredClone(this.sections),
+      submissions: structuredClone(this.submissions),
+      categories: structuredClone(this.categories),
+      audit: this.audit.entries.length,
+      outbox: this.outbox.rows.length,
+    };
+    try {
+      return await fn(this.tx());
+    } catch (err) {
+      this.courses = snapshot.courses;
+      this.sections = snapshot.sections;
+      this.submissions = snapshot.submissions;
+      this.categories = snapshot.categories;
+      this.audit.entries.length = snapshot.audit;
+      this.outbox.rows.length = snapshot.outbox;
+      throw err;
+    }
+  }
+
+  private tx(): Tx {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this;
+    return {
+      audit: { record: (e: AuditEntry) => self.audit.record(e) },
+      outbox: { add: (entries) => self.outbox.add(entries) },
+      categories: {
+        async findById(id) {
+          const c = self.categories.get(id);
+          return c ? { ...c } : null;
+        },
+        async insert(c) {
+          const dup = [...self.categories.values()].some(
+            (x) => x.slug === c.slug || x.name === c.name,
+          );
+          if (dup) throw new DomainError('CONFLICT', 'Ya existe una categoría con ese nombre');
+          self.categories.set(c.id, { ...c });
+        },
+        async update(id, patch) {
+          const c = self.categories.get(id)!;
+          if (
+            patch.name &&
+            [...self.categories.values()].some((x) => x.id !== id && x.name === patch.name)
+          ) {
+            throw new DomainError('CONFLICT', 'Ya existe una categoría con ese nombre');
+          }
+          Object.assign(c, patch);
+        },
+      },
+      courses: {
+        async insert(n: NewCourse) {
+          if ([...self.courses.values()].some((c) => c.slug === n.slug))
+            throw new DomainError('SLUG_TAKEN', 'slug repetido');
+          self.seedCourse({
+            id: n.id,
+            slug: n.slug,
+            title: n.title,
+            description: n.description,
+            category: self.categories.get(n.categoryId)!,
+            teacherId: n.teacherId,
+            teacherName: n.teacherName,
+            ...n.terms,
+          });
+        },
+        async lock(id) {
+          const c = self.courses.get(id);
+          return c ? structuredClone(c) : null;
+        },
+        async update(id, expectedVersion, patch: CoursePatch, now) {
+          const c = self.courses.get(id)!;
+          if (c.version !== expectedVersion) return false;
+          const { categoryId, terms, ...rest } = patch;
+          Object.assign(c, rest);
+          if (categoryId) c.category = self.categories.get(categoryId)!;
+          if (terms) Object.assign(c, terms);
+          c.version += 1;
+          c.updatedAt = now;
+          return true;
+        },
+        async syllabusOf(id) {
+          return structuredClone(self.sections.get(id) ?? []);
+        },
+        async replaceSyllabus(id, sections) {
+          self.sections.set(id, structuredClone(sections));
+        },
+      },
+      submissions: {
+        async insert(s) {
+          if (
+            s.status === 'pending' &&
+            self.submissions.some((x) => x.courseId === s.courseId && x.status === 'pending')
+          ) {
+            throw new DomainError('CHANGE_ALREADY_PENDING', 'Ya hay una revisión pendiente');
+          }
+          self.submissions.push(structuredClone(s));
+        },
+        async findPending(courseId) {
+          const s = self.submissions.find((x) => x.courseId === courseId && x.status === 'pending');
+          return s ? structuredClone(s) : null;
+        },
+        async lock(id) {
+          const s = self.submissions.find((x) => x.id === id);
+          return s ? structuredClone(s) : null;
+        },
+        async decide(id, d: SubmissionDecision) {
+          const s = self.submissions.find((x) => x.id === id)!;
+          s.status = d.status;
+          s.decidedBy = d.decidedBy;
+          s.decidedAt = d.decidedAt;
+          s.reason = d.reason ?? null;
+        },
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- lecturas
+  async getManaged(
+    courseId: string,
+    opts: { includeHistory?: boolean } = {},
+  ): Promise<ManagedCourseDto | null> {
+    const course = this.courses.get(courseId);
+    if (!course) return null;
+    return buildManagedCourse({
+      course,
+      sections: this.sections.get(courseId) ?? [],
+      submissions: this.submissions.filter((s) => s.courseId === courseId),
+      includeHistory: opts.includeHistory,
+    });
+  }
+
+  async listByTeacher(
+    teacherId: string,
+    o: { status?: CourseStatus; cursor?: string; limit: number },
+  ): Promise<Page<ManagedCourseDto>> {
+    const all = [...this.courses.values()]
+      .filter((c) => c.teacherId === teacherId && (!o.status || c.status === o.status))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.id.localeCompare(a.id));
+    const start = o.cursor ? Number(o.cursor) : 0;
+    const slice = all.slice(start, start + o.limit);
+    const items = slice.map((c) => {
+      const m = buildManagedCourse({
+        course: c,
+        sections: [],
+        submissions: this.submissions.filter((s) => s.courseId === c.id),
+      });
+      return {
+        id: m.id,
+        slug: m.slug,
+        title: m.title,
+        status: m.status,
+        version: m.version,
+        rejectionReason: m.rejectionReason,
+        hasPendingChange: m.hasPendingChange,
+        updatedAt: m.updatedAt,
+      } as ManagedCourseDto;
+    });
+    return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
+  }
+
+  async listSubmissions(o: {
+    status: Submission['status'];
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<SubmissionDto>> {
+    const all = this.submissions
+      .filter((s) => s.status === o.status)
+      .sort(
+        (a, b) => a.submittedAt.getTime() - b.submittedAt.getTime() || a.id.localeCompare(b.id),
+      );
+    const start = o.cursor ? Number(o.cursor) : 0;
+    const slice = all.slice(start, start + o.limit);
+    return {
+      items: slice.map((s) => {
+        const c = this.courses.get(s.courseId);
+        return submissionToDto(s, {
+          courseTitle: c?.title ?? '',
+          teacherName: c?.teacherName ?? '',
+        });
+      }),
+      nextCursor: start + o.limit < all.length ? String(start + o.limit) : null,
+    };
+  }
+}
+
+export class FakeEnrollmentChecker implements EnrollmentChecker {
+  readonly enrolled = new Map<string, Set<string>>();
+  enroll(courseId: string, userId: string) {
+    if (!this.enrolled.has(courseId)) this.enrolled.set(courseId, new Set());
+    this.enrolled.get(courseId)!.add(userId);
+  }
+  async isEnrolled(userId: string, courseId: string) {
+    return this.enrolled.get(courseId)?.has(userId) ?? false;
+  }
+  async hasEnrollments(courseId: string) {
+    return (this.enrolled.get(courseId)?.size ?? 0) > 0;
+  }
+}
+
+export { DAY };

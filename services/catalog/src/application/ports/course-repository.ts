@@ -1,0 +1,140 @@
+import type { CourseStatus, CourseTerms } from '../../domain/course.js';
+import type { Submission } from '../../domain/submission.js';
+import type { AuditLog } from './audit-log.js';
+import type { ManagedCourseDto, ManagedCourseSummaryDto, SubmissionDto } from './course-dtos.js';
+import type { Outbox } from './outbox.js';
+
+export interface CategoryRecord {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+}
+
+/** Curso tal como lo ve la lógica de escritura (`data-model.md` `courses.*`). */
+export interface CourseRecord extends CourseTerms {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  category: CategoryRecord;
+  teacherId: string;
+  teacherName: string;
+  status: CourseStatus;
+  /** Bloqueo optimista (`courses.version`). */
+  version: number;
+  rejectionReason: string | null;
+  publishedAt: Date | null;
+  durationSeconds: number;
+  lessonCount: number;
+  ratingSum: number;
+  ratingCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NewCourse {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  teacherId: string;
+  teacherName: string;
+  terms: CourseTerms;
+}
+
+export interface CoursePatch {
+  title?: string;
+  description?: string;
+  categoryId?: string;
+  teacherName?: string;
+  status?: CourseStatus;
+  rejectionReason?: string | null;
+  publishedAt?: Date | null;
+  durationSeconds?: number;
+  lessonCount?: number;
+  terms?: CourseTerms;
+}
+
+/** Temario: el orden del arreglo es la posición (1, 2, 3…). */
+export interface SyllabusSection {
+  id: string;
+  title: string;
+  lessons: Array<{ id: string; title: string; durationSeconds: number }>;
+}
+
+/** Operaciones de escritura, siempre dentro de una transacción (`UnitOfWork`). */
+export interface CourseWriter {
+  /** Lanza `DomainError('SLUG_TAKEN')` si el slug ya existe. */
+  insert(course: NewCourse): Promise<void>;
+  /** `SELECT … FOR UPDATE`. `null` si no existe. */
+  lock(courseId: string): Promise<CourseRecord | null>;
+  /** `UPDATE … WHERE version = $n` e incrementa la versión. `false` si la versión ya cambió. */
+  update(
+    courseId: string,
+    expectedVersion: number,
+    patch: CoursePatch,
+    now: Date,
+  ): Promise<boolean>;
+  syllabusOf(courseId: string): Promise<SyllabusSection[]>;
+  /** Reemplaza el árbol conservando los ids informados; recalcula posiciones. */
+  replaceSyllabus(courseId: string, sections: SyllabusSection[]): Promise<void>;
+}
+
+export interface SubmissionDecision {
+  status: 'approved' | 'rejected' | 'withdrawn';
+  decidedBy: string;
+  decidedAt: Date;
+  reason?: string | null;
+}
+
+export interface SubmissionWriter {
+  insert(submission: Submission): Promise<void>;
+  findPending(courseId: string): Promise<Submission | null>;
+  /** `SELECT … FOR UPDATE`. */
+  lock(submissionId: string): Promise<Submission | null>;
+  decide(submissionId: string, decision: SubmissionDecision): Promise<void>;
+}
+
+export interface CategoryWriter {
+  findById(id: string): Promise<CategoryRecord | null>;
+  /** Lanza `DomainError('CONFLICT')` si el nombre o el identificador ya existen. */
+  insert(category: CategoryRecord): Promise<void>;
+  update(id: string, patch: { name?: string; description?: string }): Promise<void>;
+}
+
+/** Repositorios ligados a una misma transacción: lo escrito se confirma o se revierte junto. */
+export interface Tx {
+  courses: CourseWriter;
+  submissions: SubmissionWriter;
+  categories: CategoryWriter;
+  audit: AuditLog;
+  outbox: Outbox;
+}
+
+export interface UnitOfWork {
+  run<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/** Lecturas de gestión: siempre del **primario** (una lectura tras escribir no puede ir a la réplica). */
+export interface CourseReader {
+  getManaged(
+    courseId: string,
+    opts?: { includeHistory?: boolean },
+  ): Promise<ManagedCourseDto | null>;
+  listByTeacher(
+    teacherId: string,
+    opts: { status?: CourseStatus; cursor?: string; limit: number },
+  ): Promise<Page<ManagedCourseSummaryDto>>;
+  listSubmissions(opts: {
+    status: Submission['status'];
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<SubmissionDto>>;
+}

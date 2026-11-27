@@ -1,0 +1,69 @@
+import type { CourseStatus } from '../../domain/course.js';
+import type { Rating } from '../../domain/rating.js';
+import type { SubmissionKind, SubmissionStatus } from '../../domain/submission.js';
+import type { AccessWindowDto, CategoryDto, SectionDto } from './catalog-read-model.js';
+
+/** Condiciones nuevas propuestas en un cambio sensible (JSON del contrato). */
+export interface ProposedTermsDto {
+  modality: 'paid' | 'free_limited';
+  priceCents: number | null;
+  accessStart: string | null;
+  accessEnd: string | null;
+  minProgressPct: number | null;
+}
+
+export interface PendingChangeDto {
+  submissionId: string;
+  proposed: ProposedTermsDto;
+  submittedAt: string;
+}
+
+/** Última decisión sobre un cambio sensible: el docente ve el motivo de un rechazo (FR-013). */
+export interface ChangeDecisionDto {
+  submissionId: string;
+  status: 'approved' | 'rejected';
+  reason: string | null;
+  decidedAt: string;
+}
+
+export interface SubmissionDto {
+  id: string;
+  courseId: string;
+  courseTitle?: string;
+  teacherName?: string;
+  kind: SubmissionKind;
+  status: SubmissionStatus;
+  proposed: ProposedTermsDto | null;
+  submittedBy: string;
+  submittedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  reason: string | null;
+}
+
+export interface ManagedCourseSummaryDto {
+  id: string;
+  slug: string;
+  title: string;
+  status: CourseStatus;
+  version: number;
+  rejectionReason: string | null;
+  hasPendingChange: boolean;
+  updatedAt: string;
+}
+
+export interface ManagedCourseDto extends ManagedCourseSummaryDto {
+  description: string;
+  category: CategoryDto;
+  teacher: { id: string; name: string };
+  modality: 'paid' | 'free_limited';
+  priceCents: number | null;
+  accessWindow: AccessWindowDto | null;
+  durationSeconds: number;
+  rating: Rating;
+  sections: SectionDto[];
+  pendingChange: PendingChangeDto | null;
+  lastChangeDecision: ChangeDecisionDto | null;
+  /** Historial de revisiones (FR-021); solo en la vista de la Dirección. */
+  submissions?: SubmissionDto[];
+}

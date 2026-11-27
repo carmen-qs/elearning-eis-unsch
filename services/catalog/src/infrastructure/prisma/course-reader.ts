@@ -1,0 +1,128 @@
+import type { Prisma } from './generated/client.js';
+import { buildManagedCourse, submissionToDto } from '../../application/managed-course-view.js';
+import { decodeCursor, encodeCursor } from '../../application/cursor.js';
+import type { CourseReader, Page } from '../../application/ports/course-repository.js';
+import type {
+  ManagedCourseSummaryDto,
+  SubmissionDto,
+} from '../../application/ports/course-dtos.js';
+import type { CourseStatus } from '../../domain/course.js';
+import type { Submission } from '../../domain/submission.js';
+import type { CatalogPrismaClient, Clients } from './client.js';
+import { courseInclude, toCourseRecord, toSubmission } from './mappers.js';
+
+/** Lecturas de gestión del docente y de la Dirección: siempre del **primario** (sin retardo de réplica). */
+export class PrismaCourseReader implements CourseReader {
+  constructor(private readonly db: Clients<CatalogPrismaClient>) {}
+
+  async getManaged(courseId: string, opts: { includeHistory?: boolean } = {}) {
+    const row = await this.db.write.course.findUnique({
+      where: { id: courseId },
+      include: {
+        ...courseInclude,
+        sections: {
+          orderBy: { position: 'asc' },
+          include: { lessons: { orderBy: { position: 'asc' } } },
+        },
+        submissions: { orderBy: { submittedAt: 'asc' } },
+      },
+    });
+    if (!row) return null;
+    return buildManagedCourse({
+      course: toCourseRecord(row),
+      sections: row.sections.map((s) => ({
+        id: s.id,
+        title: s.title,
+        lessons: s.lessons.map((l) => ({
+          id: l.id,
+          title: l.title,
+          durationSeconds: l.durationSeconds,
+        })),
+      })),
+      submissions: row.submissions.map(toSubmission),
+      includeHistory: opts.includeHistory,
+    });
+  }
+
+  async listByTeacher(
+    teacherId: string,
+    opts: { status?: CourseStatus; cursor?: string; limit: number },
+  ): Promise<Page<ManagedCourseSummaryDto>> {
+    const where: Prisma.CourseWhereInput = {
+      teacherId,
+      ...(opts.status ? { status: opts.status } : {}),
+    };
+    if (opts.cursor) {
+      const k = decodeCursor(opts.cursor);
+      const t = new Date(k.t);
+      where.OR = [{ updatedAt: { lt: t } }, { updatedAt: t, id: { lt: k.i } }];
+    }
+    const rows = await this.db.write.course.findMany({
+      where,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: opts.limit + 1,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        status: true,
+        version: true,
+        rejectionReason: true,
+        updatedAt: true,
+        submissions: { where: { status: 'pending', kind: 'change' }, select: { id: true } },
+      },
+    });
+    const page = rows.slice(0, opts.limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        title: c.title,
+        status: c.status,
+        version: c.version,
+        rejectionReason: c.rejectionReason,
+        hasPendingChange: c.submissions.length > 0,
+        updatedAt: c.updatedAt.toISOString(),
+      })),
+      nextCursor:
+        rows.length > opts.limit && last
+          ? encodeCursor({ t: last.updatedAt.toISOString(), i: last.id })
+          : null,
+    };
+  }
+
+  async listSubmissions(opts: {
+    status: Submission['status'];
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<SubmissionDto>> {
+    const where: Prisma.SubmissionWhereInput = { status: opts.status };
+    if (opts.cursor) {
+      const k = decodeCursor(opts.cursor);
+      const t = new Date(k.t);
+      where.OR = [{ submittedAt: { gt: t } }, { submittedAt: t, id: { gt: k.i } }];
+    }
+    const rows = await this.db.write.submission.findMany({
+      where,
+      // La bandeja de la Dirección: los más antiguos primero.
+      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+      take: opts.limit + 1,
+      include: { course: { select: { title: true, teacherName: true } } },
+    });
+    const page = rows.slice(0, opts.limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((s) =>
+        submissionToDto(toSubmission(s), {
+          courseTitle: s.course.title,
+          teacherName: s.course.teacherName,
+        }),
+      ),
+      nextCursor:
+        rows.length > opts.limit && last
+          ? encodeCursor({ t: last.submittedAt.toISOString(), i: last.id })
+          : null,
+    };
+  }
+}
