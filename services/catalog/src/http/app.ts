@@ -1,19 +1,45 @@
 import express, { type Express } from 'express';
-import { createErrorMiddleware, createLogger, notFoundHandler } from '@eis/shared';
+import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import type { Container } from '../container.js';
+import { mapDomainErrors } from './middleware/domain-errors.js';
 
 export const SERVICE_NAME = 'catalog';
 
-export function createApp(): Express {
-  const logger = createLogger(SERVICE_NAME);
+export function createApp({ logger, health }: Pick<Container, 'logger' | 'health'>): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json());
+  app.use(createRequestId({ logger }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  app.use(express.json({ limit: '256kb' }));
 
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME });
+  // Principio IX: el orquestador (y las pruebas) verifican PostgreSQL y Redis, no solo el proceso.
+  app.get('/health', async (_req, res, next) => {
+    try {
+      await health();
+      res.json({ status: 'ok', service: SERVICE_NAME });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'health: dependencia caída',
+      );
+      res.setHeader('Retry-After', '5');
+      next(
+        new AppError(
+          'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
+          503,
+          'SERVICE_UNAVAILABLE',
+        ),
+      );
+    }
   });
 
+  // Las rutas de cada historia se montan aquí (públicas sin guard; el resto con `auth.guard`).
+
   app.use(notFoundHandler);
+  app.use(mapDomainErrors);
   app.use(createErrorMiddleware(logger));
   return app;
 }

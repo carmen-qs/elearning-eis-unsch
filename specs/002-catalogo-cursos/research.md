@@ -137,6 +137,13 @@ No quedan incógnitas pendientes.
   diferencia de `auth` (ADR-014), un rol del token con hasta 15 min de antigüedad es aceptable para
   _docente_ y _Dirección_, porque el cambio de rol es raro y `auth` ya revoca la sesión al hacerlo
   (`change-role`); no se lee el primario por eso.
+- **Riesgo aceptado (FR-031)**: docente y Dirección se autorizan con el rol del token, que puede
+  tener hasta 15 min de antigüedad (una cuenta degradada conserva el permiso hasta que venza el
+  token). Se acepta porque releer el rol exigiría leer `auth.users` o llamar a `auth` en cada
+  petición, lo que rompería el aislamiento de datos entre servicios (principio VI) y añadiría una
+  dependencia síncrona. Lo mitiga que `auth` revoca la sesión al cambiar el rol (`change-role`) y que
+  el guard comprueba la sesión viva en Redis (ADR-013); la propiedad del curso sí se comprueba en la
+  base de datos del catálogo en cada operación.
 - **Rutas que exigen correo verificado**: toda escritura (docente, Dirección y reseñas).
 
 ## R-08 Nombres de docentes y autores de reseñas

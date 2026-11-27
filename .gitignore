@@ -11,3 +11,4 @@ coverage/
 
 # Cliente Prisma generado
 services/auth/src/infrastructure/prisma/generated/
+services/catalog/src/infrastructure/prisma/generated/

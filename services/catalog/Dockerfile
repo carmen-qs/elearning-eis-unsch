@@ -7,6 +7,7 @@ WORKDIR /repo
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
+# `build` ejecuta `prisma generate` (cliente en src/infrastructure/prisma/generated) y luego tsc.
 RUN pnpm turbo run build --filter=@eis/catalog...
 RUN pnpm --filter=@eis/catalog deploy --prod /out
 

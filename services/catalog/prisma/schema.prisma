@@ -1,0 +1,201 @@
+// Esquema PostgreSQL "catalog" (principio VI: un esquema por servicio). Ver specs/002-catalogo-cursos/data-model.md
+// Objetos que Prisma no modela (trigger y GIN de búsqueda, columna generada rating_avg, índices
+// parciales, CHECK, únicos diferibles) se crean a mano en la migración inicial.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["catalog"]
+}
+
+enum CourseStatus {
+  draft
+  in_review
+  published
+  rejected
+
+  @@schema("catalog")
+}
+
+enum Modality {
+  paid
+  free_limited
+
+  @@schema("catalog")
+}
+
+enum SubmissionKind {
+  initial
+  change
+
+  @@schema("catalog")
+}
+
+enum SubmissionStatus {
+  pending
+  approved
+  rejected
+  withdrawn
+
+  @@schema("catalog")
+}
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique @db.VarChar(80)
+  name        String   @unique @db.VarChar(80)
+  description String   @default("") @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  courses Course[]
+
+  @@map("categories")
+  @@schema("catalog")
+}
+
+model Course {
+  id              String                   @id @default(uuid()) @db.Uuid
+  slug            String                   @unique @db.VarChar(120)
+  title           String                   @db.VarChar(160)
+  description     String                   @default("")
+  categoryId      String                   @map("category_id") @db.Uuid
+  // `sub` del JWT; sin FK: el esquema auth es de otro servicio.
+  teacherId       String                   @map("teacher_id") @db.Uuid
+  teacherName     String                   @map("teacher_name") @db.VarChar(120)
+  status          CourseStatus             @default(draft)
+  modality        Modality                 @default(paid)
+  priceCents      Int?                     @map("price_cents")
+  accessStart     DateTime?                @map("access_start") @db.Timestamptz(6)
+  accessEnd       DateTime?                @map("access_end") @db.Timestamptz(6)
+  minProgressPct  Int?                     @map("min_progress_pct") @db.SmallInt
+  durationSeconds Int                      @default(0) @map("duration_seconds")
+  lessonCount     Int                      @default(0) @map("lesson_count")
+  ratingSum       Int                      @default(0) @map("rating_sum")
+  ratingCount     Int                      @default(0) @map("rating_count")
+  // Columna GENERADA (la migración la define): nunca se escribe desde Prisma.
+  ratingAvg       Decimal?                 @map("rating_avg") @db.Decimal(4, 3)
+  // Mantenida por un trigger (research R-04).
+  searchVector    Unsupported("tsvector")? @map("search_vector")
+  version         Int                      @default(1)
+  rejectionReason String?                  @map("rejection_reason") @db.VarChar(1000)
+  publishedAt     DateTime?                @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category    Category     @relation(fields: [categoryId], references: [id])
+  sections    Section[]
+  lessons     Lesson[]
+  submissions Submission[]
+  reviews     Review[]
+
+  @@index([teacherId, updatedAt(sort: Desc), id])
+  @@index([status, updatedAt])
+  @@map("courses")
+  @@schema("catalog")
+}
+
+model Section {
+  id       String @id @default(uuid()) @db.Uuid
+  courseId String @map("course_id") @db.Uuid
+  title    String @db.VarChar(160)
+  position Int
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@unique([courseId, position])
+  @@map("sections")
+  @@schema("catalog")
+}
+
+model Lesson {
+  id              String @id @default(uuid()) @db.Uuid
+  sectionId       String @map("section_id") @db.Uuid
+  // Desnormalizado para sumar la duración sin unir.
+  courseId        String @map("course_id") @db.Uuid
+  title           String @db.VarChar(160)
+  durationSeconds Int    @map("duration_seconds")
+  position        Int
+
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, position])
+  @@index([courseId])
+  @@map("lessons")
+  @@schema("catalog")
+}
+
+// Revisión (glosario de data-model.md): envío inicial o cambio sensible de un curso publicado.
+model Submission {
+  id          String           @id @default(uuid()) @db.Uuid
+  courseId    String           @map("course_id") @db.Uuid
+  kind        SubmissionKind
+  status      SubmissionStatus
+  proposed    Json?
+  submittedBy String           @map("submitted_by") @db.Uuid
+  submittedAt DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  decidedBy   String?          @map("decided_by") @db.Uuid
+  decidedAt   DateTime?        @map("decided_at") @db.Timestamptz(6)
+  reason      String?          @db.VarChar(1000)
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([status, submittedAt, id])
+  @@index([courseId, submittedAt])
+  @@map("submissions")
+  @@schema("catalog")
+}
+
+model Review {
+  id           String    @id @default(uuid()) @db.Uuid
+  courseId     String    @map("course_id") @db.Uuid
+  studentId    String    @map("student_id") @db.Uuid
+  authorName   String    @map("author_name") @db.VarChar(120)
+  rating       Int       @db.SmallInt
+  comment      String    @db.VarChar(2000)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  editedAt     DateTime? @map("edited_at") @db.Timestamptz(6)
+  hiddenAt     DateTime? @map("hidden_at") @db.Timestamptz(6)
+  hiddenBy     String?   @map("hidden_by") @db.Uuid
+  hiddenReason String?   @map("hidden_reason") @db.VarChar(500)
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
+  @@map("reviews")
+  @@schema("catalog")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  courseId  String?  @map("course_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(40)
+  before    Json?
+  after     Json?
+  requestId String   @map("request_id") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([courseId, createdAt])
+  @@map("audit_log")
+  @@schema("catalog")
+}
+
+// ADR-016: invalidación de caché, purga del borde y eventos, al-menos-una-vez.
+model Outbox {
+  id          BigInt    @id @default(autoincrement())
+  kind        String    @db.VarChar(20)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+
+  @@map("outbox")
+  @@schema("catalog")
+}

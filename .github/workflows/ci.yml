@@ -39,6 +39,8 @@ jobs:
       # El cliente de Prisma está en .gitignore: sin generarlo, las pruebas de auth no compilan.
       - name: Generar el cliente de Prisma
         run: pnpm --filter @eis/auth prisma:generate
+      - name: Generar el cliente de Prisma de catalog
+        run: pnpm --filter @eis/catalog prisma:generate
       - name: Pruebas unitarias con cobertura
         run: pnpm -r --if-present run test:coverage
       - name: Pruebas de integración (Testcontainers)
