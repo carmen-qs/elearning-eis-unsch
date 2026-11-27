@@ -18,6 +18,7 @@ const claims = {
   sid: '22222222-2222-4222-8222-222222222222',
   role: 'director' as const,
   ev: true,
+  name: 'Ana Pérez',
 };
 
 describe('JoseTokenService', () => {
@@ -37,6 +38,7 @@ describe('JoseTokenService', () => {
       sid: claims.sid,
       role: 'director',
       ev: true,
+      name: 'Ana Pérez',
     });
     expect(payload.exp! - payload.iat!).toBe(900);
   });

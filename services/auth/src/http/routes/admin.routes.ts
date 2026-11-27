@@ -1,11 +1,10 @@
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
-import type { AuthContext } from '@eis/shared';
+import { requireRole, type AuthContext } from '@eis/shared';
 import { changeRole } from '../../application/use-cases/change-role.js';
 import type { Deps } from '../../application/use-cases/deps.js';
 import { listSessions } from '../../application/use-cases/list-sessions.js';
 import { listSecurityEvents } from '../../application/use-cases/list-security-events.js';
-import { requireRole } from '../middleware/require-role.js';
 import { validate, validated } from '../middleware/validate.js';
 import { toPublicUser } from '../presenters.js';
 import { changeRoleBody, pageQuery, securityEventsQuery, userIdParams } from '../schemas/admin.js';

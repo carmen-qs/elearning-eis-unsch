@@ -150,6 +150,7 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
       sid,
       role: user.role,
       ev: user.emailVerifiedAt !== null,
+      name: user.name,
     });
     // La auditoría no debe tumbar un inicio de sesión que ya salió bien.
     await tolerate(deps, input, 'audit_login_ok', () =>

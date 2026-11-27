@@ -17,6 +17,11 @@ export interface AuthContext {
   role: AuthRole;
   /** Correo verificado. */
   ev: boolean;
+  /**
+   * Nombre de la cuenta (claim `name`). Opcional: los tokens emitidos antes de introducirlo no lo
+   * traen; los servicios que lo necesitan deben tratar su ausencia (p. ej. 401 TOKEN_OUTDATED).
+   */
+  name?: string;
 }
 
 export interface SessionRedis {
@@ -76,17 +81,18 @@ export function createAuthGuard(opts: AuthGuardOptions): RequestHandler {
         audience,
         algorithms: ['RS256'],
       });
-      const { sub, sid, role, ev } = payload as Record<string, unknown>;
+      const { sub, sid, role, ev, name } = payload as Record<string, unknown>;
       if (
         typeof sub !== 'string' ||
         typeof sid !== 'string' ||
         typeof role !== 'string' ||
         !ROLES.includes(role) ||
-        typeof ev !== 'boolean'
+        typeof ev !== 'boolean' ||
+        (name !== undefined && typeof name !== 'string')
       ) {
         throw new Error('claims inválidos');
       }
-      ctx = { sub, sid, role: role as AuthRole, ev };
+      ctx = { sub, sid, role: role as AuthRole, ev, ...(name === undefined ? {} : { name }) };
     } catch (err) {
       if (err instanceof errors.JWTExpired) {
         return next(

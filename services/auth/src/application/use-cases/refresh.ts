@@ -70,6 +70,7 @@ export async function refresh(
     sid,
     role: user.role,
     ev: user.emailVerifiedAt !== null,
+    name: user.name,
   });
   return {
     accessToken: access.token,

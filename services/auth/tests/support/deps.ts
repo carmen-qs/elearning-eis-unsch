@@ -98,8 +98,14 @@ export async function seedDirectorUser(s: ReturnType<typeof makeDeps>, email = '
   });
 }
 
-/** Lee los claims del token falso `jwt.<sub>.<sid>.<role>.<ev>`. */
+/** Lee los claims del token falso `jwt.<sub>.<sid>.<role>.<ev>.<name en base64url>`. */
 export function claimsOf(token: string) {
-  const [, sub, sid, role, ev] = token.split('.');
-  return { sub, sid, role, ev: ev === 'true' };
+  const [, sub, sid, role, ev, name] = token.split('.');
+  return {
+    sub,
+    sid,
+    role,
+    ev: ev === 'true',
+    name: name ? Buffer.from(name, 'base64url').toString('utf8') : undefined,
+  };
 }

@@ -35,9 +35,15 @@ async function sign(
     exp?: string | number;
     ev?: boolean;
     role?: string;
+    name?: unknown;
   } = {},
 ) {
-  return new SignJWT({ sid, role: opts.role ?? 'student', ev: opts.ev ?? true })
+  return new SignJWT({
+    sid,
+    role: opts.role ?? 'student',
+    ev: opts.ev ?? true,
+    ...(opts.name === undefined ? {} : { name: opts.name }),
+  })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
     .setSubject(sub)
     .setIssuer(opts.iss ?? ISS)
@@ -190,6 +196,32 @@ describe('auth-guard', () => {
     });
     expect((await run(guard, { path: '/publico/x' })).error).toBeUndefined();
     expect((await run(guard, { path: '/privado' })).error).toMatchObject({ statusCode: 401 });
+  });
+});
+
+describe('auth-guard: claim name (docente y autor de reseñas)', () => {
+  it('expone el nombre cuando el token lo trae', async () => {
+    const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
+    const { error, res } = await run(guard, {
+      authorization: `Bearer ${await sign({ name: 'Ana Quispe' })}`,
+    });
+    expect(error).toBeUndefined();
+    expect(res.locals['auth']).toEqual({ sub, sid, role: 'student', ev: true, name: 'Ana Quispe' });
+  });
+
+  it('un token emitido antes del claim (sin name) pasa y name queda indefinido', async () => {
+    const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
+    const { error, res } = await run(guard, { authorization: `Bearer ${await sign()}` });
+    expect(error).toBeUndefined();
+    expect((res.locals['auth'] as { name?: string }).name).toBeUndefined();
+  });
+
+  it('un name que no es cadena responde 401 TOKEN_INVALID', async () => {
+    const guard = createAuthGuard({ keys, redis: redisWith(async () => 1) });
+    for (const name of [42, { x: 1 }, null, true]) {
+      const { error } = await run(guard, { authorization: `Bearer ${await sign({ name })}` });
+      expect(error, JSON.stringify(name)).toMatchObject({ statusCode: 401, code: 'TOKEN_INVALID' });
+    }
   });
 });
 

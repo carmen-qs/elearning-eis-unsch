@@ -6,6 +6,8 @@ export interface AccessClaims {
   role: Role;
   /** Correo verificado. */
   ev: boolean;
+  /** Nombre de la cuenta; otros servicios lo copian (p. ej. docente y autor de reseñas). */
+  name: string;
 }
 
 export interface Jwks {

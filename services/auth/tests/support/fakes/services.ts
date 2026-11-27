@@ -52,7 +52,11 @@ export class FakePasswordHasher implements PasswordHasher {
 
 export class FakeTokenService implements TokenService {
   async signAccess(claims: AccessClaims) {
-    return { token: `jwt.${claims.sub}.${claims.sid}.${claims.role}.${claims.ev}`, expiresIn: 900 };
+    const name = Buffer.from(claims.name).toString('base64url');
+    return {
+      token: `jwt.${claims.sub}.${claims.sid}.${claims.role}.${claims.ev}.${name}`,
+      expiresIn: 900,
+    };
   }
   async jwks(): Promise<Jwks> {
     return { keys: [] };
