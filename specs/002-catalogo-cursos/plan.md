@@ -19,7 +19,7 @@ publicado (precio, modalidad, ventana, porcentaje) se guardan como cambio pendie
 Dirección los autoriza (FR-013, opción B). Los datos están en el esquema `catalog` por PgBouncer; las
 lecturas públicas van a réplica con respaldo al primario.
 
-Los ajustes respecto al pedido original están en `research.md` (⚠) y se resumen en _Decisiones que
+La interfaz web (`apps/web`) es una entrega posterior (ver _Assumptions_ de la spec). Los ajustes respecto al pedido original están en `research.md` (⚠) y se resumen en _Decisiones que
 se apartan del pedido_.
 
 ## Technical Context

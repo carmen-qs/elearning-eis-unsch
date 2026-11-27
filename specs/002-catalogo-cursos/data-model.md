@@ -4,6 +4,16 @@ Esquema PostgreSQL **`catalog`** (principio VI), acceso por PgBouncer. Prisma mo
 `search_vector`, `rating_avg`, los triggers, los índices parciales y la configuración de texto se
 crean en SQL dentro de la migración. Dinero en **céntimos de PEN** (enteros).
 
+**Glosario spec ↔ esquema**: _Revisión_ = tabla `submissions`; _envío_ = una fila de `submissions`;
+_Cambio pendiente de autorización_ = `submissions` con `kind = 'change'` y `status = 'pending'`;
+_Reseña_ = tabla `reviews`; _Valoración del curso_ = `courses.rating_sum`, `rating_count` y
+`rating_avg`.
+
+**Decisión sobre un cambio (para el docente)**: no hay columna nueva. La API la deriva de la última
+`submissions` con `kind = 'change'` cerrada (`approved` o `rejected`) y la expone como
+`lastChangeDecision` (estado, motivo y fecha), de modo que el docente ve el motivo de un cambio
+rechazado aunque el curso siga publicado.
+
 ## Enumeraciones
 
 | Enum               | Valores                                        |

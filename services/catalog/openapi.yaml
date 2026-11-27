@@ -942,6 +942,17 @@ components:
                     id: { type: string, format: uuid }
                     title: { type: string, minLength: 1, maxLength: 160 }
                     durationSeconds: { type: integer, minimum: 1, maximum: 86400 }
+    ChangeDecision:
+      type: object
+      required: [submissionId, status, decidedAt]
+      description: Última decisión de la Dirección sobre un cambio sensible (FR-013)
+      properties:
+        submissionId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [approved, rejected]
+        reason: { type: [string, 'null'], description: Motivo si fue rechazado }
+        decidedAt: { type: string, format: date-time }
     PendingChange:
       type: object
       required: [submissionId, proposed, submittedAt]
@@ -992,6 +1003,10 @@ components:
             sections:
               type: array
               items: { $ref: '#/components/schemas/Section' }
+            lastChangeDecision:
+              oneOf:
+                - { $ref: '#/components/schemas/ChangeDecision' }
+                - { type: 'null' }
             pendingChange:
               oneOf:
                 - { $ref: '#/components/schemas/PendingChange' }

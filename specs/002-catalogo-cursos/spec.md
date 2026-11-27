@@ -197,7 +197,8 @@ del curso refleja la valoración vigente.
 - **Eliminar secciones o clases** de un curso con inscritos: no se permite en cursos publicados con
   inscritos si ello deja a una persona sin contenido ya cursado (se conserva el contenido).
 - **Docente que deja de serlo o cuenta eliminada**: sus cursos publicados siguen visibles con el
-  nombre del docente; no se pueden editar hasta que la Dirección los reasigne.
+  nombre del docente; no se pueden editar mientras el autor no conserve el rol de docente. La reasignación del curso a otro
+  docente queda fuera de esta versión.
 - **Búsqueda con caracteres especiales o muy larga**: se trata como texto, nunca como instrucción;
   se rechaza con un mensaje si supera el máximo permitido.
 - **Parámetros de filtro inválidos** (precio mínimo mayor que el máximo, valoración fuera de rango,
@@ -354,13 +355,15 @@ del curso refleja la valoración vigente.
 - **SC-007**: El 100 % de los resultados de una búsqueda con filtros cumple todos los criterios
   aplicados, y la valoración promedio mostrada coincide con la de las reseñas vigentes.
 - **SC-008**: Un docente con su contenido preparado crea un curso con 3 secciones y 9 clases y lo
-  envía a revisión en menos de 15 minutos.
+  envía a revisión en menos de 15 minutos (se mide con la interfaz web; el servicio lo permite con
+  tres operaciones: crear, reemplazar el temario y enviar).
 - **SC-009**: El 90 % de los visitantes que busca un curso por tema lo encuentra y abre su detalle
-  en menos de 1 minuto.
+  en menos de 1 minuto (se mide con la interfaz web).
 - **SC-010**: Un estudiante inscrito deja una reseña en menos de 1 minuto, y el 100 % de las
   reseñas respeta una por estudiante y curso.
-- **SC-011**: El 100 % de los mensajes y textos de la funcionalidad está en español, y las pantallas
-  del catálogo cumplen los criterios de accesibilidad y adaptación a móviles de la plataforma.
+- **SC-011**: El 100 % de los mensajes y textos que devuelve el servicio está en español, y las
+  pantallas del catálogo (interfaz web) cumplen los criterios de accesibilidad y adaptación a móviles
+  de la plataforma.
 
 ## Assumptions
 
@@ -384,6 +387,10 @@ del curso refleja la valoración vigente.
   inapropiada indicando el motivo (FR-032). No hay respuestas del docente en esta versión; un
   comentario admite hasta 2 000 caracteres. La valoración promedio se muestra con un decimal y no
   cuenta las reseñas ocultas.
+- **Alcance de la entrega**: esta especificación se entrega como el servicio `services/catalog` y su
+  API. Las pantallas de `apps/web` (catálogo, detalle, gestión del docente, bandeja de la Dirección)
+  son una entrega posterior; los criterios que dependen de ellas (SC-008, SC-009 y la parte visual
+  de SC-011) se verifican entonces.
 - **Autenticación disponible**: el módulo de autenticación ya está integrado en `main`; este módulo
   reutiliza su verificación de sesión, su control de rol y sus claves públicas de firma, sin
   duplicarlos.

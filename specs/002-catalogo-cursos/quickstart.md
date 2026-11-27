@@ -18,7 +18,7 @@ pnpm --filter @eis/catalog dev & # puerto 3002
 Variables propias (en `.env.example`, solo marcadores): `DATABASE_URL`, `DIRECT_URL`,
 `DATABASE_REPLICA_URL` (opcional), `REDIS_URL`, `AUTH_JWKS_URL`, `PUBLIC_BASE_URL`,
 `CACHE_TTL_SECONDS=300`, `EDGE_MAX_AGE=30`, `EDGE_S_MAXAGE=60`, `EDGE_SWR=120`,
-`CDN_PURGER=log|noop|cloudflare`, `CDN_PURGE_MODE=url|tag`, `ENROLLMENT_CHECKER=redis`.
+`CDN_PURGER=log|noop`, `CDN_PURGE_MODE=url|tag`, `ENROLLMENT_CHECKER=redis`.
 
 Tokens de prueba: una cuenta docente y la Dirección (`SEED_DIRECTOR_*` de `auth`), y una cuenta
 estudiante, todas con correo verificado. `TEACHER`, `DIRECTOR` y `STUDENT` abajo son sus `accessToken`.
@@ -85,6 +85,7 @@ p95 < 1 s en carga normal, p95 < 2 s y < 1 % de errores con 5 000 visitantes vir
 
 1. Regla de caché para `/api/catalog/courses*` y `/api/catalog/categories`: _elegible para caché_ y
    _respetar el `Cache-Control` del origen_.
-2. `CDN_PURGER=cloudflare`, `CF_ZONE_ID` y `CF_API_TOKEN` por entorno (nunca en el repositorio).
+2. Implementar `CloudflareCdnPurger` (fuera de esta versión) y activarlo con `CDN_PURGER=cloudflare`,
+   `CF_ZONE_ID` y `CF_API_TOKEN` por entorno (nunca en el repositorio).
 3. Comprobar el encabezado `CF-Cache-Status: HIT` en la segunda petición y que una aprobación purga
    por URL (o por etiqueta con `CDN_PURGE_MODE=tag`).

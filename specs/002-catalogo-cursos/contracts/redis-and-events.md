@@ -34,6 +34,9 @@ orden y de forma idempotente:
    de la primera página de reseñas y del listado conocido (`/courses`, `?page=2`, `?page=3`,
    `?category=<slug>`) en lotes de 30; en modo `tag`, las etiquetas `catalog-list` y `course-{slug}`.
 
+Las filas `cache` llevan `{ list, slugs, categories, categorySlug }`; `categorySlug` es el slug de la
+categoría del curso y permite construir la URL `?category=<slug>` de la purga por URL.
+
 Quién escribe cada tipo de fila:
 
 | Acción de negocio                                                         | `list`            | slugs    | evento             |
