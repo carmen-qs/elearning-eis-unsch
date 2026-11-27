@@ -1,0 +1,105 @@
+import { vi } from 'vitest';
+import type { Deps } from '../../src/application/use-cases/deps.js';
+import {
+  FakeAuditLog,
+  FakeClock,
+  FakeEmailSender,
+  FakeEmailTokenRepository,
+  FakeLoginThrottle,
+  FakeGeoLocator,
+  FakeOpaqueTokens,
+  FakePasswordHasher,
+  FakeRoleChangeRepository,
+  FakeResendLimiter,
+  FakeSessionHistoryRepository,
+  FakeSessionStore,
+  FakeTokenService,
+  FakeUserRepository,
+} from './fakes/index.js';
+
+export function makeDeps(overrides: Partial<Deps> = {}) {
+  const clock = new FakeClock();
+  const users = new FakeUserRepository(clock);
+  const emailTokens = new FakeEmailTokenRepository(clock);
+  const emailSender = new FakeEmailSender();
+  const audit = new FakeAuditLog(clock);
+  const logger = { warn: vi.fn() };
+  const sessions = new FakeSessionStore();
+  const sessionHistory = new FakeSessionHistoryRepository();
+  const geo = new FakeGeoLocator({ '203.0.113.7': 'PE' });
+  const hasher = new FakePasswordHasher();
+  let n = 0;
+  const deps: Deps = {
+    users,
+    emailTokens,
+    hasher,
+    opaque: new FakeOpaqueTokens(),
+    emailSender,
+    audit,
+    clock,
+    logger,
+    resendLimiter: new FakeResendLimiter(clock),
+    registerLimiter: new FakeResendLimiter(clock, 20, 3600_000),
+    throttle: new FakeLoginThrottle(clock),
+    webBaseUrl: 'https://eis.test',
+    sessions,
+    sessionHistory,
+    tokens: new FakeTokenService(),
+    geo,
+    roleChanges: new FakeRoleChangeRepository(users, clock),
+    securityEvents: audit,
+    suspiciousWindowMs: 3600_000,
+    // US3 fija el límite en 2; en US2 las pruebas no lo ejercitan.
+    maxActiveSessions: 1000,
+    newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    ...overrides,
+  };
+  return {
+    deps,
+    roleChanges: deps.roleChanges as FakeRoleChangeRepository,
+    clock,
+    users,
+    emailTokens,
+    emailSender,
+    audit,
+    logger,
+    sessions,
+    sessionHistory,
+    geo,
+    hasher,
+  };
+}
+
+export const ctx = { ip: '203.0.113.7', requestId: 'req-1' };
+
+/** Crea una cuenta lista para iniciar sesión (contraseña con el hasher falso). */
+export async function seedUser(
+  s: ReturnType<typeof makeDeps>,
+  opts: { email?: string; password?: string; verified?: boolean } = {},
+) {
+  const password = opts.password ?? 'una-clave-larga-1';
+  return s.users.create({
+    name: 'Ana Pérez',
+    email: opts.email ?? 'ana@unsch.edu.pe',
+    passwordHash: await s.hasher.hash(password),
+    role: 'student',
+    emailVerifiedAt: opts.verified ? s.clock.now() : null,
+  });
+}
+
+/** Crea una cuenta con rol de Dirección. */
+export async function seedDirectorUser(s: ReturnType<typeof makeDeps>, email = 'dir@unsch.edu.pe') {
+  return s.users.create({
+    name: 'Dirección',
+    email,
+    passwordHash: await s.hasher.hash('clave-direccion-1'),
+    role: 'director',
+    emailVerifiedAt: s.clock.now(),
+  });
+}
+
+/** Lee los claims del token falso `jwt.<sub>.<sid>.<role>.<ev>`. */
+export function claimsOf(token: string) {
+  const [, sub, sid, role, ev] = token.split('.');
+  return { sub, sid, role, ev: ev === 'true' };
+}

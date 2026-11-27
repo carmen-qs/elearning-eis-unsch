@@ -39,6 +39,8 @@ services:
       DB_USER: ${POSTGRES_USER:-eis}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-eis_dev_password}
       DB_NAME: ${POSTGRES_DB:-eis}
+      # La imagen escucha en 5432 por defecto; los servicios y el puerto publicado usan 6432.
+      LISTEN_PORT: '6432'
       POOL_MODE: transaction
       AUTH_TYPE: scram-sha-256
       MAX_CLIENT_CONN: '1000'
@@ -73,6 +75,40 @@ services:
     environment:
       <<: *app-env
       PORT: '3001'
+      # Claves RS256 (sin valores por defecto: el servicio no arranca sin ellas).
+      # El par de desarrollo se genera con services/auth/scripts/generate-dev-keys.mjs.
+      JWT_KEY_ID: ${JWT_KEY_ID:?define JWT_KEY_ID en .env}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?define JWT_PRIVATE_KEY en .env}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?define JWT_PUBLIC_KEY en .env}
+      # Rotación de claves: la anterior sigue publicada en el JWKS (opcional, van juntas)
+      JWT_PREVIOUS_KEY_ID: ${JWT_PREVIOUS_KEY_ID:-}
+      JWT_PREVIOUS_PUBLIC_KEY: ${JWT_PREVIOUS_PUBLIC_KEY:-}
+      # nginx es el único salto de confianza y sobrescribe X-Forwarded-For (infra/README.md)
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      # En desarrollo local por http la cookie Secure no viaja: COOKIE_SECURE=false en tu .env
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      DATABASE_REPLICA_URL: ${DATABASE_REPLICA_URL:-}
+      SUSPICIOUS_WINDOW_MINUTES: ${SUSPICIOUS_WINDOW_MINUTES:-60}
+      SEED_DIRECTOR_NAME: ${SEED_DIRECTOR_NAME:-}
+      SEED_DIRECTOR_EMAIL: ${SEED_DIRECTOR_EMAIL:-}
+      SEED_DIRECTOR_PASSWORD: ${SEED_DIRECTOR_PASSWORD:-}
+      ARGON2_MEMORY_KIB: ${ARGON2_MEMORY_KIB:-19456}
+      ARGON2_TIME_COST: ${ARGON2_TIME_COST:-2}
+      ARGON2_PARALLELISM: ${ARGON2_PARALLELISM:-1}
+      ARGON2_MAX_CONCURRENCY: ${ARGON2_MAX_CONCURRENCY:-4}
+      ARGON2_MAX_QUEUE: ${ARGON2_MAX_QUEUE:-200}
+      UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-8}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
 
   catalog:
     <<: *app

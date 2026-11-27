@@ -4,4 +4,10 @@ packages:
   - packages/*
 injectWorkspacePackages: true
 allowBuilds:
+  '@prisma/engines': true
+  argon2: true
+  cpu-features: false
   esbuild: true
+  prisma: true
+  protobufjs: false
+  ssh2: false

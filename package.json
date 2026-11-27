@@ -14,9 +14,9 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker-compose.yml down",
-    "infra:apps:up": "NGINX_TEMPLATE=apps docker compose -f infra/docker-compose.yml --profile apps up -d --build"
+    "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "infra:apps:up": "NGINX_TEMPLATE=apps docker compose --env-file .env -f infra/docker-compose.yml --profile apps up -d --build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
