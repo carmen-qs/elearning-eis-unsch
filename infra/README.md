@@ -3,6 +3,21 @@
 Postgres 16 + pgvector, PgBouncer (modo transacción), Redis 7 y nginx como gateway
 (`/api/<servicio>`). Ver el [README raíz](../README.md) para levantar el proyecto.
 
+## Servicios
+
+- [`services/auth`](../services/auth/README.md): cuentas, sesiones y JWKS.
+- [`services/catalog`](../services/catalog/README.md): catálogo de cursos. Es la parte más consultada:
+  lectura pública con caché Redis y cabeceras para el borde; la regla de Cloudflare y las URLs
+  canónicas están en su README.
+
+## Gateway: conexiones persistentes y capacidad
+
+Las rutas de API (`auth`, `catalog`) usan `proxy_params_api.conf` (sin `Connection: upgrade`) y
+`upstream … { keepalive }`: nginx reutiliza las conexiones a los servicios en lugar de abrir una por
+petición, que con miles de visitantes agotaba los puertos efímeros (502). `nginx.conf` sube
+`worker_connections` a 8 192. Las demás rutas (el web) conservan `proxy_params.conf` por el
+WebSocket. Medición y hallazgo en [`tests/load/README.md`](../tests/load/README.md).
+
 ## IP real del cliente (seguridad)
 
 Varias funciones dependen de la IP del cliente: bloqueo por IP tras intentos fallidos (US5),

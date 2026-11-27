@@ -68,6 +68,8 @@ services:
     volumes:
       - ./nginx/${NGINX_TEMPLATE:-dev}.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/proxy_params.conf:/etc/nginx/proxy_params.conf:ro
+      - ./nginx/proxy_params_api.conf:/etc/nginx/proxy_params_api.conf:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
 
   auth:
     <<: *app

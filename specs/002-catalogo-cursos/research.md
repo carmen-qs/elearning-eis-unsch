@@ -84,6 +84,25 @@ No quedan incógnitas pendientes.
 - **Honestidad sobre el volumen**: el catálogo tendrá cientos o pocos miles de cursos; a esa escala
   la caché pesa mucho más que los índices. Se crean porque el diseño lo pide y porque son baratos.
 
+- **Verificación con 5 000 cursos** (T094, 2026-11-27; 10 033 reseñas; `EXPLAIN (ANALYZE)` de las
+  consultas de `PrismaCatalogReadModel`, sin Redis ni borde):
+
+  | Consulta                                                | Plan                                                                                          | Tiempo                                                |
+  | ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+  | Búsqueda selectiva (`practica 4321`)                    | `Bitmap Index Scan` en `courses_pub_search_gin`                                               | 0,12 ms                                               |
+  | Búsqueda amplia (`sql`, 10 % de los cursos), relevancia | `Seq Scan` + `top-N heapsort` (a esa selectividad el planificador prefiere recorrer la tabla) | 6,5 ms                                                |
+  | Búsqueda amplia sin relevancia, más recientes           | `Index Scan` en `courses_pub_newest_idx`                                                      | 0,10 ms                                               |
+  | Listado por defecto                                     | `Index Scan` en `courses_pub_newest_idx`                                                      | 8,5 ms (cuenta las 5 001 filas por `COUNT(*) OVER()`) |
+  | Filtro por categoría                                    | `Index Scan` en `courses_pub_newest_idx`                                                      | 0,07 ms                                               |
+  | Modalidad + precio + valoración, orden por valoración   | `Seq Scan` + `top-N heapsort` (600 filas)                                                     | 1,5 ms                                                |
+  | Detalle por slug                                        | `Index Scan` en `courses_slug_key`                                                            | 0,02 ms                                               |
+  | Reseñas visibles de un curso                            | `Bitmap Index Scan` en `reviews_visible_by_course_idx`                                        | 0,05 ms                                               |
+
+  Conclusión: todas responden en ≤ 10 ms sin caché. El GIN se usa cuando la búsqueda es selectiva; con
+  una palabra que aparece en el 10 % de los cursos el planificador elige recorrer la tabla, y con este
+  volumen es más barato. El coste del `COUNT(*) OVER()` del listado crece con el número de coincidencias,
+  otra razón para cachear los listados.
+
 ## R-05 Outbox transaccional para invalidación, purga y eventos
 
 - **Problema**: invalidar Redis, purgar el borde y publicar en Redis Streams _después_ del commit

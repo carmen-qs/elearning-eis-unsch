@@ -53,3 +53,75 @@ réplica) detrás del gateway; hay que repetir la medición en el entorno de des
 > **Alcance de la verificación**: el escenario y el sembrado quedaron probados de punta a punta, y la
 > medición anterior es de una réplica. El cumplimiento de SC-003 con varias réplicas está **pendiente de
 > medir** en el entorno real.
+
+## catalog: lectura pública del catálogo (`catalog-read.js`)
+
+Mide la parte más consultada de la plataforma (SC-001, SC-002) y la tasa de aciertos de la caché:
+
+| Escenario / métrica                                  | Qué mide                                                                       | Umbral                      |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------- |
+| `warmup`                                             | recorre una vez todos los cursos y listados para calentar la caché (no cuenta) | —                           |
+| `normal` (300 peticiones/s, 60 s)                    | SC-001: p95 de lectura                                                         | p95 < 1 s, < 1 % de errores |
+| `peak` (rampa a 5 000 visitantes y 60 s sostenidos)  | SC-002: miles de visitantes a la vez                                           | p95 < 2 s, < 1 % de errores |
+| `cache_hit_rate`                                     | proporción de respuestas con `X-Cache: HIT` (caché Redis del origen)           | > 95 % en `normal` y `peak` |
+| `edge_cacheable`                                     | respuestas con `Cache-Control` público y `s-maxage` (cacheables en el borde)   | > 99 %                      |
+| `auth_probe` (2 inicios de sesión/s durante el pico) | SC-003: el pico del catálogo no degrada el login                               | p95 < 1 s                   |
+
+```bash
+# 1. Infraestructura, auth y catalog (ver specs/002-catalogo-cursos/quickstart.md)
+# 2. Datos de prueba (solo entornos de prueba)
+ALLOW_LOAD_SEED=true DIRECT_URL=postgresql://eis:***@localhost:5432/eis node services/catalog/scripts/seed-load-courses.mjs 5000
+DIRECT_URL=postgresql://eis:***@localhost:5432/eis node services/auth/scripts/seed-load-users.mjs 50
+# 3. Ejecutar
+k6 run -e BASE_URL=http://localhost:8080/api/catalog tests/load/catalog-read.js
+```
+
+Variables: `BASE_URL`, `AUTH_URL`, `PEAK_VUS` (5000), `HOLD` (60s), `NORMAL_RATE` (300),
+`NORMAL_DURATION` (60s), `WARMUP_DURATION` (20s), `AUTH_RATE` (2), `LOAD_PASSWORD`. Para una prueba
+rápida: `-e WARMUP_DURATION=10s -e NORMAL_DURATION=10s -e HOLD=10s -e PEAK_VUS=100`.
+
+### Medición de referencia: catálogo
+
+Entorno (2026-11-27): portátil con Intel Core i7-11370H (4 CPU visibles en WSL 2), 5,9 GB de RAM,
+Docker Desktop, **k6 en la misma máquina** (le quita CPU al sistema medido). Una réplica de cada pieza:
+catalog, auth, nginx, PgBouncer (modo transacción), PostgreSQL 16 y Redis 7. Base de datos: 5 001 cursos
+publicados con temario y 10 033 reseñas. Redis vacío al empezar; caché con TTL de 240–300 s.
+
+| Métrica                                       | Resultado                                       | Umbral |
+| --------------------------------------------- | ----------------------------------------------- | ------ |
+| Tasa de aciertos de caché, `normal`           | **100 %** (18 001 de 18 001)                    | > 95 % |
+| Tasa de aciertos de caché, `peak`             | **100 %** (193 813 de 193 813)                  | > 95 % |
+| Tasa de aciertos total (con el calentamiento) | 99,76 % (629 fallos, todos al calentar)         | —      |
+| p95 `normal` (300 peticiones/s)               | **2,4 ms** (mediana 1,2 ms)                     | < 1 s  |
+| p95 `peak` (5 005 visitantes virtuales)       | **213 ms** (mediana 22 ms, máximo 5,4 s)        | < 2 s  |
+| Tasa de errores `normal` / `peak`             | **0 %** / **0 %**                               | < 1 %  |
+| Respuestas cacheables en el borde             | 100 %                                           | > 99 % |
+| `auth_probe`: p95 del login durante el pico   | **135 ms**, 121 de 121 inicios correctos        | < 1 s  |
+| Total                                         | 267 489 peticiones, 1 346 peticiones/s de media | —      |
+
+Todos los umbrales se cumplen. Lectura y límites de esta medición:
+
+- Es con la **caché caliente** y con una distribución en la que pocos cursos concentran las visitas
+  (como al abrir la inscripción de uno popular): el 100 % es el techo, no una promesa. El único origen de
+  fallos de caché es el calentamiento (629 claves distintas); con el tráfico real habrá algunos más cuando
+  caduquen entradas (TTL ≤ 5 min) o se invaliden por una publicación.
+- Es una sola réplica de catalog y un solo equipo que también ejecuta k6: en el entorno de despliegue hay
+  que repetirla con varias réplicas y con el borde (Cloudflare) delante.
+- Sin la caché, la lectura contra la base de datos tarda ≤ 10 ms con 5 000 cursos (`research.md` R-04),
+  de modo que el origen sostiene un pico aunque la caché estuviera fría; la caché evita que lo haga
+  miles de veces por segundo.
+
+### Hallazgo: el gateway era el cuello de botella
+
+La primera ejecución a 5 000 visitantes **falló** (23 290 respuestas `502`, 21 % de las peticiones; p95 del
+pico 26,9 s) aunque catalog estaba al 21 % de CPU. La causa, en los registros de nginx:
+`connect() to catalog:3002 failed (99: Address not available)`. `proxy_params.conf` enviaba
+`Connection: upgrade` en todas las rutas (necesario solo para el WebSocket del web), lo que impide las
+conexiones persistentes: nginx abría una conexión TCP al servicio **por petición** y agotaba los
+puertos efímeros; además `worker_connections` estaba en 1 024. Se corrigió en `infra/nginx/`:
+
+- `proxy_params_api.conf` (sin `upgrade`, con `Connection: ""`) para las rutas de `auth` y `catalog`,
+  con `upstream … { keepalive }` (en `apps.conf` con `resolve`, para seguir arrancando aunque el servicio
+  no exista) y `nginx.conf` con `worker_connections 8192`.
+- `X-Forwarded-For` y `X-Real-IP` siguen **sobrescritos** con la IP de la conexión (ver
+  `infra/README.md`, "IP real del cliente").
