@@ -4,15 +4,16 @@
 
 Cabecera: `alg=RS256`, `kid=<id de clave>`.
 
-| Claim        | Significado                         |
-| ------------ | ----------------------------------- |
-| `iss`        | `eis-unsch-auth`                    |
-| `aud`        | `eis-unsch`                         |
-| `sub`        | id de la cuenta (uuid)              |
-| `sid`        | id de la sesión (uuid)              |
-| `role`       | `student`, `teacher` o `director`   |
-| `ev`         | `true` si el correo está verificado |
-| `iat`, `exp` | emisión y vencimiento (15 min)      |
+| Claim        | Significado                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `iss`        | `eis-unsch-auth`                                                                                                                                                         |
+| `aud`        | `eis-unsch`                                                                                                                                                              |
+| `sub`        | id de la cuenta (uuid)                                                                                                                                                   |
+| `sid`        | id de la sesión (uuid)                                                                                                                                                   |
+| `role`       | `student`, `teacher` o `director`                                                                                                                                        |
+| `ev`         | `true` si el correo está verificado                                                                                                                                      |
+| `name`       | nombre de la cuenta (≤ 120 caracteres; lo copian otros servicios; un cambio tarda hasta 15 min en reflejarse; los tokens emitidos antes de su introducción no lo llevan) |
+| `iat`, `exp` | emisión y vencimiento (15 min)                                                                                                                                           |
 
 ## Refresh token
 
