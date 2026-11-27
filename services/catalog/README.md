@@ -16,7 +16,11 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
   publicado el título, la descripción, la categoría y el temario se publican de inmediato; precio,
   modalidad, ventana de acceso y porcentaje quedan como **cambio pendiente** hasta que la Dirección
   lo autorice (FR-013, opción B).
-- Pendientes: US3 (Dirección) y US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
+- **US3 lista** (Dirección): `GET /director/submissions` (bandeja, los más antiguos primero),
+  `GET /director/courses/{id}` (curso completo con historial), `POST …/approve` y `…/reject` (motivo
+  obligatorio), y `POST`/`PUT /categories`. El autor de un curso no puede decidir sobre él. Al
+  autorizar, el outbox invalida la caché y purga el borde en segundos y publica `course.published`.
+- Pendiente: US4 (reseñas). Ver `specs/002-catalogo-cursos/tasks.md`.
 
 ## Caché de lectura pública (ADR-015)
 

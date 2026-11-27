@@ -9,6 +9,7 @@ import {
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
 import { randomUUID } from 'node:crypto';
+import type { DirectorDeps } from './application/use-cases/director/deps.js';
 import type { TeacherDeps } from './application/use-cases/teacher/deps.js';
 import { randomSuffix } from './domain/slug.js';
 import type { PublicDeps } from './application/use-cases/public/index.js';
@@ -51,6 +52,8 @@ export interface Container {
   publicDeps: PublicDeps;
   /** Gestión de cursos por el docente (US2). */
   teacherDeps: TeacherDeps;
+  /** Autorización por la Dirección y categorías (US3). */
+  directorDeps: DirectorDeps;
   redis: Redis;
   outbox: OutboxStore;
   invalidator: CacheInvalidator;
@@ -131,6 +134,14 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     kick: () => relay.kick(),
   };
 
+  const directorDeps: DirectorDeps = {
+    uow: teacherDeps.uow,
+    reader: teacherDeps.reader,
+    clock,
+    newId: randomUUID,
+    kick: teacherDeps.kick,
+  };
+
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).
   const keys = overrides.jwks ?? remoteJwks(config.authJwksUrl);
   const guard = createAuthGuard({ keys, redis });
@@ -142,6 +153,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     reads,
     publicDeps,
     teacherDeps,
+    directorDeps,
     redis,
     outbox,
     invalidator,

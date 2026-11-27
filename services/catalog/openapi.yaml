@@ -79,6 +79,9 @@ paths:
     put:
       tags: [Dirección]
       summary: Renombra o describe una categoría
+      description: |
+        El identificador (`slug`) se deriva del nombre al crear y **no cambia** al renombrar (las URLs
+        y la caché dependen de él). Si se omite la descripción, se conserva.
       operationId: updateCategory
       security: [{ bearerAuth: [] }]
       parameters:

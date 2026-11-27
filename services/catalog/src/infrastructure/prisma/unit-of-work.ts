@@ -171,6 +171,10 @@ function submissionWriter(tx: Client): SubmissionWriter {
       const row = await tx.submission.findFirst({ where: { courseId, status: 'pending' } });
       return row ? toSubmission(row) : null;
     },
+    async findById(id) {
+      const row = await tx.submission.findUnique({ where: { id } });
+      return row ? toSubmission(row) : null;
+    },
     async lock(id) {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM catalog.submissions WHERE id = ${id}::uuid FOR UPDATE`;

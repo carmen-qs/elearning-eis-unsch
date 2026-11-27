@@ -3,6 +3,7 @@ import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } fro
 import type { Container } from '../container.js';
 import { createCacheHeaders } from './middleware/cache-headers.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
+import { directorRoutes } from './routes/director.routes.js';
 import { teacherRoutes } from './routes/teacher.routes.js';
 import { publicRoutes } from './routes/public.routes.js';
 
@@ -13,11 +14,12 @@ export function createApp({
   health,
   publicDeps,
   teacherDeps,
+  directorDeps,
   auth,
   config,
 }: Pick<
   Container,
-  'logger' | 'health' | 'publicDeps' | 'teacherDeps' | 'auth' | 'config'
+  'logger' | 'health' | 'publicDeps' | 'teacherDeps' | 'directorDeps' | 'auth' | 'config'
 >): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -54,6 +56,7 @@ export function createApp({
   // Las rutas de cada historia se montan aquí (públicas sin guard; el resto con `auth.guard`).
   app.use(publicRoutes(publicDeps, cacheHeaders));
   app.use(teacherRoutes(teacherDeps, { guard: auth.guard, headers: cacheHeaders }));
+  app.use(directorRoutes(directorDeps, { guard: auth.guard, headers: cacheHeaders }));
 
   app.use(notFoundHandler);
   app.use(mapDomainErrors);

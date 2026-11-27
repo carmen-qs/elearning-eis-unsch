@@ -240,6 +240,10 @@ export class FakeStore implements UnitOfWork, CourseReader {
           const s = self.submissions.find((x) => x.courseId === courseId && x.status === 'pending');
           return s ? structuredClone(s) : null;
         },
+        async findById(id) {
+          const s = self.submissions.find((x) => x.id === id);
+          return s ? structuredClone(s) : null;
+        },
         async lock(id) {
           const s = self.submissions.find((x) => x.id === id);
           return s ? structuredClone(s) : null;

@@ -1,0 +1,132 @@
+import { Router } from 'express';
+import type { RequestHandler } from 'express';
+import { randomUUID } from 'node:crypto';
+import { requireRole, requireVerifiedEmail, type AuthContext } from '@eis/shared';
+import {
+  approveSubmission,
+  createCategory,
+  getCourseAsDirector,
+  listSubmissions,
+  rejectSubmission,
+  updateCategory,
+  type DirectorDeps,
+} from '../../application/use-cases/director/index.js';
+import type { CacheHeaders } from '../middleware/cache-headers.js';
+import { validate, validated } from '../middleware/validate.js';
+import { courseIdParams } from '../schemas/teacher.js';
+import {
+  categoryBody,
+  categoryIdParams,
+  inboxQuery,
+  rejectBody,
+  submissionIdParams,
+} from '../schemas/director.js';
+
+const directorOf = (res: { locals: Record<string, unknown> }) =>
+  (res.locals['auth'] as AuthContext).sub;
+const requestIdOf = (res: { locals: Record<string, unknown> }) =>
+  String(res.locals['requestId'] ?? randomUUID());
+
+/**
+ * US3: autorización por la Dirección y categorías. Solo el rol `director` (y con correo verificado
+ * para escribir). Quien es autor de un curso no decide sobre él (lo comprueba el caso de uso).
+ * Nunca se cachean.
+ */
+export function directorRoutes(
+  deps: DirectorDeps,
+  { guard, headers }: { guard: RequestHandler; headers: CacheHeaders },
+): Router {
+  const r = Router();
+  const director = [headers.noStore, guard, requireRole('director')];
+  const write = [...director, requireVerifiedEmail];
+
+  r.get(
+    '/director/submissions',
+    ...director,
+    validate({ query: inboxQuery }),
+    async (_req, res) => {
+      const q = validated(res, 'query', inboxQuery);
+      res.json(
+        await listSubmissions(deps, {
+          status: q.status,
+          ...(q.cursor ? { cursor: q.cursor } : {}),
+          limit: q.limit,
+        }),
+      );
+    },
+  );
+
+  r.get(
+    '/director/courses/:courseId',
+    ...director,
+    validate({ params: courseIdParams }),
+    async (_req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      res.json(await getCourseAsDirector(deps, { courseId }));
+    },
+  );
+
+  r.post(
+    '/director/submissions/:submissionId/approve',
+    ...write,
+    validate({ params: submissionIdParams }),
+    async (_req, res) => {
+      const { submissionId } = validated(res, 'params', submissionIdParams);
+      res.json(
+        await approveSubmission(deps, {
+          directorId: directorOf(res),
+          submissionId,
+          requestId: requestIdOf(res),
+        }),
+      );
+    },
+  );
+
+  r.post(
+    '/director/submissions/:submissionId/reject',
+    ...write,
+    validate({ params: submissionIdParams, body: rejectBody }),
+    async (req, res) => {
+      const { submissionId } = validated(res, 'params', submissionIdParams);
+      res.json(
+        await rejectSubmission(deps, {
+          directorId: directorOf(res),
+          submissionId,
+          reason: req.body.reason,
+          requestId: requestIdOf(res),
+        }),
+      );
+    },
+  );
+
+  // Categorías: la lectura pública (GET /categories) está en las rutas públicas.
+  r.post('/categories', ...write, validate({ body: categoryBody }), async (req, res) => {
+    const category = await createCategory(deps, {
+      directorId: directorOf(res),
+      requestId: requestIdOf(res),
+      name: req.body.name,
+      ...(req.body.description !== undefined ? { description: req.body.description } : {}),
+    });
+    res.status(201).json(category);
+  });
+
+  r.put(
+    '/categories/:categoryId',
+    ...write,
+    validate({ params: categoryIdParams, body: categoryBody }),
+    async (req, res) => {
+      const { categoryId } = validated(res, 'params', categoryIdParams);
+      res.json(
+        await updateCategory(deps, {
+          directorId: directorOf(res),
+          requestId: requestIdOf(res),
+          categoryId,
+          name: req.body.name,
+          ...(req.body.description !== undefined ? { description: req.body.description } : {}),
+        }),
+      );
+    },
+  );
+
+  return r;
+}

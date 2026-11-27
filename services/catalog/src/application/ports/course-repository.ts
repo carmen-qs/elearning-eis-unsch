@@ -92,6 +92,8 @@ export interface SubmissionDecision {
 export interface SubmissionWriter {
   insert(submission: Submission): Promise<void>;
   findPending(courseId: string): Promise<Submission | null>;
+  /** Lectura sin bloqueo: sirve para saber qué curso bloquear primero (siempre curso → revisión). */
+  findById(submissionId: string): Promise<Submission | null>;
   /** `SELECT … FOR UPDATE`. */
   lock(submissionId: string): Promise<Submission | null>;
   decide(submissionId: string, decision: SubmissionDecision): Promise<void>;
