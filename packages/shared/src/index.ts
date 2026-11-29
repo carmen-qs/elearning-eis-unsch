@@ -15,3 +15,4 @@ export {
   type AuthRole,
   type SessionRedis,
 } from './auth-guard.js';
+export { requireRole } from './require-role.js';

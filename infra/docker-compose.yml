@@ -68,6 +68,8 @@ services:
     volumes:
       - ./nginx/${NGINX_TEMPLATE:-dev}.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/proxy_params.conf:/etc/nginx/proxy_params.conf:ro
+      - ./nginx/proxy_params_api.conf:/etc/nginx/proxy_params_api.conf:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
 
   auth:
     <<: *app
@@ -116,6 +118,29 @@ services:
     environment:
       <<: *app-env
       PORT: '3002'
+      # JWKS público de auth (clave pública de los JWT); sin secretos.
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL_INTERNAL:-http://auth:3001/.well-known/jwks.json}
+      # URL pública del gateway: base de las URLs de purga del borde.
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      DATABASE_REPLICA_URL: ${DATABASE_REPLICA_URL:-}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-300}
+      EDGE_MAX_AGE: ${EDGE_MAX_AGE:-30}
+      EDGE_S_MAXAGE: ${EDGE_S_MAXAGE:-60}
+      EDGE_SWR: ${EDGE_SWR:-120}
+      CDN_PURGER: ${CDN_PURGER:-log}
+      CDN_PURGE_MODE: ${CDN_PURGE_MODE:-url}
+      ENROLLMENT_CHECKER: ${ENROLLMENT_CHECKER:-redis}
+      ALLOW_FAKE_ENROLLMENTS: ${ALLOW_FAKE_ENROLLMENTS:-false}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
 
   purchase:
     <<: *app

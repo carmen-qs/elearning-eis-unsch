@@ -1,0 +1,36 @@
+import { z } from 'zod';
+import { isValidCursor } from '../../application/cursor.js';
+
+export const submissionIdParams = z.object({ submissionId: z.uuid() });
+export const categoryIdParams = z.object({ categoryId: z.uuid() });
+
+/** `POST …/reject`: el motivo es obligatorio y no puede estar vacío (FR-019). */
+export const rejectBody = z
+  .object({
+    reason: z
+      .string('Indica el motivo del rechazo')
+      .trim()
+      .min(1, 'Indica el motivo del rechazo')
+      .max(1000),
+  })
+  .strict();
+
+export const inboxQuery = z
+  .object({
+    status: z.enum(['pending', 'approved', 'rejected', 'withdrawn']).default('pending'),
+    cursor: z
+      .string()
+      .max(200)
+      .refine(isValidCursor, 'El cursor de paginación no es válido')
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
+/** `data-model.md` `categories.name` (hasta 80) y `categories.description` (hasta 300). */
+export const categoryBody = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    description: z.string().trim().max(300).optional(),
+  })
+  .strict();

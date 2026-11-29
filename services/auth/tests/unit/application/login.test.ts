@@ -24,6 +24,13 @@ describe('login', () => {
     expect(refresh).toMatchObject({ userId: user.id, sid: claims.sid });
   });
 
+  it('el token de acceso lleva el nombre de la cuenta en el claim name', async () => {
+    const s = makeDeps();
+    const user = await seedUser(s, { verified: true });
+    const res = await login(s.deps, input);
+    expect(claimsOf(res.accessToken).name).toBe(user.name);
+  });
+
   it('el claim ev es false mientras el correo no esté verificado', async () => {
     const s = makeDeps();
     await seedUser(s, { verified: false });

@@ -1,19 +1,75 @@
 import express, { type Express } from 'express';
-import { createErrorMiddleware, createLogger, notFoundHandler } from '@eis/shared';
+import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import type { Container } from '../container.js';
+import { createCacheHeaders } from './middleware/cache-headers.js';
+import { mapDomainErrors } from './middleware/domain-errors.js';
+import { reviewRoutes } from './routes/reviews.routes.js';
+import { directorRoutes } from './routes/director.routes.js';
+import { teacherRoutes } from './routes/teacher.routes.js';
+import { publicRoutes } from './routes/public.routes.js';
 
 export const SERVICE_NAME = 'catalog';
 
-export function createApp(): Express {
-  const logger = createLogger(SERVICE_NAME);
+export function createApp({
+  logger,
+  health,
+  publicDeps,
+  teacherDeps,
+  directorDeps,
+  reviewDeps,
+  auth,
+  config,
+}: Pick<
+  Container,
+  | 'logger'
+  | 'health'
+  | 'publicDeps'
+  | 'teacherDeps'
+  | 'directorDeps'
+  | 'reviewDeps'
+  | 'auth'
+  | 'config'
+>): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json());
+  app.use(createRequestId({ logger }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  app.use(express.json({ limit: '256kb' }));
 
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME });
+  // Principio IX: el orquestador (y las pruebas) verifican PostgreSQL y Redis, no solo el proceso.
+  app.get('/health', async (_req, res, next) => {
+    try {
+      await health();
+      res.json({ status: 'ok', service: SERVICE_NAME });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'health: dependencia caída',
+      );
+      res.setHeader('Retry-After', '5');
+      next(
+        new AppError(
+          'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
+          503,
+          'SERVICE_UNAVAILABLE',
+        ),
+      );
+    }
   });
 
+  const cacheHeaders = createCacheHeaders({ edge: config.edge, mode: config.cdn.mode });
+
+  // Las rutas de cada historia se montan aquí (públicas sin guard; el resto con `auth.guard`).
+  app.use(publicRoutes(publicDeps, cacheHeaders));
+  app.use(teacherRoutes(teacherDeps, { guard: auth.guard, headers: cacheHeaders }));
+  app.use(reviewRoutes(reviewDeps, { guard: auth.guard, headers: cacheHeaders }));
+  app.use(directorRoutes(directorDeps, { guard: auth.guard, headers: cacheHeaders }));
+
   app.use(notFoundHandler);
+  app.use(mapDomainErrors);
   app.use(createErrorMiddleware(logger));
   return app;
 }

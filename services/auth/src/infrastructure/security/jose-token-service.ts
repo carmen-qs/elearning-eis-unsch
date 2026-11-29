@@ -40,7 +40,12 @@ export class JoseTokenService implements TokenService {
 
   async signAccess(claims: AccessClaims) {
     const iat = Math.floor(Date.now() / 1000);
-    const token = await new SignJWT({ sid: claims.sid, role: claims.role, ev: claims.ev })
+    const token = await new SignJWT({
+      sid: claims.sid,
+      role: claims.role,
+      ev: claims.ev,
+      name: claims.name,
+    })
       .setProtectedHeader({ alg: 'RS256', kid: this.keyId })
       .setSubject(claims.sub)
       .setIssuer(JWT_ISSUER)

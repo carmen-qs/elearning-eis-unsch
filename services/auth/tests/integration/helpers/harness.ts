@@ -36,7 +36,10 @@ export interface Harness {
  * "listo" aparece en el arranque temporal de initdb). Se espera a una consulta real, con
  * reintentos, en vez de fallar con P1001 al migrar.
  */
-export async function waitForPostgres(url: string, timeoutMs = 30_000): Promise<void> {
+/** Espera máxima a Postgres: `TEST_PG_WAIT_MS` (90 s por defecto; el arranque se alarga con muchos contenedores a la vez). */
+const PG_WAIT_MS = Number(process.env['TEST_PG_WAIT_MS'] ?? 90_000);
+
+export async function waitForPostgres(url: string, timeoutMs = PG_WAIT_MS): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError: unknown;
   while (Date.now() < deadline) {

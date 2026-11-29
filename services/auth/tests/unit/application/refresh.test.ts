@@ -19,6 +19,12 @@ describe('refresh', () => {
     expect(claimsOf(next.accessToken).sid).toBe(sid);
   });
 
+  it('el nuevo token de acceso conserva el nombre de la cuenta en el claim name', async () => {
+    const { s, user, res } = await loggedIn();
+    const next = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });
+    expect(claimsOf(next.accessToken).name).toBe(user.name);
+  });
+
   it('el nuevo refresh token también puede rotarse', async () => {
     const { s, res } = await loggedIn();
     const a = await refresh(s.deps, { refreshToken: res.refreshToken, ...ctx });

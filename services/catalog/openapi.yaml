@@ -1,10 +1,21 @@
 openapi: 3.1.0
 info:
   title: catalog
-  description: Catálogo de cursos
+  description: |
+    Catálogo de cursos: consulta pública, gestión por el docente, autorización por la Dirección y
+    reseñas. Diseño en `specs/002-catalogo-cursos/`.
+
+    **Caché.** Las rutas públicas `GET` responden con `Cache-Control` público y `X-Cache: HIT|MISS`
+    (caché Redis del origen). Las rutas autenticadas responden `private, no-store`.
+    Los importes son enteros en **céntimos de sol** (PEN).
   version: 0.1.0
 servers:
   - url: /api/catalog
+tags:
+  - name: Público
+  - name: Docente
+  - name: Dirección
+  - name: Reseñas
 paths:
   /health:
     get:
@@ -21,3 +32,1015 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: catalog }
+
+  /categories:
+    get:
+      tags: [Público]
+      summary: Lista las categorías
+      operationId: listCategories
+      responses:
+        '200':
+          description: Categorías ordenadas por nombre
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicCacheControl' }
+            X-Cache: { $ref: '#/components/headers/XCache' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+    post:
+      tags: [Dirección]
+      summary: Crea una categoría
+      operationId: createCategory
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '201':
+          description: Categoría creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /categories/{categoryId}:
+    put:
+      tags: [Dirección]
+      summary: Renombra o describe una categoría
+      description: |
+        El identificador (`slug`) se deriva del nombre al crear y **no cambia** al renombrar (las URLs
+        y la caché dependen de él). Si se omite la descripción, se conserva.
+      operationId: updateCategory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CategoryId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '200':
+          description: Categoría actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /courses:
+    get:
+      tags: [Público]
+      summary: Busca y filtra los cursos publicados
+      description: |
+        Solo devuelve cursos publicados (FR-002). Los cursos gratuitos con ventana de acceso vencida
+        no aparecen aquí, pero siguen accesibles por su detalle. Todos los filtros se combinan con Y.
+        Para aprovechar la caché de borde, el cliente debe construir la URL con los parámetros
+        ordenados alfabéticamente y sin los que tengan su valor por defecto.
+      operationId: listCourses
+      parameters:
+        - name: q
+          in: query
+          description: Texto libre (título, descripción, categoría y docente; sin distinguir mayúsculas ni tildes)
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: category
+          in: query
+          description: Slug de la categoría
+          schema: { type: string, maxLength: 80 }
+        - name: minPrice
+          in: query
+          description: Precio mínimo en céntimos
+          schema: { type: integer, minimum: 0 }
+        - name: maxPrice
+          in: query
+          description: Precio máximo en céntimos (no menor que `minPrice`)
+          schema: { type: integer, minimum: 0 }
+        - name: modality
+          in: query
+          schema: { $ref: '#/components/schemas/Modality' }
+        - name: minRating
+          in: query
+          description: Valoración promedio mínima (1 a 5)
+          schema: { type: number, minimum: 1, maximum: 5 }
+        - name: sort
+          in: query
+          description: '`relevance` solo con `q`. Por defecto `newest` (o `relevance` si hay `q`).'
+          schema:
+            type: string
+            enum: [relevance, newest, rating, price_asc, price_desc]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+      responses:
+        '200':
+          description: Página de resultados
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicCacheControl' }
+            Cache-Tag: { $ref: '#/components/headers/CacheTag' }
+            X-Cache: { $ref: '#/components/headers/XCache' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoursePage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /courses/{slug}:
+    get:
+      tags: [Público]
+      summary: Detalle de un curso publicado con su temario
+      operationId: getCourse
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+      responses:
+        '200':
+          description: Detalle del curso
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicCacheControl' }
+            Cache-Tag: { $ref: '#/components/headers/CacheTag' }
+            X-Cache: { $ref: '#/components/headers/XCache' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDetail' }
+        '404':
+          description: |
+            No existe o no está publicado (la respuesta es idéntica en ambos casos, FR-002).
+            Se cachea poco tiempo (`s-maxage=15`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /courses/{slug}/reviews:
+    get:
+      tags: [Reseñas]
+      summary: Reseñas visibles de un curso publicado (más recientes primero)
+      operationId: listReviews
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 12 }
+      responses:
+        '200':
+          description: Página de reseñas
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicCacheControl' }
+            Cache-Tag: { $ref: '#/components/headers/CacheTag' }
+            X-Cache: { $ref: '#/components/headers/XCache' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Reseñas]
+      summary: Deja la reseña del estudiante inscrito (una por curso)
+      operationId: createReview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '201':
+          description: Reseña registrada; el promedio del curso se actualiza en la misma transacción
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Rol no permitido, correo sin verificar (`EMAIL_NOT_VERIFIED`) o estudiante no inscrito (`NOT_ENROLLED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Ya existe una reseña propia (`REVIEW_EXISTS`); usar `PATCH .../reviews/me`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /courses/{slug}/reviews/me:
+    get:
+      tags: [Reseñas]
+      summary: Reseña propia del estudiante en el curso
+      operationId: getMyReview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+      responses:
+        '200':
+          description: Reseña propia (aunque esté oculta, con su estado)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    patch:
+      tags: [Reseñas]
+      summary: Edita la reseña propia
+      operationId: updateMyReview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Slug' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '200':
+          description: Reseña actualizada (`editedAt` informado); el promedio se recalcula sin la valoración anterior
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /reviews/{reviewId}/visibility:
+    put:
+      tags: [Dirección]
+      summary: Oculta o vuelve a mostrar una reseña (FR-032)
+      operationId: setReviewVisibility
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: reviewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Obligatorio al ocultar
+      responses:
+        '200':
+          description: Visibilidad actualizada; promedio e invalidación de caché en la misma operación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: La reseña ya estaba en ese estado (`INVALID_STATE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses:
+    get:
+      tags: [Docente]
+      summary: Mis cursos con su estado
+      operationId: listMyCourses
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/CourseStatus' }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Solo cursos del docente autenticado (lectura del primario)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ManagedCourseSummary' }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Docente]
+      summary: Crea un curso en borrador
+      operationId: createCourse
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '201':
+          description: Curso creado en estado `draft`; el docente es el `sub` del token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}:
+    get:
+      tags: [Docente]
+      summary: Curso propio con temario, motivo de rechazo y cambio pendiente
+      operationId: getMyCourse
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Curso gestionable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    patch:
+      tags: [Docente]
+      summary: Edita los datos de un curso propio
+      description: |
+        En `draft` y `rejected` se aplica todo. En `published`, título, descripción y categoría se
+        publican de inmediato; precio, modalidad, ventana de acceso y porcentaje de certificación
+        se guardan como **cambio pendiente** y el curso conserva sus valores vigentes hasta que la
+        Dirección lo autorice (FR-013). En `in_review` no se puede modificar.
+      operationId: updateCourse
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseUpdate' }
+      responses:
+        '200':
+          description: Curso con los campos aplicados y, si corresponde, `pendingChange`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `EDIT_CONFLICT` (la versión cambió), `COURSE_LOCKED` (en revisión) o
+            `CHANGE_ALREADY_PENDING` (ya hay un cambio sensible en revisión)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/syllabus:
+    put:
+      tags: [Docente]
+      summary: Reemplaza el temario completo (secciones y clases en orden)
+      description: |
+        Permite agregar, editar, reordenar y eliminar en una sola operación atómica. En cursos
+        publicados con inscritos no se pueden eliminar clases (`SYLLABUS_HAS_ENROLLMENTS`).
+        El temario de un curso publicado se publica de inmediato.
+      operationId: replaceSyllabus
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SyllabusInput' }
+      responses:
+        '200':
+          description: Curso con el temario y la duración recalculada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/submit:
+    post:
+      tags: [Docente]
+      summary: Envía a revisión un curso en borrador o rechazado
+      operationId: submitCourse
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Curso en estado `in_review`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Estado no permitido (`INVALID_STATE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Curso incompleto (`COURSE_INCOMPLETE`); `details` lista lo que falta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/withdraw:
+    post:
+      tags: [Docente]
+      summary: Retira de la revisión el curso o el cambio pendiente
+      operationId: withdrawSubmission
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Un curso en revisión vuelve a `draft`; un cambio pendiente se descarta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/submissions:
+    get:
+      tags: [Dirección]
+      summary: Bandeja de revisión (más antiguos primero)
+      operationId: listSubmissions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/SubmissionStatus' }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Por defecto solo `pending`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Submission' }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/courses/{courseId}:
+    get:
+      tags: [Dirección]
+      summary: Examina cualquier curso (datos, temario, cambio pendiente e historial de revisiones)
+      operationId: getCourseAsDirector
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Curso completo con `submissions`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/submissions/{submissionId}/approve:
+    post:
+      tags: [Dirección]
+      summary: Autoriza un envío (publica el curso o aplica el cambio pendiente)
+      operationId: approveSubmission
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SubmissionId' }
+      responses:
+        '200':
+          description: |
+            Decisión registrada. Invalida la caché y purga el borde mediante el outbox; el catálogo
+            lo refleja en menos de 5 minutos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El envío ya no está pendiente (`INVALID_STATE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/submissions/{submissionId}/reject:
+    post:
+      tags: [Dirección]
+      summary: Rechaza un envío con un motivo obligatorio
+      operationId: rejectSubmission
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SubmissionId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Un curso nuevo pasa a `rejected`; un cambio rechazado conserva los valores anteriores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El envío ya no está pendiente (`INVALID_STATE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT RS256 emitido por `auth`; el guard también comprueba la sesión en Redis
+  headers:
+    PublicCacheControl:
+      description: |
+        `public, max-age=30, s-maxage=60, stale-while-revalidate=120` (valores configurables).
+        Las respuestas autenticadas llevan `private, no-store`.
+      schema: { type: string }
+    CacheTag:
+      description: Etiquetas para la purga del borde (`catalog-list`, `course-<slug>`). Solo se emite con `CDN_PURGE_MODE=tag`
+      schema: { type: string }
+    XCache:
+      description: Acierto o fallo de la caché Redis del origen
+      schema: { type: string, enum: [HIT, MISS] }
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, maxLength: 120, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    SubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    ValidationError:
+      description: Entrada inválida (`VALIDATION_ERROR`, con `details` por campo)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin token válido o sesión cerrada
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: El rol, la propiedad del recurso o el correo sin verificar no permiten la acción
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: El recurso no existe o no es visible para quien consulta
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Conflicto de estado o de unicidad
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: Redis o la base de datos no responden. Reintentar luego
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples:
+                - VALIDATION_ERROR
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NOT_FOUND
+                - EMAIL_NOT_VERIFIED
+                - NOT_ENROLLED
+                - TOKEN_OUTDATED
+                - REVIEW_EXISTS
+                - INVALID_STATE
+                - COURSE_INCOMPLETE
+                - COURSE_LOCKED
+                - EDIT_CONFLICT
+                - CHANGE_ALREADY_PENDING
+                - SYLLABUS_HAS_ENROLLMENTS
+                - SERVICE_UNAVAILABLE
+            message: { type: string }
+            details: {}
+    Modality:
+      type: string
+      enum: [paid, free_limited]
+    CourseStatus:
+      type: string
+      enum: [draft, in_review, published, rejected]
+    SubmissionStatus:
+      type: string
+      enum: [pending, approved, rejected, withdrawn]
+    Category:
+      type: object
+      required: [id, slug, name, description]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, maxLength: 300 }
+    Rating:
+      type: object
+      required: [average, count]
+      properties:
+        average:
+          type: [number, 'null']
+          minimum: 1
+          maximum: 5
+          description: Un decimal; `null` si no hay reseñas visibles ("Sin valoraciones")
+        count: { type: integer, minimum: 0 }
+    AccessWindow:
+      type: object
+      required: [start, end, minProgressPct]
+      description: Solo en cursos `free_limited` (FR-008)
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        minProgressPct: { type: integer, minimum: 1, maximum: 100 }
+        state:
+          type: string
+          enum: [upcoming, open, closed]
+    CourseSummary:
+      type: object
+      required:
+        [
+          id,
+          slug,
+          title,
+          category,
+          teacher,
+          durationSeconds,
+          modality,
+          priceCents,
+          rating,
+          publishedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        teacher:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        durationSeconds: { type: integer, minimum: 0 }
+        modality: { $ref: '#/components/schemas/Modality' }
+        priceCents:
+          type: [integer, 'null']
+          description: Céntimos de PEN; `null` en cursos gratuitos
+        currency: { type: string, const: PEN }
+        accessWindow:
+          oneOf:
+            - { $ref: '#/components/schemas/AccessWindow' }
+            - { type: 'null' }
+        rating: { $ref: '#/components/schemas/Rating' }
+        publishedAt: { type: string, format: date-time }
+    CoursePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CourseSummary' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, description: Total de coincidencias }
+    Lesson:
+      type: object
+      required: [id, title, durationSeconds, position]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        durationSeconds: { type: integer, minimum: 1 }
+        position: { type: integer, minimum: 1 }
+    Section:
+      type: object
+      required: [id, title, position, lessons]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        position: { type: integer, minimum: 1 }
+        lessons:
+          type: array
+          items: { $ref: '#/components/schemas/Lesson' }
+    CourseDetail:
+      allOf:
+        - { $ref: '#/components/schemas/CourseSummary' }
+        - type: object
+          required: [description, sections, lessonCount]
+          properties:
+            description: { type: string }
+            lessonCount: { type: integer }
+            sections:
+              type: array
+              items: { $ref: '#/components/schemas/Section' }
+    Review:
+      type: object
+      required: [id, rating, comment, authorName, createdAt, editedAt]
+      properties:
+        id: { type: string, format: uuid }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        authorName: { type: string }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: [string, 'null'], format: date-time }
+        hidden:
+          type: boolean
+          description: Solo lo ven el autor y la Dirección
+        hiddenReason:
+          type: [string, 'null']
+          description: Solo lo ve la Dirección
+    ReviewPage:
+      type: object
+      required: [items, page, pageSize, total, rating]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Review' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        rating: { $ref: '#/components/schemas/Rating' }
+    ReviewInput:
+      type: object
+      required: [rating, comment]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 1, maxLength: 2000 }
+    CourseInput:
+      type: object
+      required: [title, categoryId]
+      properties:
+        title: { type: string, minLength: 5, maxLength: 160 }
+        description: { type: string, maxLength: 5000 }
+        categoryId: { type: string, format: uuid }
+        modality: { $ref: '#/components/schemas/Modality' }
+        priceCents:
+          {
+            type: integer,
+            minimum: 1,
+            description: Obligatorio y mayor que cero si `paid` al enviar a revisión,
+          }
+        accessStart: { type: string, format: date-time }
+        accessEnd: { type: string, format: date-time, description: Posterior a `accessStart` }
+        minProgressPct: { type: integer, minimum: 1, maximum: 100 }
+    CourseUpdate:
+      allOf:
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              description: Versión leída; si cambió, responde 409 `EDIT_CONFLICT`
+        - type: object
+          minProperties: 1
+          properties:
+            title: { type: string, minLength: 5, maxLength: 160 }
+            description: { type: string, maxLength: 5000 }
+            categoryId: { type: string, format: uuid }
+            modality: { $ref: '#/components/schemas/Modality' }
+            priceCents: { type: integer, minimum: 1 }
+            accessStart: { type: string, format: date-time }
+            accessEnd: { type: string, format: date-time }
+            minProgressPct: { type: integer, minimum: 1, maximum: 100 }
+    SyllabusInput:
+      type: object
+      required: [version, sections]
+      properties:
+        version: { type: integer }
+        sections:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [title, lessons]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: Si se informa, conserva la identidad de la sección
+              title: { type: string, minLength: 1, maxLength: 160 }
+              lessons:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [title, durationSeconds]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string, minLength: 1, maxLength: 160 }
+                    durationSeconds: { type: integer, minimum: 1, maximum: 86400 }
+    ChangeDecision:
+      type: object
+      required: [submissionId, status, decidedAt]
+      description: Última decisión de la Dirección sobre un cambio sensible (FR-013)
+      properties:
+        submissionId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [approved, rejected]
+        reason: { type: [string, 'null'], description: Motivo si fue rechazado }
+        decidedAt: { type: string, format: date-time }
+    PendingChange:
+      type: object
+      required: [submissionId, proposed, submittedAt]
+      properties:
+        submissionId: { type: string, format: uuid }
+        proposed:
+          type: object
+          description: Valores nuevos de los campos sensibles; los vigentes siguen en el curso
+          properties:
+            modality: { $ref: '#/components/schemas/Modality' }
+            priceCents: { type: [integer, 'null'] }
+            accessStart: { type: [string, 'null'], format: date-time }
+            accessEnd: { type: [string, 'null'], format: date-time }
+            minProgressPct: { type: [integer, 'null'] }
+        submittedAt: { type: string, format: date-time }
+    ManagedCourseSummary:
+      type: object
+      required: [id, slug, title, status, version, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/CourseStatus' }
+        version: { type: integer }
+        rejectionReason: { type: [string, 'null'] }
+        hasPendingChange: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    ManagedCourse:
+      allOf:
+        - { $ref: '#/components/schemas/ManagedCourseSummary' }
+        - type: object
+          properties:
+            description: { type: string }
+            category: { $ref: '#/components/schemas/Category' }
+            teacher:
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+            modality: { $ref: '#/components/schemas/Modality' }
+            priceCents: { type: [integer, 'null'] }
+            accessWindow:
+              oneOf:
+                - { $ref: '#/components/schemas/AccessWindow' }
+                - { type: 'null' }
+            durationSeconds: { type: integer }
+            rating: { $ref: '#/components/schemas/Rating' }
+            sections:
+              type: array
+              items: { $ref: '#/components/schemas/Section' }
+            lastChangeDecision:
+              oneOf:
+                - { $ref: '#/components/schemas/ChangeDecision' }
+                - { type: 'null' }
+            pendingChange:
+              oneOf:
+                - { $ref: '#/components/schemas/PendingChange' }
+                - { type: 'null' }
+            submissions:
+              type: array
+              description: Historial de revisiones (FR-021); solo en la vista de Dirección
+              items: { $ref: '#/components/schemas/Submission' }
+    Submission:
+      type: object
+      required: [id, courseId, kind, status, submittedBy, submittedAt]
+      properties:
+        id: { type: string, format: uuid }
+        courseId: { type: string, format: uuid }
+        courseTitle: { type: string }
+        teacherName: { type: string }
+        kind:
+          type: string
+          enum: [initial, change]
+        status: { $ref: '#/components/schemas/SubmissionStatus' }
+        proposed:
+          oneOf:
+            - { $ref: '#/components/schemas/PendingChange/properties/proposed' }
+            - { type: 'null' }
+        submittedBy: { type: string, format: uuid }
+        submittedAt: { type: string, format: date-time }
+        decidedBy: { type: [string, 'null'], format: uuid }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'] }
