@@ -3,22 +3,49 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Certificados",
+  "description": "Certificados con código y QR",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
-    "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "lint": "eslint src tests",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
+    "test:integration": "vitest run --project integration",
+    "test:integration:pgbouncer": "TEST_PGBOUNCER=1 vitest run --project integration",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/redis": "^12.2.2",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.10",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "jose": "^6.2.18",
+    "pino": "^10.4.0",
+    "prisma": "7.10.1",
+    "supertest": "^7.3.2",
+    "testcontainers": "^12.2.2",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1",
+    "@types/qrcode": "^1.5.5"
   },
   "dependencies": {
     "@eis/shared": "workspace:*",
-    "express": "^5.3.0"
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "^7.10.1",
+    "express": "^5.3.0",
+    "pg": "8.23.1",
+    "zod": "^4.6.7",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4"
   }
 }
