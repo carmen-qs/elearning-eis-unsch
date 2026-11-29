@@ -100,6 +100,7 @@ export class StubOutlines implements OutlineSource {
       courseId,
       slug: 'curso',
       title: 'Curso de prueba',
+      teacherId: '99999999-9999-4999-8999-999999999999',
       teacherName: 'Docente de prueba',
       minProgressPct,
       lessons: Array.from({ length: lessons }, (_, i) => ({
@@ -111,6 +112,10 @@ export class StubOutlines implements OutlineSource {
     };
     this.map.set(courseId, o);
     return o;
+  }
+  setTeacher(courseId: string, teacherId: string) {
+    const o = this.map.get(courseId);
+    if (o) o.teacherId = teacherId;
   }
   async get(courseId: string) {
     if (this.down) {

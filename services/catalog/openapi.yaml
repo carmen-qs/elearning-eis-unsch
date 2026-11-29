@@ -527,11 +527,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [courseId, slug, title, teacherName, minProgressPct, lessons]
+                required: [courseId, slug, title, teacherId, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
                   slug: { type: string }
                   title: { type: string }
+                  teacherId: { type: string, format: uuid }
                   teacherName: { type: string }
                   minProgressPct: { type: [integer, 'null'] }
                   lessons:

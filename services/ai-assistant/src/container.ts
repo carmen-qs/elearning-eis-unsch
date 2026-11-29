@@ -11,11 +11,15 @@ import type { RequestHandler } from 'express';
 import { CircuitBreaker } from './application/circuit-breaker.js';
 import type {
   CaptionsClient,
+  CourseOwners,
   EmbeddingProvider,
   LessonDirectory,
   LlmProvider,
 } from './application/ports/index.js';
 import { AskQuestionUseCase } from './application/use-cases/ask-question.js';
+import { FrequentQuestionsUseCase } from './application/use-cases/frequent-questions.js';
+import { HttpCourseOwners } from './infrastructure/catalog/http-course-owners.js';
+import { PrismaQuestionStats } from './infrastructure/prisma/question-stats.js';
 import { IngestTranscriptUseCase } from './application/use-cases/ingest-transcript.js';
 import { FakeEmbeddingProvider } from './infrastructure/ai/fake-embeddings.js';
 import { FakeLlmProvider } from './infrastructure/ai/fake-llm.js';
@@ -59,6 +63,7 @@ export interface ContainerOverrides {
   embeddings?: EmbeddingProvider;
   captions?: CaptionsClient;
   lessons?: LessonDirectory;
+  owners?: CourseOwners;
   breaker?: CircuitBreaker;
 }
 
@@ -132,9 +137,16 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     clock,
     logger,
   });
+  const frequent = new FrequentQuestionsUseCase({
+    stats: new PrismaQuestionStats(db),
+    owners:
+      overrides.owners ?? new HttpCourseOwners(config.catalogBaseUrl, config.internalApiToken),
+    clock,
+  });
   const routes: AiRouteDeps = {
     ask,
     ingest,
+    frequent,
     internalToken: config.internalApiToken,
     webhookSecret: config.captions.webhookSecret,
   };

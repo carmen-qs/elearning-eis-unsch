@@ -38,6 +38,7 @@ export class MemoryOutlines implements OutlineSource {
     const o: CourseOutline = {
       courseId,
       slug: 'curso',
+      teacherId: '99999999-9999-4999-8999-999999999999',
       title: 'Curso de prueba',
       teacherName: 'Docente de prueba',
       minProgressPct,

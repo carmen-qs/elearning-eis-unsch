@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import { requireRole, type AuthContext } from '@eis/shared';
 import { changeRole } from '../../application/use-cases/change-role.js';
 import type { Deps } from '../../application/use-cases/deps.js';
+import { getMetrics } from '../../application/use-cases/get-metrics.js';
 import { listSessions } from '../../application/use-cases/list-sessions.js';
 import { listSecurityEvents } from '../../application/use-cases/list-security-events.js';
 import { validate, validated } from '../middleware/validate.js';
@@ -30,6 +31,12 @@ export function adminRoutes(deps: Deps, { guard }: { guard: RequestHandler }): R
       res.json(toPublicUser(user));
     },
   );
+
+  r.get('/admin/metrics', ...director, async (_req, res) => {
+    const auth = res.locals['auth'] as AuthContext;
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await getMetrics(deps, { actorId: auth.sub }));
+  });
 
   r.get(
     '/security-events',

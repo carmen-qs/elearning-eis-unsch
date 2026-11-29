@@ -26,6 +26,7 @@ import {
   ListMyEnrollmentsUseCase,
   ListMyPurchasesUseCase,
 } from './application/use-cases/queries.js';
+import { GetMetricsUseCase } from './application/use-cases/get-metrics.js';
 import { ResolvePaymentUseCase } from './application/use-cases/resolve-payment.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { HttpCourseDirectory } from './infrastructure/catalog/http-course-directory.js';
@@ -36,6 +37,7 @@ import { PeriodicJob } from './infrastructure/jobs/periodic.js';
 import { OutboxRelay } from './infrastructure/outbox/outbox-relay.js';
 import { PrismaOutbox } from './infrastructure/outbox/prisma-outbox.js';
 import { createPrismaClient, type PurchasePrismaClient } from './infrastructure/prisma/client.js';
+import { PrismaMetricsReader } from './infrastructure/prisma/metrics-reader.js';
 import { PrismaPurchaseReader } from './infrastructure/prisma/purchase-reader.js';
 import { PrismaUnitOfWork } from './infrastructure/prisma/unit-of-work.js';
 import { RedisStreamEventPublisher } from './infrastructure/redis/event-publisher.js';
@@ -57,6 +59,7 @@ export interface Container {
     purchaseRoutes: PurchaseRouteDeps;
     enrollmentRoutes: EnrollmentRouteDeps;
     couponRoutes: CouponRouteDeps;
+    metrics: GetMetricsUseCase;
     resolve: ResolvePaymentUseCase;
     expire: ExpireFreeEnrollmentsUseCase;
   };
@@ -142,6 +145,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       list: new ListCouponsUseCase({ reader }),
       deactivate: new DeactivateCouponUseCase({ uow, clock }),
     },
+    metrics: new GetMetricsUseCase({ metrics: new PrismaMetricsReader(db), clock }),
     resolve,
     expire,
   };

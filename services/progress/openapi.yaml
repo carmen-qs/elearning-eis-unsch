@@ -91,6 +91,57 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /teacher/courses/{courseId}/stats:
+    get:
+      tags: [Progreso]
+      summary: Avance agregado de los estudiantes de un curso (docente dueño o Dirección)
+      description: Sin datos personales. Un curso ajeno responde 404.
+      operationId: getTeacherCourseStats
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Estadísticas del curso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseStats' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /admin/top-courses:
+    get:
+      tags: [Progreso]
+      summary: Cursos con más estudiantes activos en los últimos 30 días (Dirección)
+      operationId: getTopCourses
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Los 10 cursos con más estudiantes activos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [windowDays, items]
+                properties:
+                  windowDays: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [courseId, slug, title, learners, enrolled]
+                      properties:
+                        courseId: { type: string, format: uuid }
+                        slug: { type: [string, 'null'] }
+                        title: { type: [string, 'null'] }
+                        learners: { type: integer }
+                        enrolled: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -156,6 +207,37 @@ components:
             message: { type: string, description: En español }
             details: {}
             requestId: { type: string }
+    CourseStats:
+      type: object
+      required:
+        [
+          courseId,
+          title,
+          totalLessons,
+          enrolled,
+          learners,
+          completedCourse,
+          averageProgressPct,
+          lessons,
+        ]
+      properties:
+        courseId: { type: string, format: uuid }
+        title: { type: string }
+        totalLessons: { type: integer }
+        enrolled: { type: integer }
+        learners: { type: integer, description: Estudiantes con progreso }
+        completedCourse: { type: integer }
+        averageProgressPct: { type: integer, minimum: 0, maximum: 100 }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [lessonId, position, completed, started]
+            properties:
+              lessonId: { type: string, format: uuid }
+              position: { type: integer }
+              completed: { type: integer }
+              started: { type: integer }
     Playback:
       type: object
       required: [lessonId, url, embedUrl, expiresAt, resumePositionSeconds, completed]

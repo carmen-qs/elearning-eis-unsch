@@ -20,6 +20,8 @@ export interface CourseOutline {
   slug: string;
   /** Título y docente: los usa el servicio de certificados. */
   title: string;
+  /** Dueño del curso: el panel del docente solo muestra estadísticas de sus cursos. */
+  teacherId: string;
   teacherName: string;
   minProgressPct: number | null;
   lessons: OutlineLesson[];
@@ -132,4 +134,30 @@ export interface OutboxStore {
   markFailed(id: number, error: string, retryAt: Date): Promise<void>;
   oldestPendingAgeMs(now: Date): Promise<number | null>;
   deleteProcessedBefore(before: Date): Promise<number>;
+}
+
+export interface LessonStat {
+  lessonId: string;
+  /** Estudiantes que la completaron. */
+  completed: number;
+  /** Estudiantes que la empezaron (posición > 0). */
+  started: number;
+}
+export interface CourseStats {
+  enrolled: number;
+  learners: number;
+  completedCourse: number;
+  /** Avance medio de todos los inscritos (0–100; quienes no han empezado cuentan 0). */
+  averageProgressPct: number;
+  lessons: LessonStat[];
+}
+export interface TopCourse {
+  courseId: string;
+  learners: number;
+  enrolled: number;
+}
+/** Estadísticas agregadas: nunca identifican estudiantes. */
+export interface StatsReader {
+  courseStats(courseId: string, lessonIds: string[]): Promise<CourseStats>;
+  topCourses(since: Date, limit: number): Promise<TopCourse[]>;
 }

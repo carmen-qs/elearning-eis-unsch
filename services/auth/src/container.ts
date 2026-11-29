@@ -22,6 +22,7 @@ import {
   type Clients,
 } from './infrastructure/prisma/client.js';
 import { PrismaEmailTokenRepository } from './infrastructure/prisma/email-token-repository.js';
+import { PrismaMetricsReader } from './infrastructure/prisma/metrics-reader.js';
 import { PrismaRoleChangeRepository } from './infrastructure/prisma/role-change-repository.js';
 import {
   PrismaAuditLog,
@@ -78,6 +79,7 @@ export async function buildContainer(config: Config): Promise<Container> {
     geo: new GeoipLiteLocator(),
     roleChanges: new PrismaRoleChangeRepository(db),
     securityEvents: new PrismaSecurityEventRepository(db),
+    metrics: new PrismaMetricsReader(db),
     suspiciousWindowMs: config.suspiciousWindowMinutes * 60_000,
     maxActiveSessions: MAX_ACTIVE_SESSIONS,
     newId: randomUUID,

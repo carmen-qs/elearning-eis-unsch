@@ -46,6 +46,7 @@ export interface Harness {
   llm: FakeLlmProvider;
   captions: FakeCaptionsClient;
   videos: Map<string, { lessonId: string; courseId: string }>;
+  owners: Map<string, string>;
   db: AiPrismaClient;
   redis: Redis;
   redisUrl: string;
@@ -191,12 +192,14 @@ export async function startHarness(
   const llm = new FakeLlmProvider();
   const captions = new FakeCaptionsClient();
   const videos = new Map<string, { lessonId: string; courseId: string }>();
+  const owners = new Map<string, string>();
   const container = buildContainer(config, {
     jwks: createLocalJWKSet({ keys: [publicJwk] }),
     llm,
     captions,
     embeddings: new FakeEmbeddingProvider(),
     lessons: { byVideo: async (uid: string) => videos.get(uid) ?? null },
+    owners: { teacherOf: async (courseId: string) => owners.get(courseId) ?? null },
     breaker: new CircuitBreaker(5, 30_000),
   });
   const { db, redis } = container;
@@ -229,6 +232,7 @@ export async function startHarness(
     llm,
     captions,
     videos,
+    owners,
     db,
     redis,
     redisUrl,

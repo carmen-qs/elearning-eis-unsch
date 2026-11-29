@@ -4,6 +4,7 @@ import type { EmailSender } from '../ports/email-sender.js';
 import type { EmailTokenRepository } from '../ports/email-token-repository.js';
 import type { AppLogger } from '../ports/logger.js';
 import type { LoginThrottle } from '../ports/login-throttle.js';
+import type { MetricsReader } from '../ports/metrics-reader.js';
 import type { OpaqueTokens } from '../ports/opaque-tokens.js';
 import type { GeoLocator } from '../ports/geo-locator.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
@@ -38,6 +39,8 @@ export interface Deps {
   geo: GeoLocator;
   roleChanges: RoleChangeRepository;
   securityEvents: SecurityEventRepository;
+  /** Conteos para el panel de la Dirección (RF-21). */
+  metrics: MetricsReader;
   /** Ventana (ms) para considerar sospechosos los accesos desde países distintos (US6). */
   suspiciousWindowMs: number;
   /** Máximo de sesiones activas por cuenta (US3 lo fija en 2). */
