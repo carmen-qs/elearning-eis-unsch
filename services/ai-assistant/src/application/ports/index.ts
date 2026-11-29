@@ -97,3 +97,20 @@ export interface AnswerCache {
   get(key: string): Promise<CachedAnswer | null>;
   set(key: string, value: CachedAnswer): Promise<void>;
 }
+
+export interface FrequentQuestion {
+  lessonId: string;
+  question: string;
+  /** Veces que se hizo (mensajes). */
+  count: number;
+  /** Estudiantes distintos que la hicieron: solo se muestran las preguntas de 2 o más (privacidad). */
+  students: number;
+}
+export interface QuestionStats {
+  /** `courseId` ausente = todos los cursos (Dirección). */
+  frequent(input: { courseId?: string; since: Date; limit: number }): Promise<FrequentQuestion[]>;
+}
+/** Dueño del curso (API interna del catálogo); `null` si el curso no existe o no está publicado. */
+export interface CourseOwners {
+  teacherOf(courseId: string): Promise<string | null>;
+}

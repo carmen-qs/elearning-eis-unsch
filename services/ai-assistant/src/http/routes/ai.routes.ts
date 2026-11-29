@@ -6,11 +6,14 @@ import type { AskQuestionUseCase } from '../../application/use-cases/ask-questio
 import type { IngestTranscriptUseCase } from '../../application/use-cases/ingest-transcript.js';
 import { verifyStreamSignature } from '../../infrastructure/captions/webhook-signature.js';
 import { validate, validated } from '../middleware/validate.js';
-import { chatBody, ingestBody, lessonParams } from '../schemas/index.js';
+import { chatBody, courseParams, ingestBody, lessonParams } from '../schemas/index.js';
+
+import type { FrequentQuestionsUseCase } from '../../application/use-cases/frequent-questions.js';
 
 export interface AiRouteDeps {
   ask: AskQuestionUseCase;
   ingest: IngestTranscriptUseCase;
+  frequent: FrequentQuestionsUseCase;
   internalToken: string;
   webhookSecret: string;
 }
@@ -108,6 +111,37 @@ export function aiRoutes(deps: AiRouteDeps, guard: RequestHandler): Router {
       next(err);
     }
   });
+
+  // RF-22: preguntas frecuentes de un curso para su docente (o la Dirección); RF-21: todas, para la Dirección.
+  r.get(
+    '/teacher/courses/:courseId/frequent-questions',
+    noStore,
+    guard,
+    requireRole('teacher', 'director'),
+    validate({ params: courseParams }),
+    async (_req, res, next) => {
+      try {
+        const { courseId } = validated(res, 'params', courseParams);
+        const a = res.locals['auth'] as AuthContext;
+        res.json(await deps.frequent.forCourse({ userId: a.sub, role: a.role, courseId }));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+  r.get(
+    '/admin/frequent-questions',
+    noStore,
+    guard,
+    requireRole('director'),
+    async (_req, res, next) => {
+      try {
+        res.json(await deps.frequent.forAll());
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   return r;
 }
