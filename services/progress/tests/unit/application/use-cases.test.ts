@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DomainError } from '../../../src/domain/errors.js';
+import { CourseProgressUseCase } from '../../../src/application/use-cases/course-progress.js';
+import { FlushProgressUseCase } from '../../../src/application/use-cases/flush-progress.js';
+import { HeartbeatUseCase } from '../../../src/application/use-cases/heartbeat.js';
+import { PlaybackUseCase } from '../../../src/application/use-cases/playback.js';
+import { FakeVideoSigner } from '../../../src/infrastructure/video/fake-signer.js';
+import {
+  FakeClock,
+  MemoryAccess,
+  MemoryHeartbeats,
+  MemoryOutlines,
+  MemoryStore,
+  silentLogger,
+} from '../../support/fakes.js';
+
+const USER = randomUUID();
+const code = async (p: Promise<unknown>) => {
+  try {
+    await p;
+    return 'ok';
+  } catch (e) {
+    return e instanceof DomainError ? e.code : 'other:' + String(e);
+  }
+};
+
+function setup() {
+  const clock = new FakeClock();
+  const outlines = new MemoryOutlines();
+  const access = new MemoryAccess();
+  const heartbeats = new MemoryHeartbeats();
+  const store = new MemoryStore();
+  const course = outlines.add(4, 75);
+  access.grant(USER, course.courseId);
+  const playback = new PlaybackUseCase({
+    access,
+    outlines,
+    signer: new FakeVideoSigner(),
+    reader: store,
+    heartbeats,
+    clock,
+  });
+  const heartbeat = new HeartbeatUseCase({ access, outlines, heartbeats, clock });
+  const progress = new CourseProgressUseCase({ outlines, reader: store, heartbeats, clock });
+  const flush = new FlushProgressUseCase({
+    uow: store,
+    heartbeats,
+    outlines,
+    clock,
+    logger: silentLogger,
+  });
+  const beat = (lesson: number, pos: number, user = USER) =>
+    heartbeat.execute({
+      userId: user,
+      courseId: course.courseId,
+      lessonId: course.lessons[lesson]!.id,
+      positionSeconds: pos,
+    });
+  return {
+    clock,
+    outlines,
+    access,
+    heartbeats,
+    store,
+    course,
+    playback,
+    heartbeat,
+    progress,
+    flush,
+    beat,
+  };
+}
+
+describe('PlaybackUseCase', () => {
+  let s: ReturnType<typeof setup>;
+  beforeEach(() => {
+    s = setup();
+  });
+  const play = (lesson = 0, user = USER, courseId = s.course.courseId) =>
+    s.playback.execute({ userId: user, courseId, lessonId: s.course.lessons[lesson]!.id });
+
+  it('devuelve una URL firmada de 1 h y la posición de retoma', async () => {
+    const first = await play();
+    expect(first.resumePositionSeconds).toBe(0);
+    expect(new Date(first.expiresAt).getTime() - s.clock.now().getTime()).toBe(3_600_000);
+    expect(first.url).toContain('abcdef1234567890');
+    await s.beat(0, 200);
+    expect((await play()).resumePositionSeconds).toBe(200);
+  });
+  it('una clase completada vuelve a empezar', async () => {
+    await s.beat(0, 580);
+    expect((await play()).resumePositionSeconds).toBe(0);
+  });
+  it('sin acceso: NO_ACCESS; sin video: VIDEO_NOT_AVAILABLE; clase de otro curso: NOT_FOUND', async () => {
+    expect(await code(play(0, randomUUID()))).toBe('NO_ACCESS');
+    const noVideo = s.outlines.add(2, 75, null);
+    s.access.grant(USER, noVideo.courseId);
+    expect(
+      await code(
+        s.playback.execute({
+          userId: USER,
+          courseId: noVideo.courseId,
+          lessonId: noVideo.lessons[0]!.id,
+        }),
+      ),
+    ).toBe('VIDEO_NOT_AVAILABLE');
+    expect(
+      await code(
+        s.playback.execute({ userId: USER, courseId: s.course.courseId, lessonId: randomUUID() }),
+      ),
+    ).toBe('NOT_FOUND');
+    expect(
+      await code(
+        s.playback.execute({ userId: USER, courseId: randomUUID(), lessonId: randomUUID() }),
+      ),
+    ).toBe('NO_ACCESS');
+  });
+  it('catálogo o acceso caídos: SERVICE_UNAVAILABLE', async () => {
+    s.outlines.down = true;
+    expect(await code(play())).toBe('SERVICE_UNAVAILABLE');
+    s.outlines.down = false;
+    s.access.down = true;
+    expect(await code(play())).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('HeartbeatUseCase', () => {
+  it('recorta la posición, marca completada ≥ 90 % y no desmarca', async () => {
+    const s = setup();
+    expect(await s.beat(0, 100)).toBe('recorded');
+    await s.beat(0, 9999);
+    expect(s.heartbeats.recorded.at(-1)).toMatchObject({ positionSeconds: 600, completed: true });
+    await s.beat(0, 10);
+    expect(
+      (await s.heartbeats.overlay(USER, [s.course.lessons[0]!.id])).get(s.course.lessons[0]!.id),
+    ).toEqual({ positionSeconds: 10, completed: true });
+  });
+  it('rechaza sin acceso, clase ajena y Redis caído; limita sin perder la finalización', async () => {
+    const s = setup();
+    expect(await code(s.beat(0, 10, randomUUID()))).toBe('NO_ACCESS');
+    expect(
+      await code(
+        s.heartbeat.execute({
+          userId: USER,
+          courseId: s.course.courseId,
+          lessonId: randomUUID(),
+          positionSeconds: 1,
+        }),
+      ),
+    ).toBe('NOT_FOUND');
+    s.heartbeats.throttle = true;
+    expect(await s.beat(0, 10)).toBe('throttled');
+    expect(await s.beat(0, 560)).toBe('recorded'); // completa: nunca se limita
+    s.heartbeats.down = true;
+    expect(await code(s.beat(1, 10))).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('FlushProgressUseCase y CourseProgressUseCase', () => {
+  it('vuelca, ofrece el avance (incluso sin volcar) y emite course.completed una sola vez', async () => {
+    const s = setup();
+    await s.beat(0, 590);
+    await s.beat(1, 600);
+    // Antes del volcado ya se ve
+    const live = await s.progress.execute(USER, s.course.courseId);
+    expect(live).toMatchObject({ completedLessons: 2, progressPct: 50, courseCompleted: false });
+    expect(await s.flush.execute()).toEqual({ flushed: 2, completions: 0 });
+    expect(s.heartbeats.dirty.size).toBe(0);
+    await s.beat(2, 600); // 3 de 4 = 75 %
+    expect(await s.flush.execute()).toEqual({ flushed: 1, completions: 1 });
+    expect(s.store.events.map((e) => e.type)).toEqual(['course.completed']);
+    await s.beat(3, 600);
+    expect(await s.flush.execute()).toEqual({ flushed: 1, completions: 0 });
+    expect(s.store.events).toHaveLength(1);
+    expect(s.store.appended.length).toBe(4);
+    const done = await s.progress.execute(USER, s.course.courseId);
+    expect(done).toMatchObject({ progressPct: 100, courseCompleted: true });
+  });
+  it('un latido durante el volcado no se pierde (versión)', async () => {
+    const s = setup();
+    await s.beat(0, 100);
+    const claimed = await s.heartbeats.claimDirty(10);
+    await s.beat(0, 200); // llega mientras se vuelca
+    await s.heartbeats.ack(claimed);
+    expect(s.heartbeats.dirty.size).toBe(1);
+  });
+  it('sin temario no evalúa la finalización y progreso de un estudiante nuevo es 0', async () => {
+    const s = setup();
+    await s.beat(0, 600);
+    s.outlines.down = true;
+    expect(await s.flush.execute()).toEqual({ flushed: 1, completions: 0 });
+    s.outlines.down = false;
+    const fresh = await s.progress.execute(randomUUID(), s.course.courseId);
+    expect(fresh).toMatchObject({ progressPct: 0, completedLessons: 0, courseCompleted: false });
+    expect(await code(s.progress.execute(USER, randomUUID()))).toBe('NOT_FOUND');
+  });
+  it('sin Redis la consulta responde con lo volcado', async () => {
+    const s = setup();
+    await s.beat(0, 600);
+    await s.flush.execute();
+    s.heartbeats.down = true;
+    expect((await s.progress.execute(USER, s.course.courseId)).completedLessons).toBe(1);
+  });
+});

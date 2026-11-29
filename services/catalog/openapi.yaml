@@ -16,6 +16,7 @@ tags:
   - name: Docente
   - name: Dirección
   - name: Reseñas
+  - name: Interno
 paths:
   /health:
     get:
@@ -437,6 +438,84 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/lessons/{lessonId}/video:
+    put:
+      tags: [Docente]
+      summary: Asigna (o quita con null) el video de Cloudflare Stream de una clase
+      description: El UID nunca aparece en la API pública; lo usa el servicio de progreso.
+      operationId: setLessonVideo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - name: lessonId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [streamVideoUid]
+              additionalProperties: false
+              properties:
+                streamVideoUid:
+                  type: [string, 'null']
+                  pattern: '^[A-Za-z0-9]{8,64}$'
+      responses:
+        '204': { description: Video asignado }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: La clase no existe o el curso no es del docente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /internal/courses/{courseId}/outline:
+    get:
+      tags: [Interno]
+      summary: Temario de un curso publicado para otros servicios (no expuesto por el gateway)
+      description: Servicio a servicio con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404.
+      operationId: getInternalOutline
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Temario en orden de reproducción
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [courseId, slug, minProgressPct, lessons]
+                properties:
+                  courseId: { type: string, format: uuid }
+                  slug: { type: string }
+                  minProgressPct: { type: [integer, 'null'] }
+                  lessons:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, durationSeconds, position, videoUid]
+                      properties:
+                        id: { type: string, format: uuid }
+                        durationSeconds: { type: integer }
+                        position: { type: integer }
+                        videoUid: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Curso no publicado o recurso deshabilitado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /teacher/courses/{courseId}/syllabus:
     put:

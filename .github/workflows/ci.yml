@@ -43,6 +43,8 @@ jobs:
         run: pnpm --filter @eis/catalog prisma:generate
       - name: Generar el cliente de Prisma de purchase
         run: pnpm --filter @eis/purchase prisma:generate
+      - name: Generar el cliente de Prisma de progress
+        run: pnpm --filter @eis/progress prisma:generate
       - name: Pruebas unitarias con cobertura
         run: pnpm -r --if-present run test:coverage
       - name: Pruebas de integración (Testcontainers)

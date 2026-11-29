@@ -1,0 +1,60 @@
+// Esquema PostgreSQL "progress" (principio VI). Ver specs/004-reproduccion-progreso/data-model.md
+// `progress_events` es una tabla particionada por mes: se crea a mano en la migración.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["progress"]
+}
+
+model Enrollment {
+  userId    String    @map("user_id") @db.Uuid
+  courseId  String    @map("course_id") @db.Uuid
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([userId, courseId])
+  @@map("enrollments")
+  @@schema("progress")
+}
+
+model LessonProgress {
+  userId     String   @map("user_id") @db.Uuid
+  lessonId   String   @map("lesson_id") @db.Uuid
+  courseId   String   @map("course_id") @db.Uuid
+  positionS  Int      @map("position_s")
+  completed  Boolean  @default(false)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([userId, lessonId])
+  @@index([userId, courseId])
+  @@map("lesson_progress")
+  @@schema("progress")
+}
+
+model CourseCompletion {
+  userId      String   @map("user_id") @db.Uuid
+  courseId    String   @map("course_id") @db.Uuid
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  @@id([userId, courseId])
+  @@map("course_completions")
+  @@schema("progress")
+}
+
+model Outbox {
+  id          BigInt    @id @default(autoincrement())
+  kind        String    @db.VarChar(20)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+
+  @@map("outbox")
+  @@schema("progress")
+}

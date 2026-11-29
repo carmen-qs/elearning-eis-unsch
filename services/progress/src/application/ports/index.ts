@@ -1,0 +1,132 @@
+export interface Clock {
+  now(): Date;
+}
+
+export interface AppLogger {
+  info(obj: object, msg?: string): void;
+  warn(obj: object, msg?: string): void;
+  error(obj: object, msg?: string): void;
+}
+
+export interface OutlineLesson {
+  id: string;
+  durationSeconds: number;
+  position: number;
+  videoUid: string | null;
+}
+
+export interface CourseOutline {
+  courseId: string;
+  slug: string;
+  minProgressPct: number | null;
+  lessons: OutlineLesson[];
+}
+
+export class OutlineUnavailableError extends Error {
+  constructor() {
+    super('El catálogo no está disponible');
+    this.name = 'OutlineUnavailableError';
+  }
+}
+
+/** Temario del catálogo (API interna). `null` si el curso no existe o no está publicado. */
+export interface OutlineSource {
+  get(courseId: string): Promise<CourseOutline | null>;
+}
+
+export interface SignedPlayback {
+  url: string;
+  embedUrl: string;
+  expiresAt: Date;
+}
+
+/** Firma el acceso a un video de Cloudflare Stream. Nunca llama a la red. */
+export interface VideoSigner {
+  sign(videoUid: string, ttlSeconds: number, now: Date): Promise<SignedPlayback>;
+}
+
+export interface AccessStore {
+  /** Acceso vigente (inscripción sin vencer). Lanza si Redis y la base fallan. */
+  has(userId: string, courseId: string, now: Date): Promise<boolean>;
+}
+
+export interface Heartbeat {
+  userId: string;
+  courseId: string;
+  lessonId: string;
+  positionSeconds: number;
+  completed: boolean;
+}
+
+export interface DirtyEntry extends Heartbeat {
+  member: string;
+  version: number;
+  at: Date;
+}
+
+export interface HeartbeatStore {
+  /** `throttled` si ya hubo un latido de esta clase en los últimos 5 s (y no completa la clase). */
+  record(h: Heartbeat, now: Date): Promise<'recorded' | 'throttled'>;
+  /** Latidos aún no volcados (o ya volcados que siguen en Redis) de varias clases de un estudiante. */
+  overlay(
+    userId: string,
+    lessonIds: string[],
+  ): Promise<Map<string, { positionSeconds: number; completed: boolean }>>;
+  claimDirty(limit: number): Promise<DirtyEntry[]>;
+  /** Quita del conjunto de sucios los que no cambiaron de versión desde que se leyeron. */
+  ack(entries: DirtyEntry[]): Promise<void>;
+}
+
+export interface LessonProgressRow {
+  lessonId: string;
+  positionSeconds: number;
+  completed: boolean;
+}
+
+export interface DomainEvent {
+  type: 'course.completed';
+  occurredAt: string;
+  requestId: string;
+  payload: Record<string, unknown>;
+}
+
+export interface Tx {
+  /** UPSERT por lote; `completed` es pegajoso. */
+  upsertProgress(rows: DirtyEntry[], now: Date): Promise<void>;
+  appendEvents(rows: DirtyEntry[], now: Date): Promise<void>;
+  completedCount(userId: string, courseId: string, lessonIds: string[]): Promise<number>;
+  /** `true` si es la primera vez (la fila no existía). */
+  markCourseCompleted(userId: string, courseId: string, now: Date): Promise<boolean>;
+  outbox: { add(events: DomainEvent[]): Promise<void> };
+}
+
+export interface UnitOfWork {
+  run<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+export interface ProgressReader {
+  lessonProgress(userId: string, courseId: string): Promise<LessonProgressRow[]>;
+  enrollmentExpiry(
+    userId: string,
+    courseId: string,
+  ): Promise<{ exists: boolean; expiresAt: Date | null }>;
+}
+
+export interface EventPublisher {
+  publish(event: DomainEvent): Promise<void>;
+}
+
+export interface OutboxRow {
+  id: number;
+  attempts: number;
+  createdAt: Date;
+  payload: DomainEvent;
+}
+
+export interface OutboxStore {
+  claim(limit: number, leaseMs: number, now: Date): Promise<OutboxRow[]>;
+  markProcessed(id: number, now: Date): Promise<void>;
+  markFailed(id: number, error: string, retryAt: Date): Promise<void>;
+  oldestPendingAgeMs(now: Date): Promise<number | null>;
+  deleteProcessedBefore(before: Date): Promise<number>;
+}

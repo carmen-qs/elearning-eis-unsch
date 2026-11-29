@@ -2,17 +2,15 @@
 
 ## Estado actual
 
-- **Spec en curso**: 003-compra-inscripcion (rama `003-compra-inscripcion`). Todas las tareas
-  (T001–T040) hechas; falta la PR y su CI.
-- **Último commit de código**: ver `git log` de la rama (fases: base y compra idempotente, inscripción
-  gratuita/cupones/historial, proyección en catalog, contrato y pulido).
-- **Pruebas**: purchase unit 56/56 (cobertura 83 % líneas), integración 46/46 (también con
-  `TEST_PGBOUNCER=1`); catalog integración 191/191.
-- **Siguiente paso**: abrir la PR de 003, esperar CI, fusionar y seguir con la spec 004 (progreso).
+- **Spec en curso**: 004-reproduccion-progreso (rama `004-reproduccion-progreso`). Todas las tareas
+  hechas; falta la PR y su CI.
+- **Pruebas**: progress unit 22/22 (cobertura 97 %), integración 19/19 (también con `TEST_PGBOUNCER=1`);
+  catalog integración 195/195 (un test de outbox por arriendo es sensible al tiempo bajo carga: pasa aislado).
+- **Siguiente paso**: PR de 004, esperar CI, fusionar y seguir con la spec 005 (certificados).
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -27,6 +25,16 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 004 (progress)
+
+- Catálogo ganó: columna `lessons.stream_video_uid`, `PUT /teacher/courses/{id}/lessons/{id}/video` y el
+  endpoint interno `GET /internal/courses/{id}/outline` (token `INTERNAL_API_TOKEN`; nginx lo bloquea).
+- DA-001 a DA-008 en `specs/004-reproduccion-progreso/spec.md`; ADR-018 (latidos en Redis, volcado por lotes).
+- Pendiente con credenciales reales: probar `CloudflareStreamSigner` contra un video real de Cloudflare Stream
+  (el firmante genera el JWT RS256 documentado y se verifica en pruebas con una llave RSA de prueba).
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Notas: el token firmado contiene el UID (inherente a
+  Cloudflare); el acceso se evalúa contra la hora actual en cada latido, por lo que el cierre gratuito es inmediato.
 
 ## Decisiones autónomas (spec 003)
 

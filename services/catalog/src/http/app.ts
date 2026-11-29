@@ -5,6 +5,7 @@ import { createCacheHeaders } from './middleware/cache-headers.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
 import { reviewRoutes } from './routes/reviews.routes.js';
 import { directorRoutes } from './routes/director.routes.js';
+import { lessonVideoRoutes } from './routes/lessons.routes.js';
 import { teacherRoutes } from './routes/teacher.routes.js';
 import { publicRoutes } from './routes/public.routes.js';
 
@@ -17,6 +18,7 @@ export function createApp({
   teacherDeps,
   directorDeps,
   reviewDeps,
+  lessonVideos,
   auth,
   config,
 }: Pick<
@@ -27,6 +29,7 @@ export function createApp({
   | 'teacherDeps'
   | 'directorDeps'
   | 'reviewDeps'
+  | 'lessonVideos'
   | 'auth'
   | 'config'
 >): Express {
@@ -66,6 +69,13 @@ export function createApp({
   app.use(publicRoutes(publicDeps, cacheHeaders));
   app.use(teacherRoutes(teacherDeps, { guard: auth.guard, headers: cacheHeaders }));
   app.use(reviewRoutes(reviewDeps, { guard: auth.guard, headers: cacheHeaders }));
+  app.use(
+    lessonVideoRoutes(lessonVideos, {
+      guard: auth.guard,
+      headers: cacheHeaders,
+      internalToken: config.internalApiToken,
+    }),
+  );
   app.use(directorRoutes(directorDeps, { guard: auth.guard, headers: cacheHeaders }));
 
   app.use(notFoundHandler);
