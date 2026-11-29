@@ -53,8 +53,13 @@ function layout(
 /** Plantillas en español (RF-20). Funciones puras: el mismo dato siempre da el mismo correo. */
 /** Sin saltos de línea ni caracteres de control: el asunto nunca puede inyectar cabeceras. */
 const oneLine = (s: string) =>
-  s
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+  [...s]
+    .map((ch) => {
+      const c = ch.codePointAt(0) as number;
+      return c < 0x20 || c === 0x7f || c === 0x2028 || c === 0x2029 ? ' ' : ch;
+    })
+    .join('')
+    .replace(/ {2,}/g, ' ')
     .trim()
     .slice(0, 200);
 
