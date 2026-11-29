@@ -1,1 +1,55 @@
 @import 'tailwindcss';
+
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --brand: #1e3a8a;
+  --brand-soft: #e0e7ff;
+  --line: #cbd5e1;
+  --danger: #b91c1c;
+  --ok: #166534;
+}
+
+body {
+  color: var(--ink);
+  background: #f8fafc;
+}
+
+/* Foco siempre visible (WCAG 2.4.7) */
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #e2e8f0, #f1f5f9, #e2e8f0);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 6px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
