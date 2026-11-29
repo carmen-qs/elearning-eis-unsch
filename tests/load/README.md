@@ -125,3 +125,17 @@ puertos efímeros; además `worker_connections` estaba en 1 024. Se corrigió en
   no exista) y `nginx.conf` con `worker_connections 8192`.
 - `X-Forwarded-For` y `X-Real-IP` siguen **sobrescritos** con la IP de la conexión (ver
   `infra/README.md`, "IP real del cliente").
+
+## purchase: compras idempotentes (`purchase.js`)
+
+Valida SC-001 (un intento nunca cobra dos veces) y SC-005 (p95 < 1 s sin contar la pasarela real).
+Usa la pasarela falsa (`PAYMENT_GATEWAY=fake`) y un límite de tasa alto (`PURCHASE_RATE_LIMIT=100000`).
+
+```bash
+DIRECT_URL=postgresql://eis:***@localhost:5432/eis node services/auth/scripts/seed-load-users.mjs 500
+ALLOW_LOAD_SEED=true DIRECT_URL=postgresql://eis:***@localhost:5432/eis node services/catalog/scripts/seed-load-courses.mjs 500
+k6 run -e BASE_URL=http://localhost:8080/api/purchase tests/load/purchase.js
+```
+
+Variables: `BASE_URL`, `AUTH_URL`, `USERS` (500), `RATE` (100 por segundo), `DURATION` (`60s`),
+`LOAD_PASSWORD`. Umbrales: p95 < 1 s, `double_charge` = 0, `replay_ok` > 99 %, sin 5xx.

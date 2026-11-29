@@ -60,3 +60,7 @@ real_ip_recursive off;
   para tomar la IP real y descartar lo que haya puesto el cliente.
 - Cada salto adicional de confianza (otro balanceador, CDN) suma 1 a `TRUSTED_PROXY_HOPS`. Confiar
   en más saltos de los que existen vuelve a permitir la falsificación.
+
+## purchase
+
+El gateway enruta `/api/purchase/` al servicio `purchase` (puerto 3003) con conexiones persistentes, igual que auth y catalog. Con el perfil `apps`, `PAYMENT_GATEWAY=fake` y `ALLOW_FAKE_GATEWAY=true` son los valores de desarrollo; para Culqi en modo integración define las llaves solo en tu `.env` local.

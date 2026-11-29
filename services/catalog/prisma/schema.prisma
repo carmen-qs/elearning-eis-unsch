@@ -199,3 +199,16 @@ model Outbox {
   @@map("outbox")
   @@schema("catalog")
 }
+
+// Proyección de `enrollment.created` / `enrollment.expired` (stream purchase:events).
+model Enrollment {
+  userId    String    @map("user_id") @db.Uuid
+  courseId  String    @map("course_id") @db.Uuid
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([userId, courseId])
+  @@index([courseId])
+  @@map("enrollments")
+  @@schema("catalog")
+}

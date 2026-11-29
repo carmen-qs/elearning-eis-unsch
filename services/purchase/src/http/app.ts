@@ -1,19 +1,76 @@
 import express, { type Express } from 'express';
-import { createErrorMiddleware, createLogger, notFoundHandler } from '@eis/shared';
+import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import { WebhookAuthError } from '../application/ports/index.js';
+import type { Container } from '../container.js';
+import { mapDomainErrors } from './middleware/domain-errors.js';
+import { couponRoutes } from './routes/coupons.routes.js';
+import { enrollmentRoutes } from './routes/enrollments.routes.js';
+import { purchaseRoutes } from './routes/purchase.routes.js';
 
 export const SERVICE_NAME = 'purchase';
 
-export function createApp(): Express {
-  const logger = createLogger(SERVICE_NAME);
+export function createApp({
+  logger,
+  health,
+  deps,
+  auth,
+}: Pick<Container, 'logger' | 'health' | 'deps' | 'auth'>): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json());
-
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME });
+  app.use(createRequestId({ logger }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
   });
 
+  // Webhook: cuerpo crudo (la firma se calcula sobre los bytes exactos) y sin JWT.
+  app.post(
+    '/webhooks/payment',
+    express.raw({ type: '*/*', limit: '64kb' }),
+    async (req, res, next) => {
+      try {
+        const headers: Record<string, string | undefined> = {};
+        for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v[0] : v;
+        const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        await deps.resolve.handleWebhook(raw, headers);
+        res.json({ received: true });
+      } catch (err) {
+        if (err instanceof WebhookAuthError) {
+          return next(new AppError('No se pudo autenticar el aviso', 401, 'UNAUTHORIZED'));
+        }
+        next(err);
+      }
+    },
+  );
+
+  app.use(express.json({ limit: '16kb' }));
+
+  app.get('/health', async (_req, res, next) => {
+    try {
+      await health();
+      res.json({ status: 'ok', service: SERVICE_NAME });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'health: dependencia caída',
+      );
+      res.setHeader('Retry-After', '5');
+      next(
+        new AppError(
+          'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
+          503,
+          'SERVICE_UNAVAILABLE',
+        ),
+      );
+    }
+  });
+
+  app.use(purchaseRoutes(deps.purchaseRoutes, auth.guard));
+  app.use(enrollmentRoutes(deps.enrollmentRoutes, auth.guard));
+  app.use(couponRoutes(deps.couponRoutes, auth.guard));
+
   app.use(notFoundHandler);
+  app.use(mapDomainErrors);
   app.use(createErrorMiddleware(logger));
   return app;
 }

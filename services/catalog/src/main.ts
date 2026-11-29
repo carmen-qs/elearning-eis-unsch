@@ -8,6 +8,7 @@ const { logger } = container;
 
 // ADR-016: cada instancia corre un relé; el arriendo de filas evita el trabajo duplicado.
 container.relay.start();
+container.enrollmentConsumer?.start();
 
 const server = createApp(container).listen(config.port, () => {
   logger.info({ port: config.port }, 'servicio iniciado');

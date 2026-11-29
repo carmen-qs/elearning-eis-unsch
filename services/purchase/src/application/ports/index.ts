@@ -1,0 +1,269 @@
+import type { EnrollmentType } from '../../domain/enrollment.js';
+import type { PaymentStatus } from '../../domain/payment.js';
+
+export interface Clock {
+  now(): Date;
+}
+
+export interface AppLogger {
+  info(obj: object, msg?: string): void;
+  warn(obj: object, msg?: string): void;
+  error(obj: object, msg?: string): void;
+}
+
+// ---------------------------------------------------------------- pasarela de pago
+
+export interface ChargeRequest {
+  /** Id del pago: referencia única que permite recuperar un cargo de resultado desconocido. */
+  reference: string;
+  amountCents: number;
+  currency: 'PEN';
+  /** Token de la pasarela (tarjeta o Yape). Nunca se guarda ni se registra. */
+  token: string;
+  email: string;
+  description: string;
+}
+
+export interface ChargeResult {
+  status: 'approved' | 'rejected' | 'pending';
+  chargeId: string | null;
+  /** Motivo en español cuando `status = rejected`. */
+  reason?: string;
+}
+
+/** La pasarela no respondió o falló de forma transitoria: el resultado del cargo es desconocido. */
+export class GatewayUnavailableError extends Error {
+  constructor(message = 'La pasarela de pago no respondió') {
+    super(message);
+    this.name = 'GatewayUnavailableError';
+  }
+}
+
+/** El aviso de la pasarela no pudo autenticarse. */
+export class WebhookAuthError extends Error {
+  constructor() {
+    super('Firma del aviso inválida');
+    this.name = 'WebhookAuthError';
+  }
+}
+
+export interface PaymentGateway {
+  readonly name: 'culqi' | 'fake';
+  /** Lanza `GatewayUnavailableError` si el resultado es desconocido (timeout, 5xx, red). */
+  charge(req: ChargeRequest): Promise<ChargeResult>;
+  /** Busca el cargo por su referencia; `null` si la pasarela no tiene ninguno. */
+  lookup(reference: string): Promise<ChargeResult | null>;
+  /** Autentica el aviso y devuelve la referencia afectada; lanza `WebhookAuthError` si no es auténtico. */
+  verifyWebhook(
+    rawBody: Buffer,
+    headers: Record<string, string | undefined>,
+  ): { reference: string } | null;
+}
+
+// ---------------------------------------------------------------- catálogo
+
+export interface CourseInfo {
+  id: string;
+  slug: string;
+  title: string;
+  modality: 'paid' | 'free_limited';
+  priceCents: number | null;
+  accessWindow: { start: Date; end: Date } | null;
+}
+
+export class CourseDirectoryUnavailableError extends Error {
+  constructor() {
+    super('El catálogo no está disponible');
+    this.name = 'CourseDirectoryUnavailableError';
+  }
+}
+
+export interface CourseDirectory {
+  /** `null` si el curso no existe o no está publicado. Lanza `CourseDirectoryUnavailableError`. */
+  getBySlug(slug: string): Promise<CourseInfo | null>;
+}
+
+// ---------------------------------------------------------------- Redis
+
+export interface StoredResponse {
+  status: number;
+  body: unknown;
+}
+
+export type IdempotencyRecord =
+  | { state: 'processing'; fingerprint: string }
+  | { state: 'completed'; fingerprint: string; response: StoredResponse };
+
+export interface IdempotencyStore {
+  /** `SET NX`: `acquired` si la clave era nueva; si no, el registro existente. Lanza si Redis falla. */
+  reserve(
+    userId: string,
+    key: string,
+    fingerprint: string,
+  ): Promise<{ kind: 'acquired' } | { kind: 'existing'; record: IdempotencyRecord }>;
+  complete(
+    userId: string,
+    key: string,
+    fingerprint: string,
+    response: StoredResponse,
+  ): Promise<void>;
+  /** Libera la clave (el intento falló antes de cualquier cobro). */
+  release(userId: string, key: string): Promise<void>;
+}
+
+export interface RateLimiter {
+  /** `scope` separa los contadores (compra, cotización…). */
+  hit(userId: string, scope?: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+}
+
+// ---------------------------------------------------------------- persistencia
+
+export interface PaymentRecord {
+  id: string;
+  userId: string;
+  courseId: string;
+  courseSlug: string;
+  currency: 'PEN';
+  originalAmountCents: number;
+  amountCents: number;
+  couponId: string | null;
+  couponCode: string | null;
+  gateway: string;
+  gatewayChargeId: string | null;
+  status: PaymentStatus;
+  rejectReason: string | null;
+  idempotencyKey: string;
+  requestFingerprint: string;
+  couponReleased: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface EnrollmentRecord {
+  id: string;
+  userId: string;
+  courseId: string;
+  courseSlug: string;
+  type: EnrollmentType;
+  paymentId: string | null;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
+export interface CouponRecord {
+  id: string;
+  code: string;
+  discountPct: number;
+  validFrom: Date;
+  validUntil: Date;
+  maxUses: number;
+  usedCount: number;
+  active: boolean;
+  createdAt: Date;
+}
+
+export type InsertPaymentResult = 'inserted' | 'idempotency_conflict' | 'pending_exists';
+
+export interface PaymentWriter {
+  insert(p: Omit<PaymentRecord, 'couponCode' | 'updatedAt'>): Promise<InsertPaymentResult>;
+  findByKey(userId: string, key: string): Promise<PaymentRecord | null>;
+  /** `SELECT ... FOR UPDATE`. */
+  lock(id: string): Promise<PaymentRecord | null>;
+  /** Solo desde PENDING. */
+  resolve(
+    id: string,
+    to: {
+      status: Exclude<PaymentStatus, 'PENDING'>;
+      chargeId?: string | null;
+      reason?: string | null;
+    },
+    now: Date,
+  ): Promise<void>;
+  markCouponReleased(id: string): Promise<void>;
+  /** Pendientes con más de `olderThan` de antigüedad, arrendados con `SKIP LOCKED`. */
+  claimPendingIds(olderThan: Date, limit: number): Promise<string[]>;
+}
+
+export interface EnrollmentWriter {
+  find(userId: string, courseId: string): Promise<EnrollmentRecord | null>;
+  /** `false` si ya existía (único usuario-curso). */
+  insert(e: EnrollmentRecord): Promise<boolean>;
+  /** Marca y devuelve las gratuitas vencidas aún no notificadas (`SKIP LOCKED`). */
+  claimExpired(now: Date, limit: number): Promise<EnrollmentRecord[]>;
+}
+
+export type ReserveCouponResult =
+  { ok: true; coupon: CouponRecord } | { ok: false; problem: string };
+
+export interface CouponWriter {
+  /** Incremento atómico de usos con todas las condiciones en una sola sentencia. */
+  reserve(code: string, now: Date): Promise<ReserveCouponResult>;
+  release(couponId: string): Promise<void>;
+  insert(c: CouponRecord & { createdBy: string }): Promise<'inserted' | 'duplicate'>;
+  deactivate(id: string, by: string, now: Date): Promise<CouponRecord | null>;
+}
+
+export interface DomainEvent {
+  type: 'enrollment.created' | 'enrollment.expired' | 'payment.confirmed';
+  occurredAt: string;
+  requestId: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AuditEntry {
+  actorId: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  data?: Record<string, unknown>;
+}
+
+export interface Tx {
+  /** Candado de asesoría de la transacción por (usuario, curso): serializa compras y cierres de pago. */
+  lockUserCourse(userId: string, courseId: string): Promise<void>;
+  payments: PaymentWriter;
+  enrollments: EnrollmentWriter;
+  coupons: CouponWriter;
+  audit: { record(e: AuditEntry): Promise<void> };
+  outbox: { add(events: DomainEvent[]): Promise<void> };
+}
+
+export interface UnitOfWork {
+  run<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
+}
+
+export interface Page<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface PurchaseReader {
+  listPayments(userId: string, page: number, pageSize: number): Promise<Page<PaymentRecord>>;
+  getPayment(userId: string, id: string): Promise<PaymentRecord | null>;
+  getPaymentById(id: string): Promise<PaymentRecord | null>;
+  listEnrollments(userId: string): Promise<EnrollmentRecord[]>;
+  findEnrollment(userId: string, courseId: string): Promise<EnrollmentRecord | null>;
+  listCoupons(page: number, pageSize: number): Promise<Page<CouponRecord>>;
+  findCouponByCode(code: string): Promise<CouponRecord | null>;
+}
+
+export interface EventPublisher {
+  publish(event: DomainEvent): Promise<void>;
+}
+
+export interface OutboxRow {
+  id: number;
+  attempts: number;
+  createdAt: Date;
+  payload: DomainEvent;
+}
+
+export interface OutboxStore {
+  claim(limit: number, leaseMs: number, now: Date): Promise<OutboxRow[]>;
+  markProcessed(id: number, now: Date): Promise<void>;
+  markFailed(id: number, error: string, retryAt: Date): Promise<void>;
+  oldestPendingAgeMs(now: Date): Promise<number | null>;
+  deleteProcessedBefore(before: Date): Promise<number>;
+}
