@@ -1,10 +1,13 @@
 openapi: 3.1.0
 info:
   title: progress
-  description: Progreso del estudiante
-  version: 0.1.0
+  description: Reproducción de clases con URL firmada y progreso del estudiante
+  version: 0.2.0
 servers:
   - url: /api/progress
+tags:
+  - name: Reproducción
+  - name: Progreso
 paths:
   /health:
     get:
@@ -21,3 +24,183 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: progress }
+
+  /playback/courses/{courseId}/lessons/{lessonId}:
+    post:
+      tags: [Reproducción]
+      summary: URL firmada de 1 hora para reproducir una clase (solo inscritos)
+      operationId: playLesson
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/LessonId' }
+      responses:
+        '200':
+          description: URL firmada y posición de retoma
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Playback' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: La clase aún no tiene video (`VIDEO_NOT_AVAILABLE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /progress/heartbeat:
+    post:
+      tags: [Progreso]
+      summary: Registra la posición de reproducción (cada 15 s)
+      description: Escribe solo en Redis. Un latido de la misma clase dentro de 5 s se acepta sin efecto, salvo el que completa la clase.
+      operationId: heartbeat
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Heartbeat' }
+      responses:
+        '204': { description: Registrado }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /progress/courses/{courseId}:
+    get:
+      tags: [Progreso]
+      summary: Estado de cada clase y avance del curso
+      operationId: getCourseProgress
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Progreso (incluye latidos aún no volcados)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseProgress' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LessonId:
+      name: lessonId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    ValidationError:
+      description: Entrada inválida (`VALIDATION_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin token válido
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol insuficiente o sin acceso vigente al curso (`FORBIDDEN`, `NO_ACCESS`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: El curso o la clase no existe o no está publicado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Redis o el catálogo no disponibles (`SERVICE_UNAVAILABLE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples:
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - VALIDATION_ERROR
+                - NOT_FOUND
+                - NO_ACCESS
+                - VIDEO_NOT_AVAILABLE
+                - SERVICE_UNAVAILABLE
+            message: { type: string, description: En español }
+            details: {}
+            requestId: { type: string }
+    Playback:
+      type: object
+      required: [lessonId, url, embedUrl, expiresAt, resumePositionSeconds, completed]
+      properties:
+        lessonId: { type: string, format: uuid }
+        url: { type: string, format: uri, description: Manifiesto HLS firmado }
+        embedUrl: { type: string, format: uri, description: Reproductor incrustable firmado }
+        expiresAt: { type: string, format: date-time }
+        resumePositionSeconds: { type: integer, minimum: 0 }
+        completed: { type: boolean }
+    Heartbeat:
+      type: object
+      required: [courseId, lessonId, positionSeconds]
+      additionalProperties: false
+      properties:
+        courseId: { type: string, format: uuid }
+        lessonId: { type: string, format: uuid }
+        positionSeconds: { type: number, minimum: 0, maximum: 86400 }
+    CourseProgress:
+      type: object
+      required:
+        [
+          courseId,
+          totalLessons,
+          completedLessons,
+          progressPct,
+          minProgressPct,
+          courseCompleted,
+          lessons,
+        ]
+      properties:
+        courseId: { type: string, format: uuid }
+        totalLessons: { type: integer, minimum: 0 }
+        completedLessons: { type: integer, minimum: 0 }
+        progressPct: { type: integer, minimum: 0, maximum: 100 }
+        minProgressPct: { type: [integer, 'null'] }
+        courseCompleted: { type: boolean }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [lessonId, position, durationSeconds, positionSeconds, completed]
+            properties:
+              lessonId: { type: string, format: uuid }
+              position: { type: integer, minimum: 1 }
+              durationSeconds: { type: integer, minimum: 0 }
+              positionSeconds: { type: integer, minimum: 0 }
+              completed: { type: boolean }

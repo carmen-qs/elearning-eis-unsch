@@ -175,6 +175,26 @@ services:
     environment:
       <<: *app-env
       PORT: '3004'
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL_INTERNAL:-http://auth:3001/.well-known/jwks.json}
+      CATALOG_BASE_URL: ${CATALOG_BASE_URL_INTERNAL:-http://catalog:3002}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      VIDEO_SIGNER: ${VIDEO_SIGNER:-fake}
+      ALLOW_FAKE_VIDEO: ${ALLOW_FAKE_VIDEO:-true}
+      CLOUDFLARE_STREAM_CUSTOMER_CODE: ${CLOUDFLARE_STREAM_CUSTOMER_CODE:-}
+      CLOUDFLARE_STREAM_KEY_ID: ${CLOUDFLARE_STREAM_KEY_ID:-}
+      CLOUDFLARE_STREAM_PRIVATE_KEY: ${CLOUDFLARE_STREAM_PRIVATE_KEY:-}
+      PLAYBACK_TTL_SECONDS: ${PLAYBACK_TTL_SECONDS:-3600}
+      FLUSH_INTERVAL_MS: ${FLUSH_INTERVAL_MS:-30000}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3004/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
 
   certificate:
     <<: *app

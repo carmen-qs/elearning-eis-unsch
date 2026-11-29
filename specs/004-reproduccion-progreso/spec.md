@@ -11,7 +11,7 @@
 ## Decisiones autónomas
 
 - **DA-001 Inscripción por proyección propia.** El servicio no consulta a `purchase`: mantiene `progress.enrollments` alimentada por `purchase:events` (grupo `progress`), igual que el catálogo. Motivo: comunicación por mensajería (constitución), y el latido no puede depender de otra API.
-- **DA-002 Temario por el endpoint interno del catálogo.** Duración, orden y UID de video de cada clase salen de `GET /internal/courses/{courseId}/outline` (token de servicio), con copia de 5 min en Redis. El UID del video nunca llega al navegador: solo la URL firmada. Motivo: el catálogo público no expone el UID.
+- **DA-002 Temario por el endpoint interno del catálogo.** Duración, orden y UID de video de cada clase salen de `GET /internal/courses/{courseId}/outline` (token de servicio), con copia de 5 min en Redis. El UID del video no se expone por sí solo: el navegador solo recibe la URL firmada (el token firmado lo contiene, como exige Cloudflare Stream, y sin el token el UID no sirve). Motivo: el catálogo público no expone el UID.
 - **DA-003 Clase completada al ≥ 90 %.** `posición ≥ 0.9 × duración`; es pegajosa (una vez completada no se desmarca aunque el estudiante retroceda).
 - **DA-004 Avance del curso = clases completadas / total de clases** (entero 0–100). El curso se considera terminado con `avance ≥ minProgressPct` del curso (si el curso no define porcentaje, 100 %). Se emite `course.completed` una sola vez por (estudiante, curso).
 - **DA-005 Latidos en Redis y volcado cada 30 s.** El latido (`POST /progress/heartbeat`) solo escribe en Redis; un trabajo periódico vuelca por lotes a PostgreSQL (UPSERT) y registra eventos de progreso en una tabla particionada por mes. Un fallo del proceso pierde, como máximo, los últimos ~30 s de posición, nunca una clase completada ya volcada.
@@ -77,7 +77,7 @@ El estudiante ve, por curso, el estado de cada clase y el porcentaje de avance. 
 - **FR-006**: El sistema MUST calcular el avance del curso y emitir `course.completed` una sola vez al alcanzar el mínimo.
 - **FR-007**: El sistema MUST mantener su proyección de inscripciones desde `purchase:events` y cerrar el acceso al vencer la gratuita.
 - **FR-008**: El sistema MUST registrar eventos de progreso en una tabla particionada por mes y crear las particiones futuras automáticamente.
-- **FR-009**: El adaptador de video MUST ser un puerto (`VideoSigner`) con adaptador de Cloudflare Stream (configurable) y adaptador falso; el UID del video nunca sale del servidor.
+- **FR-009**: El adaptador de video MUST ser un puerto (`VideoSigner`) con adaptador de Cloudflare Stream (configurable) y adaptador falso; el navegador nunca recibe el UID suelto: solo la URL firmada.
 - **FR-010**: Errores y mensajes MUST estar en español; `openapi.yaml` actualizado; sin estado en la instancia; `GET /health`.
 
 ### Key Entities

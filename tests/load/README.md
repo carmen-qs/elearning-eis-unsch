@@ -139,3 +139,10 @@ k6 run -e BASE_URL=http://localhost:8080/api/purchase tests/load/purchase.js
 
 Variables: `BASE_URL`, `AUTH_URL`, `USERS` (500), `RATE` (100 por segundo), `DURATION` (`60s`),
 `LOAD_PASSWORD`. Umbrales: p95 < 1 s, `double_charge` = 0, `replay_ok` > 99 %, sin 5xx.
+
+## progress: latidos de reproducción (`progress-heartbeat.js`)
+
+Mide SC-001 de la spec 004: con 3 000 estudiantes enviando un latido cada 15 s (≈ 200 por segundo) el
+95 % responde en menos de 100 ms y sin errores 5xx. El latido solo escribe en Redis; el volcado a
+PostgreSQL ocurre cada 30 s (ADR-018). Requiere cuentas inscritas en el curso y las variables
+`COURSE_ID` y `LESSON_ID` (ver el encabezado del script).
