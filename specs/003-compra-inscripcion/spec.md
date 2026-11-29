@@ -21,6 +21,7 @@ Modo autónomo: no hay ronda de preguntas; estas son las decisiones tomadas y su
 - **DA-007 Pago pendiente.** Si la pasarela no responde, el intento queda "pendiente" y se resuelve por el aviso (webhook) de la pasarela o por consulta posterior; el estudiante ve el estado "en proceso". Motivo: flujo alterno (c) del CU-03.
 - **DA-008 Una compra a la vez por estudiante y curso.** Mientras haya un intento pendiente para el mismo estudiante y curso, no se acepta otro con distinta clave. Motivo: "nunca cobra dos veces" también ante dobles clics con claves distintas.
 - **DA-009 Correo verificado.** Se exige el indicador de correo verificado del token de sesión del módulo de autenticación.
+- **DA-011 Otros servicios no consultan por API.** Catálogo, progreso y el resto reciben los eventos de inscripción y mantienen su propia proyección (constitución: comunicación por API pública o mensajería); el servicio solo responde la consulta de acceso del propio usuario.
 - **DA-010 Auditoría ligera.** La creación y desactivación de cupones registra quién y cuándo (RF-23 completo queda para otra spec).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -104,7 +105,7 @@ El estudiante ve su lista de compras e inscripciones (curso, monto, cupón, esta
 
 ### User Story 5 - Verificar el acceso de un estudiante a un curso (Priority: P1)
 
-Otros servicios (catálogo, progreso, asistente) necesitan saber si un estudiante tiene acceso vigente a un curso. El servicio emite eventos de inscripción creada y de acceso cerrado y ofrece una consulta de acceso. El catálogo sustituye su verificador falso por una proyección alimentada por esos eventos.
+Otros servicios (catálogo, progreso, asistente) necesitan saber si un estudiante tiene acceso vigente a un curso. El servicio emite eventos de inscripción creada y de acceso cerrado; el estudiante puede consultar su propio acceso. El catálogo sustituye su verificador falso por una proyección alimentada por esos eventos.
 
 **Why this priority**: sin ella el acceso otorgado no tiene efecto en el resto de la plataforma.
 
@@ -143,7 +144,7 @@ Otros servicios (catálogo, progreso, asistente) necesitan saber si un estudiant
 - **FR-011**: El sistema MUST aplicar el cupón al precio, validar vigencia, estado y usos de forma atómica y MUST liberar el uso si el cobro falla.
 - **FR-012**: El sistema MUST ofrecer una cotización del precio final con cupón sin consumirlo.
 - **FR-013**: El sistema MUST ofrecer al estudiante su historial de compras paginado, solo con sus propios datos.
-- **FR-014**: El sistema MUST ofrecer una consulta de acceso vigente (usuario y curso) para otros servicios, autenticada.
+- **FR-014**: El sistema MUST ofrecer al estudiante la consulta de su propio acceso vigente a un curso y la lista de sus inscripciones; los demás servicios se alimentan de los eventos (DA-011).
 - **FR-015**: El sistema MUST publicar `enrollment.created` y `enrollment.expired` mediante outbox transaccional en Redis Streams, con entrega al menos una vez.
 - **FR-016**: El catálogo MUST reemplazar su verificador de inscripciones por una proyección alimentada por esos eventos, sin leer la base de compra.
 - **FR-017**: El sistema MUST validar toda entrada en el borde, limitar la tasa de intentos de compra por usuario y no almacenar datos de tarjeta (solo el token y el identificador del cargo).

@@ -1,10 +1,15 @@
 openapi: 3.1.0
 info:
   title: purchase
-  description: Compras y pagos
-  version: 0.1.0
+  description: Compra de cursos, inscripción gratuita, cupones e historial
+  version: 0.2.0
 servers:
   - url: /api/purchase
+tags:
+  - name: Compra
+  - name: Inscripciones
+  - name: Cupones
+  - name: Pasarela
 paths:
   /health:
     get:
@@ -21,3 +26,462 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: purchase }
+
+  /purchases:
+    post:
+      tags: [Compra]
+      summary: Compra un curso de pago (idempotente)
+      description: |
+        Requiere estudiante con correo verificado y la cabecera `Idempotency-Key`. Repetir la misma
+        solicitud devuelve el resultado original (cabecera `Idempotent-Replayed: true`) sin cobrar de nuevo.
+      operationId: createPurchase
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePurchase' }
+      responses:
+        '201':
+          description: Pago confirmado e inscripción creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResult' }
+        '200':
+          description: Repetición de una solicitud ya procesada (resultado original)
+          headers:
+            Idempotent-Replayed: { schema: { type: string, enum: ['true'] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResult' }
+        '202':
+          description: Pago pendiente de confirmación de la pasarela
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402':
+          description: Pago rechazado (`PAYMENT_REJECTED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `ALREADY_ENROLLED`, `PURCHASE_PENDING`
+            o `COUPON_*` (cupón no válido)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /purchases/quote:
+    post:
+      tags: [Compra]
+      summary: Cotiza el precio final con un cupón, sin consumirlo
+      operationId: quotePurchase
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Quote' }
+      responses:
+        '200':
+          description: Precio final
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuoteResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Cupón no válido (`COUPON_NOT_FOUND`, `COUPON_EXPIRED`, `COUPON_EXHAUSTED`, `COUPON_INACTIVE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /purchases/me:
+    get:
+      tags: [Compra]
+      summary: Historial de compras del estudiante
+      operationId: listMyPurchases
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Compras de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Purchase' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /purchases/{id}:
+    get:
+      tags: [Compra]
+      summary: Estado de una compra propia
+      operationId: getPurchase
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: La compra
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Purchase' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /enrollments/free:
+    post:
+      tags: [Inscripciones]
+      summary: Inscribe gratis en un curso gratuito con la ventana abierta
+      operationId: enrollFree
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [courseSlug]
+              additionalProperties: false
+              properties:
+                courseSlug: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '201':
+          description: Inscripción creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Enrollment' }
+        '200':
+          description: Ya estaba inscrito (se devuelve la inscripción existente)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Enrollment' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: Curso de pago o ventana cerrada (`COURSE_NOT_FREE`, `ACCESS_WINDOW_CLOSED`, `ACCESS_WINDOW_NOT_STARTED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /enrollments/me:
+    get:
+      tags: [Inscripciones]
+      summary: Inscripciones del estudiante
+      operationId: listMyEnrollments
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Inscripciones con su estado de acceso
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Enrollment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /enrollments/me/{courseId}/access:
+    get:
+      tags: [Inscripciones]
+      summary: Acceso vigente del estudiante a un curso
+      operationId: getMyAccess
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Estado de acceso
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hasAccess, type, expiresAt]
+                properties:
+                  hasAccess: { type: boolean }
+                  type:
+                    oneOf:
+                      - { $ref: '#/components/schemas/EnrollmentType' }
+                      - { type: 'null' }
+                  expiresAt: { type: [string, 'null'], format: date-time }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /coupons:
+    post:
+      tags: [Cupones]
+      summary: Crea un cupón (Dirección)
+      operationId: createCoupon
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCoupon' }
+      responses:
+        '201':
+          description: Cupón creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Coupon' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Código duplicado (`COUPON_CODE_TAKEN`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [Cupones]
+      summary: Lista los cupones (Dirección)
+      operationId: listCoupons
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: Cupones de más nuevo a más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Coupon' }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /coupons/{id}/deactivate:
+    post:
+      tags: [Cupones]
+      summary: Desactiva un cupón (Dirección)
+      operationId: deactivateCoupon
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Cupón desactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Coupon' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /webhooks/payment:
+    post:
+      tags: [Pasarela]
+      summary: Aviso de la pasarela de pago
+      description: Sin JWT; se autentica con la firma de la pasarela. El estado se vuelve a consultar en la pasarela.
+      operationId: paymentWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Aviso procesado (o ignorado por ser desconocido)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Clave única por intento de compra (8 a 100 caracteres imprimibles, p. ej. un UUID)
+      schema: { type: string, minLength: 8, maxLength: 100, pattern: '^[A-Za-z0-9._:-]+$' }
+  responses:
+    ValidationError:
+      description: Entrada inválida (`VALIDATION_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin token válido o firma inválida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol insuficiente o correo sin verificar
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: No existe o el curso no está disponible
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: El curso no es de pago (`COURSE_NOT_PAID`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Demasiados intentos (`RATE_LIMITED`)
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Redis, catálogo o pasarela no disponibles (`SERVICE_UNAVAILABLE`); no se cobró
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string, description: En español }
+            details: {}
+            requestId: { type: string }
+    EnrollmentType:
+      type: string
+      enum: [PAID, FREE]
+    PaymentStatus:
+      type: string
+      enum: [PENDING, PAID, REJECTED, EXPIRED]
+    CreatePurchase:
+      type: object
+      required: [courseSlug, paymentToken, email]
+      additionalProperties: false
+      properties:
+        courseSlug: { type: string, minLength: 1, maxLength: 200 }
+        paymentToken: { type: string, minLength: 1, maxLength: 200, description: Token de la pasarela (tarjeta o Yape) }
+        email: { type: string, format: email, maxLength: 254 }
+        couponCode: { type: string, minLength: 1, maxLength: 40 }
+    Quote:
+      type: object
+      required: [courseSlug]
+      additionalProperties: false
+      properties:
+        courseSlug: { type: string, minLength: 1, maxLength: 200 }
+        couponCode: { type: string, minLength: 1, maxLength: 40 }
+    QuoteResult:
+      type: object
+      required: [courseSlug, currency, originalAmountCents, discountPct, amountCents]
+      properties:
+        courseSlug: { type: string }
+        currency: { type: string, const: PEN }
+        originalAmountCents: { type: integer, minimum: 0 }
+        discountPct: { type: integer, minimum: 0, maximum: 100 }
+        amountCents: { type: integer, minimum: 0 }
+    Purchase:
+      type: object
+      required: [id, courseId, courseSlug, currency, originalAmountCents, amountCents, couponCode, status, rejectReason, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        courseId: { type: string, format: uuid }
+        courseSlug: { type: string }
+        currency: { type: string, const: PEN }
+        originalAmountCents: { type: integer }
+        amountCents: { type: integer }
+        couponCode: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        rejectReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    PurchaseResult:
+      type: object
+      required: [purchase, enrollment]
+      properties:
+        purchase: { $ref: '#/components/schemas/Purchase' }
+        enrollment:
+          oneOf:
+            - { $ref: '#/components/schemas/Enrollment' }
+            - { type: 'null' }
+    Enrollment:
+      type: object
+      required: [id, courseId, courseSlug, type, expiresAt, hasAccess, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        courseId: { type: string, format: uuid }
+        courseSlug: { type: string }
+        type: { $ref: '#/components/schemas/EnrollmentType' }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        hasAccess: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    CreateCoupon:
+      type: object
+      required: [code, discountPct, validUntil, maxUses]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 3, maxLength: 40, pattern: '^[A-Za-z0-9_-]+$' }
+        discountPct: { type: integer, minimum: 1, maximum: 100 }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        maxUses: { type: integer, minimum: 1, maximum: 1000000 }
+    Coupon:
+      type: object
+      required: [id, code, discountPct, validFrom, validUntil, maxUses, usedCount, active, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        discountPct: { type: integer }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        maxUses: { type: integer }
+        usedCount: { type: integer }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
