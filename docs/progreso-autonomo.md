@@ -2,15 +2,15 @@
 
 ## Estado actual
 
-- **Spec en curso**: 007-notificaciones (rama `007-notificaciones`). Todas las tareas hechas; falta la PR y su CI.
-- **Pruebas**: notification-worker unit 27/27 (cobertura ≈ 92 %), integración 12/12 con PostgreSQL, Redis y Mailpit
-  (SMTP real; también con `TEST_PGBOUNCER=1`); auth integración 160/160; catalog unit 305/305 e integración 196/196.
-- **Siguiente paso**: PR de 007, esperar CI, fusionar. Luego las specs 008 a 010 son de `apps/web` (Next.js): ver
-  "Pendientes" más abajo.
+- **Spec en curso**: 008-web-publica-cuenta (rama `008-web-publica-cuenta`). Implementada; falta la PR y su CI.
+- **Pruebas**: web unitarias 29/29 (Vitest), E2E Playwright 38/38 (escritorio y 360 px) con axe WCAG 2.1 A/AA sin
+  violaciones; lint, typecheck y build en verde.
+- **Siguiente paso**: PR de 008 (el CI tiene un job nuevo `web`), fusionar y seguir con 009 (web del estudiante) y 010
+  (web del docente y la Dirección).
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7), 006 Asistente IA (PR #8).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7), 006 Asistente IA (PR #8), 007 Notificaciones (PR #9).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -25,6 +25,18 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 008 (web pública y cuenta)
+
+- DA-001 a DA-009 en `specs/008-web-publica-cuenta/spec.md`. Sin librerías de UI ni de formularios; sesión solo en
+  memoria (refresco por cookie HttpOnly); filtros del catálogo con un formulario GET; datos cacheados 60 s.
+- El E2E es hermético (gateway simulado `apps/web/e2e/fake-gateway.mjs`); los 6 flujos con el sistema completo son de
+  la spec 009. Nuevo job `web` en el CI (Playwright + Chromium).
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Corregidos (MEDIUM): un `%` mal formado en la URL daba 500
+  (ahora `src/proxy.ts` responde 400); `next` solo admite rutas internas. Pendiente (LOW): `Content-Security-Policy`
+  (requiere nonces de Next); hoy no se usa `dangerouslySetInnerHTML` y React escapa todo.
+- Hallazgo de arquitectura: un `loading.tsx` de segmento hacía que un curso inexistente respondiera 200 en lugar de 404;
+  se sustituyó por `<Suspense>` dentro de las páginas.
 
 ## Spec 007 (notification-worker)
 

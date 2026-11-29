@@ -55,3 +55,28 @@ jobs:
         run: pnpm -r --if-present run test:coverage
       - name: Pruebas de integración (Testcontainers)
         run: pnpm -r --if-present run test:integration
+
+  web:
+    # Web (spec 008): pruebas unitarias de lib y E2E con Playwright + axe (WCAG 2.1 AA) contra un gateway simulado.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter='./packages/*'
+      - run: pnpm --filter @eis/web test
+      - name: Instalar Chromium de Playwright
+        run: pnpm --filter @eis/web exec playwright install --with-deps chromium
+      - name: Pruebas E2E
+        run: pnpm --filter @eis/web e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
