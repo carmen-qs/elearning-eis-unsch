@@ -56,20 +56,20 @@
 
 ## Phase 4: User Story 2 — Inscripción gratuita (P1)
 
-- [ ] T025 [P] [US2] Unitarias `EnrollFreeUseCase` y `ExpireFreeEnrollmentsUseCase` en `P/tests/unit/application/enroll-free.test.ts`
-- [ ] T026 [P] [US2] Integración `POST /enrollments/free`, `GET /enrollments/me`, `GET /enrollments/me/{courseId}/access` y vencimiento (reloj controlado) en `P/tests/integration/enrollments.test.ts`
-- [ ] T027 [US2] Casos de uso, rutas y trabajo de vencimiento (`SKIP LOCKED`, `enrollment.expired` una vez) en `P/src/**`
+- [x] T025 [P] [US2] Unitarias `EnrollFreeUseCase` y `ExpireFreeEnrollmentsUseCase` en `P/tests/unit/application/enroll-free.test.ts`
+- [x] T026 [P] [US2] Integración `POST /enrollments/free`, `GET /enrollments/me`, `GET /enrollments/me/{courseId}/access` y vencimiento (reloj controlado) en `P/tests/integration/enrollments.test.ts`
+- [x] T027 [US2] Casos de uso, rutas y trabajo de vencimiento (`SKIP LOCKED`, `enrollment.expired` una vez) en `P/src/**`
 
 ## Phase 5: User Story 3 — Cupones (P2)
 
-- [ ] T028 [P] [US3] Unitarias de cupones y cotización (`QuoteUseCase`, `CreateCouponUseCase`, liberación) en `P/tests/unit/application/coupons.test.ts`
-- [ ] T029 [P] [US3] Integración `POST/GET /coupons`, `/coupons/{id}/deactivate`, `POST /purchases/quote`, compra con cupón, cupón de 1 uso con 20 compras concurrentes, liberación por rechazo, 100 %, 403, en `P/tests/integration/coupons.test.ts`
-- [ ] T030 [US3] Repositorio con reserva atómica (`UPDATE … RETURNING`), casos de uso, rutas, auditoría; integrar el cupón en `PurchaseCourseUseCase`
+- [x] T028 [P] [US3] Unitarias de cupones y cotización (`QuoteUseCase`, `CreateCouponUseCase`, liberación) en `P/tests/unit/application/coupons.test.ts`
+- [x] T029 [P] [US3] Integración `POST/GET /coupons`, `/coupons/{id}/deactivate`, `POST /purchases/quote`, compra con cupón, cupón de 1 uso con 20 compras concurrentes, liberación por rechazo, 100 %, 403, en `P/tests/integration/coupons.test.ts`
+- [x] T030 [US3] Repositorio con reserva atómica (`UPDATE … RETURNING`), casos de uso, rutas, auditoría; integrar el cupón en `PurchaseCourseUseCase`
 
 ## Phase 6: User Story 4 — Historial (P3)
 
-- [ ] T031 [P] [US4] Integración `GET /purchases/me` y `GET /purchases/{id}` (aislamiento entre usuarios, paginación, vacío) en `P/tests/integration/history.test.ts`
-- [ ] T032 [US4] Casos de uso y rutas de historial
+- [x] T031 [P] [US4] Integración `GET /purchases/me` y `GET /purchases/{id}` (aislamiento entre usuarios, paginación, vacío) en `P/tests/integration/history.test.ts`
+- [x] T032 [US4] Casos de uso y rutas de historial
 
 ## Phase 7: User Story 5 — Eventos y proyección en el catálogo (P1)
 
