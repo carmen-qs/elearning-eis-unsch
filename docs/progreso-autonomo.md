@@ -9,10 +9,16 @@
 
 ## Pendientes (requieren decisión del usuario)
 
-- **BLOQUEO specs 003–010**: no existen `docs/propuesta-v2.md` ni `docs/roadmap-specs.md`
-  (ni en el árbol ni en el historial de git). Sin ellos no se pueden conocer nombre ni alcance de
-  las specs 003 a 010, y no se inventan. Aportar ambos archivos (o la lista de specs) y retomar
-  desde el Paso 2 con la spec 003.
+- **BLOQUEO specs 003–010**: `docs/propuesta-v2.md` y `docs/roadmap-specs.md` no están en ninguna
+  rama (`main`, `002-catalogo-cursos`, remotas) ni en el historial. El commit 5b07ca9 ya está en
+  `main` y no los contiene (solo infra, tests y docs de catalog). Probablemente quedaron sin
+  commitear en otra copia local: hay que comitearlos o copiarlos a `docs/`.
+
+## Infraestructura local
+
+- `.env` local completado con claves JWT de desarrollo (`generate-dev-keys.mjs`); no se commitea.
+- `.env.example` documenta ahora también `JWT_PREVIOUS_*` y `AUTH_JWKS_URL_INTERNAL`.
+- `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba (postgres y redis healthy).
 
 ## Decisiones autónomas
 
