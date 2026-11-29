@@ -99,6 +99,8 @@ export class StubOutlines implements OutlineSource {
     const o: CourseOutline = {
       courseId,
       slug: 'curso',
+      title: 'Curso de prueba',
+      teacherName: 'Docente de prueba',
       minProgressPct,
       lessons: Array.from({ length: lessons }, (_, i) => ({
         id: randomUUID(),

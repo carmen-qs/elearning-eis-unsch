@@ -18,6 +18,9 @@ export interface OutlineLesson {
 export interface CourseOutline {
   courseId: string;
   slug: string;
+  /** Título y docente: los usa el servicio de certificados. */
+  title: string;
+  teacherName: string;
   minProgressPct: number | null;
   lessons: OutlineLesson[];
 }

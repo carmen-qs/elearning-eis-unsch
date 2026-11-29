@@ -4,6 +4,8 @@ import type { ReadExecutor } from './read-executor.js';
 export interface CourseOutline {
   courseId: string;
   slug: string;
+  title: string;
+  teacherName: string;
   minProgressPct: number | null;
   lessons: Array<{
     id: string;
@@ -39,8 +41,14 @@ export class PrismaLessonVideoStore {
   outline(courseId: string): Promise<CourseOutline | null> {
     return this.reads.run(async (db) => {
       const course = await db.$queryRaw<
-        Array<{ id: string; slug: string; min_progress_pct: number | null }>
-      >`SELECT id, slug, min_progress_pct FROM catalog.courses
+        Array<{
+          id: string;
+          slug: string;
+          title: string;
+          teacher_name: string;
+          min_progress_pct: number | null;
+        }>
+      >`SELECT id, slug, title, teacher_name, min_progress_pct FROM catalog.courses
          WHERE id = ${courseId}::uuid AND status = 'published'`;
       const c = course[0];
       if (!c) return null;
@@ -54,6 +62,8 @@ export class PrismaLessonVideoStore {
       return {
         courseId: c.id,
         slug: c.slug,
+        title: c.title,
+        teacherName: c.teacher_name,
         minProgressPct: c.min_progress_pct,
         lessons: lessons.map((l) => ({
           id: l.id,
