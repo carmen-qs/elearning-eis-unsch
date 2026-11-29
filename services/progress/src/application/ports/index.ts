@@ -20,6 +20,8 @@ export interface CourseOutline {
   slug: string;
   /** Título y docente: los usa el servicio de certificados. */
   title: string;
+  /** Dueño del curso: el panel del docente solo muestra estadísticas de sus cursos. */
+  teacherId: string;
   teacherName: string;
   minProgressPct: number | null;
   lessons: OutlineLesson[];

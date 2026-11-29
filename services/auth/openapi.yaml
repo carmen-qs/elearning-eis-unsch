@@ -338,6 +338,68 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /admin/metrics:
+    get:
+      tags:
+        - Administración
+      summary: Métricas de usuarios (solo Dirección)
+      operationId: getAdminMetrics
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Conteos agregados, sin datos personales
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - users
+                  - activeUsers
+                  - openSessions
+                properties:
+                  users:
+                    type: object
+                    required:
+                      - total
+                      - verified
+                      - byRole
+                    properties:
+                      total:
+                        type: integer
+                      verified:
+                        type: integer
+                      byRole:
+                        type: object
+                        required:
+                          - student
+                          - teacher
+                          - director
+                        properties:
+                          student:
+                            type: integer
+                          teacher:
+                            type: integer
+                          director:
+                            type: integer
+                  activeUsers:
+                    type: object
+                    required:
+                      - last24h
+                      - last7d
+                    properties:
+                      last24h:
+                        type: integer
+                      last7d:
+                        type: integer
+                  openSessions:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /internal/users/{userId}/contact:
     get:
       tags:

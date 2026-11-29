@@ -48,6 +48,13 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     geo,
     roleChanges: new FakeRoleChangeRepository(users, clock),
     securityEvents: audit,
+    metrics: {
+      summary: async () => ({
+        users: { total: 0, verified: 0, byRole: { student: 0, teacher: 0, director: 0 } },
+        activeUsers: { last24h: 0, last7d: 0 },
+        openSessions: 0,
+      }),
+    },
     suspiciousWindowMs: 3600_000,
     // US3 fija el límite en 2; en US2 las pruebas no lo ejercitan.
     maxActiveSessions: 1000,

@@ -88,11 +88,11 @@ const cookiesOf = (res: request.Response) =>
 const UNKNOWN_ID = '3f6b2c1e-0d4a-4a53-9f43-0a1f6a2f8f11';
 
 describe('openapi.yaml', () => {
-  it('es un documento OpenAPI 3.1 con las 16 rutas, cada una con operationId único y respuestas', () => {
+  it('es un documento OpenAPI 3.1 con las 17 rutas, cada una con operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(16);
+    expect(operations).toHaveLength(17);
     const ids = operations.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(16);
+    expect(new Set(ids).size).toBe(17);
     for (const { op, method, path } of operations) {
       expect(Object.keys(op.responses ?? {}).length, `${method} ${path}`).toBeGreaterThan(0);
     }
@@ -114,7 +114,7 @@ describe('openapi.yaml', () => {
   });
 });
 
-describe('las respuestas reales cumplen openapi.yaml (16 rutas)', () => {
+describe('las respuestas reales cumplen openapi.yaml (17 rutas)', () => {
   it('sistema: GET /health y GET /.well-known/jwks.json', async () => {
     conforms(await call('get', '/health').expect(200), 'get', '/health');
     conforms(
@@ -287,7 +287,7 @@ describe('las respuestas reales cumplen openapi.yaml (16 rutas)', () => {
 
 describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
   // Rutas sin params, query ni body (no hay nada que validar): lo comprueba la prueba siguiente.
-  const withoutInput = ['/health', '/.well-known/jwks.json', '/logout', '/me'];
+  const withoutInput = ['/health', '/.well-known/jwks.json', '/logout', '/me', '/admin/metrics'];
 
   it('la lista de rutas sin entradas coincide con openapi.yaml', () => {
     const noInput = operations

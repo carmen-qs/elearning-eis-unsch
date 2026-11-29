@@ -77,6 +77,7 @@ describe('GET /internal/courses/{courseId}/outline', () => {
     expect(res.body).toMatchObject({ courseId: course.id, slug: course.slug, minProgressPct: 70 });
     expect(typeof res.body.title).toBe('string');
     expect(typeof res.body.teacherName).toBe('string');
+    expect(res.body.teacherId).toBe(t.sub);
     expect(res.body.lessons.map((l: { id: string }) => l.id)).toEqual(ids);
     expect(res.body.lessons.map((l: { position: number }) => l.position)).toEqual([1, 2, 3, 4]);
     expect(res.body.lessons[0]).toMatchObject({

@@ -5,6 +5,7 @@ export interface CourseOutline {
   courseId: string;
   slug: string;
   title: string;
+  teacherId: string;
   teacherName: string;
   minProgressPct: number | null;
   lessons: Array<{
@@ -58,10 +59,11 @@ export class PrismaLessonVideoStore {
           id: string;
           slug: string;
           title: string;
+          teacher_id: string;
           teacher_name: string;
           min_progress_pct: number | null;
         }>
-      >`SELECT id, slug, title, teacher_name, min_progress_pct FROM catalog.courses
+      >`SELECT id, slug, title, teacher_id, teacher_name, min_progress_pct FROM catalog.courses
          WHERE id = ${courseId}::uuid AND status = 'published'`;
       const c = course[0];
       if (!c) return null;
@@ -76,6 +78,7 @@ export class PrismaLessonVideoStore {
         courseId: c.id,
         slug: c.slug,
         title: c.title,
+        teacherId: c.teacher_id,
         teacherName: c.teacher_name,
         minProgressPct: c.min_progress_pct,
         lessons: lessons.map((l) => ({

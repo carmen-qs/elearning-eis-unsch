@@ -39,6 +39,7 @@ export class MemoryOutlines implements OutlineSource {
       courseId,
       slug: 'curso',
       title: 'Curso de prueba',
+      teacherId: '99999999-9999-4999-8999-999999999999',
       teacherName: 'Docente de prueba',
       minProgressPct,
       lessons: Array.from({ length: lessons }, (_, i) => ({
