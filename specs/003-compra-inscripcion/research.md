@@ -57,7 +57,7 @@ reconciliador es el respaldo y el webhook nunca confía en el estado del cuerpo.
 Outbox `purchase.outbox` → relé → `XADD purchase:events MAXLEN ~ 10000`. El catálogo lee con grupo
 `catalog` (`XREADGROUP`, `XACK`, reclamo de pendientes con `XAUTOCLAIM`), idempotente por upsert en
 `catalog.enrollments(user_id, course_id)`. Orden: `enrollment.expired` solo marca `expires_at` (no borra).
-`ENROLLMENT_CHECKER=projected` pasa a ser el predeterminado; `redis` y `fake` quedan para desarrollo.
+`ENROLLMENT_CHECKER=projected` es el valor del compose y de `.env.example`; el predeterminado del código sigue siendo `redis` para no romper el desarrollo local (DA-P10).
 
 ## R-08 Límite de tasa
 

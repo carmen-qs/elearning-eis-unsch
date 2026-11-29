@@ -61,6 +61,12 @@ describe('loadConfig', () => {
     expect(c.edge.swr).toBe(120);
   });
 
+  it('ENROLLMENT_CHECKER acepta projected', () => {
+    expect(loadConfig({ ...base, ENROLLMENT_CHECKER: 'projected' }).enrollmentChecker).toBe(
+      'projected',
+    );
+  });
+
   it('ENROLLMENT_CHECKER=fake en producción exige ALLOW_FAKE_ENROLLMENTS=true', () => {
     const prod = {
       ...base,

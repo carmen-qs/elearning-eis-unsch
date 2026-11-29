@@ -42,7 +42,7 @@ const schema = z
     EDGE_SWR: int(120),
     CDN_PURGER: choice(['log', 'noop'], 'log'),
     CDN_PURGE_MODE: choice(['url', 'tag'], 'url'),
-    ENROLLMENT_CHECKER: choice(['redis', 'fake'], 'redis'),
+    ENROLLMENT_CHECKER: choice(['redis', 'fake', 'projected'], 'redis'),
     ALLOW_FAKE_ENROLLMENTS: choice(['true', 'false'], 'false'),
   })
   .superRefine((e, ctx) => {
@@ -72,7 +72,7 @@ export interface Config {
   /** Cabeceras `Cache-Control` de las rutas públicas (segundos). */
   edge: { maxAge: number; sMaxAge: number; swr: number };
   cdn: { purger: 'log' | 'noop'; mode: 'url' | 'tag' };
-  enrollmentChecker: 'redis' | 'fake';
+  enrollmentChecker: 'redis' | 'fake' | 'projected';
 }
 
 /** Valida las variables de entorno. Los mensajes de error nunca incluyen valores. */

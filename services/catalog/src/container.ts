@@ -28,6 +28,8 @@ import {
   InMemoryEnrollmentChecker,
 } from './infrastructure/enrollment/enrollment-checkers.js';
 import { PrismaCatalogReadModel } from './infrastructure/prisma/catalog-read-model.js';
+import { ProjectedEnrollmentChecker } from './infrastructure/enrollment/projected-enrollment-checker.js';
+import { PurchaseEventsConsumer } from './infrastructure/enrollment/purchase-events-consumer.js';
 import { PrismaOutbox } from './infrastructure/outbox/prisma-outbox.js';
 import {
   createPrismaClients,
@@ -63,6 +65,8 @@ export interface Container {
   events: EventPublisher;
   purger: CdnPurger;
   relay: OutboxRelay;
+  /** Consumidor de `purchase:events`; solo existe con `ENROLLMENT_CHECKER=projected`. */
+  enrollmentConsumer: PurchaseEventsConsumer | undefined;
   auth: { guard: RequestHandler };
   /** Comprueba PostgreSQL y Redis (GET /health). Rechaza si alguno no responde a tiempo. */
   health(): Promise<void>;
@@ -127,9 +131,11 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     uow: new PrismaUnitOfWork(db),
     reader: new PrismaCourseReader(db),
     enrollments:
-      config.enrollmentChecker === 'fake'
-        ? new InMemoryEnrollmentChecker()
-        : new RedisEnrollmentChecker(redis),
+      config.enrollmentChecker === 'projected'
+        ? new ProjectedEnrollmentChecker(reads, clock)
+        : config.enrollmentChecker === 'fake'
+          ? new InMemoryEnrollmentChecker()
+          : new RedisEnrollmentChecker(redis),
     clock,
     newId: randomUUID,
     newSuffix: () => randomSuffix(),
@@ -154,6 +160,12 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     kick: teacherDeps.kick,
   };
 
+  // Proyección de inscripciones: conexión Redis propia (XREADGROUP BLOCK bloquea su conexión).
+  const enrollmentConsumer =
+    config.enrollmentChecker === 'projected'
+      ? new PurchaseEventsConsumer({ redis: redis.duplicate(), db: db.write, logger })
+      : undefined;
+
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).
   const keys = overrides.jwks ?? remoteJwks(config.authJwksUrl);
   const guard = createAuthGuard({ keys, redis });
@@ -173,6 +185,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     events,
     purger,
     relay,
+    enrollmentConsumer,
     auth: { guard },
     async health() {
       await withTimeout(db.write.$queryRaw`SELECT 1`, HEALTH_TIMEOUT_MS);
@@ -180,6 +193,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     },
     async close() {
       await relay.stop();
+      await enrollmentConsumer?.stop();
       await disconnectClients(db);
       await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(
         () => undefined,

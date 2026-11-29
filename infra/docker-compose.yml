@@ -129,7 +129,7 @@ services:
       EDGE_SWR: ${EDGE_SWR:-120}
       CDN_PURGER: ${CDN_PURGER:-log}
       CDN_PURGE_MODE: ${CDN_PURGE_MODE:-url}
-      ENROLLMENT_CHECKER: ${ENROLLMENT_CHECKER:-redis}
+      ENROLLMENT_CHECKER: ${ENROLLMENT_CHECKER:-projected}
       ALLOW_FAKE_ENROLLMENTS: ${ALLOW_FAKE_ENROLLMENTS:-false}
     healthcheck:
       test:

@@ -34,7 +34,7 @@
 - [x] T013 [P] Adaptadores de pasarela `P/src/infrastructure/gateway/{fake,culqi}.ts` (tokens falsos `tok_ok|tok_declined|tok_timeout|tok_pending`)
 - [x] T014 [P] Adaptadores Prisma: cliente (PgBouncer), unidad de trabajo, repositorios, outbox, auditoría en `P/src/infrastructure/prisma/*`
 - [x] T015 [P] Adaptadores Redis: idempotencia (`SET NX`, huella), límite de tasa, publicador `XADD` en `P/src/infrastructure/redis/*`; adaptador HTTP `CourseDirectory` con caché en `P/src/infrastructure/catalog/*`
-- [ ] T016 Relé del outbox (copiado de catalog, solo `event`) en `P/src/infrastructure/outbox/outbox-relay.ts` con su prueba de integración
+- [x] T016 Relé del outbox (copiado de catalog, solo `event`) en `P/src/infrastructure/outbox/outbox-relay.ts` con su prueba de integración
 - [x] T017 `P/src/http/app.ts`, middleware (auth-guard con JWKS, `requireRole`, `requireVerifiedEmail`, validate, errores de dominio → `AppError` en español, redacción de `paymentToken` en logs), `P/src/container.ts`, `P/src/main.ts`
 
 **Checkpoint**: unitarias de la fase en verde; `GET /health` con Postgres y Redis.
@@ -73,9 +73,9 @@
 
 ## Phase 7: User Story 5 — Eventos y proyección en el catálogo (P1)
 
-- [ ] T033 [P] [US5] Integración del stream en purchase: el relé publica los tres eventos con el formato de `contracts/redis-and-events.md` y es idempotente ante reintentos (`P/tests/integration/events.test.ts`)
-- [ ] T034 [P] [US5] En catalog, pruebas unitarias e integración del consumidor (`XREADGROUP`, `XAUTOCLAIM`, upsert idempotente, expirados) y de `ProjectedEnrollmentChecker` en `C/tests/**`
-- [ ] T035 [US5] En catalog: migración `catalog.enrollments`, consumidor, `ProjectedEnrollmentChecker`, `ENROLLMENT_CHECKER=projected` como predeterminado, `.env.example` y contrato `redis-and-events.md` de catalog actualizado
+- [x] T033 [P] [US5] Integración del stream en purchase: el relé publica los tres eventos con el formato de `contracts/redis-and-events.md` y es idempotente ante reintentos (`P/tests/integration/events.test.ts`)
+- [x] T034 [P] [US5] En catalog, pruebas unitarias e integración del consumidor (`XREADGROUP`, `XAUTOCLAIM`, upsert idempotente, expirados) y de `ProjectedEnrollmentChecker` en `C/tests/**`
+- [x] T035 [US5] En catalog: migración `catalog.enrollments`, consumidor, `ProjectedEnrollmentChecker`, `ENROLLMENT_CHECKER=projected` como predeterminado, `.env.example` y contrato `redis-and-events.md` de catalog actualizado
 
 ## Phase 8: Pulido
 

@@ -228,7 +228,7 @@ export async function startHarness(
     async reset() {
       await redis.flushdb();
       await db.write.$executeRawUnsafe(
-        'TRUNCATE catalog.outbox, catalog.audit_log, catalog.reviews, catalog.submissions, catalog.lessons, catalog.sections, catalog.courses, catalog.categories RESTART IDENTITY CASCADE',
+        'TRUNCATE catalog.enrollments, catalog.outbox, catalog.audit_log, catalog.reviews, catalog.submissions, catalog.lessons, catalog.sections, catalog.courses, catalog.categories RESTART IDENTITY CASCADE',
       );
     },
     async stopRedis() {

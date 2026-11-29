@@ -71,19 +71,13 @@ para notificar al docente.
 El consumidor lee con un grupo de consumidores y confirma con `XACK`. Entrega _al-menos-una-vez_:
 los consumidores deben ser idempotentes (`reviewId` + `action` + `occurredAt`).
 
-## Evento que el catálogo consumirá (futuro): `enrollment.created`
+## Eventos que el catálogo consume: `purchase:events`
 
-El módulo de compra publicará `enrollment.created` en su propio stream de Redis
-(`{ userId, courseId, enrolledAt }`). El catálogo lo proyectará en `catalog.enrollments` y un
-`ProjectedEnrollmentChecker` reemplazará a `FakeEnrollmentChecker`/`RedisEnrollmentChecker`. Hasta
-entonces no se consume nada.
-
-## Puerto `CdnPurger`
-
-```text
-purge({ urls: string[], tags?: string[] }): Promise<void>
-```
-
-`LogCdnPurger` (predeterminado en desarrollo) registra lo que purgaría; `NoopCdnPurger` no hace
-nada; `CloudflareCdnPurger` (futuro) llama a la API con `CF_ZONE_ID` y `CF_API_TOKEN`. Un fallo se
-reintenta desde el outbox con retroceso exponencial.
+El módulo de compra publica `enrollment.created` y `enrollment.expired` en el stream
+`purchase:events` (ver `specs/003-compra-inscripcion/contracts/redis-and-events.md`). El catálogo los
+lee con el grupo de consumidores `catalog` (`XREADGROUP`, `XACK` tras aplicar, `XAUTOCLAIM` para los
+pendientes de una instancia caída) y los proyecta en `catalog.enrollments(user_id, course_id,
+expires_at)`. `ProjectedEnrollmentChecker` (`ENROLLMENT_CHECKER=projected`, valor del compose y de
+`.env.example`) reemplaza a los verificadores de desarrollo: una inscripción cuenta si no vence o si
+`expires_at` aún no llegó, de modo que el cierre del acceso gratuito es inmediato aunque el evento
+tarde. Un mensaje malformado se descarta y se confirma para no bloquear el grupo.
