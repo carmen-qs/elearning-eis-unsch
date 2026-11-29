@@ -10,6 +10,12 @@ desde 360 px.
 `/registro`, `/verificar-correo`, `/ingresar`, `/recuperar`, `/restablecer`, `/verificar` y `/verificar/[codigo]`
 (verificación pública de certificados).
 
+## Área del estudiante (spec 009)
+
+`/comprar/[slug]` (cupón, tarjetas de prueba, idempotencia, pago pendiente), `/mis-cursos`, `/aprender/[slug]?clase=…`
+(reproductor HLS con retoma y latidos de 15 s, temario con progreso y asistente de IA por SSE con citas que mueven el
+video), `/mis-compras` y `/mis-certificados` (descarga del PDF). Todo exige sesión y vuelve al ingreso con `next`.
+
 ## Cómo habla con el backend
 
 - El navegador llama a `/api/<servicio>/…` **del mismo origen**. En desarrollo `next.config.ts` reescribe `/api/*` al

@@ -26,6 +26,13 @@ export function Header() {
         </Link>
         <nav aria-label="Principal" className="flex flex-wrap items-center gap-1">
           {link('/cursos', 'Cursos')}
+          {status === 'authenticated' ? (
+            <>
+              {link('/mis-cursos', 'Mis cursos')}
+              {link('/mis-compras', 'Mis compras')}
+              {link('/mis-certificados', 'Mis certificados')}
+            </>
+          ) : null}
           {link('/verificar', 'Verificar certificado')}
         </nav>
         <div className="ml-auto flex items-center gap-2" aria-live="polite">
