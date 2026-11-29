@@ -1,10 +1,13 @@
 openapi: 3.1.0
 info:
   title: ai-assistant
-  description: Asistente IA (chat lateral)
-  version: 0.1.0
+  description: Asistente de IA por clase (RAG sobre la transcripción) con respuesta en streaming
+  version: 0.2.0
 servers:
   - url: /api/ai-assistant
+tags:
+  - name: Chat
+  - name: Ingesta
 paths:
   /health:
     get:
@@ -21,3 +24,158 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: ai-assistant }
+
+  /ai/lessons/{lessonId}/chat:
+    post:
+      tags: [Chat]
+      summary: Pregunta sobre una clase; responde por Server-Sent Events
+      description: |
+        Solo estudiantes con acceso vigente al curso de la clase. Máximo 20 mensajes por hora por estudiante.
+        Antes de abrir el flujo los rechazos son errores JSON. Una vez abierto, el cuerpo es `text/event-stream`:
+        `event: token` (`{text}`, repetido), `event: done` (`{citations:[{startSeconds,label}], cached}`) o
+        `event: error` (`{code:"ASSISTANT_UNAVAILABLE", message}`) si el proveedor de IA falla.
+      operationId: chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: lessonId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              additionalProperties: false
+              properties:
+                question: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Flujo de eventos
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: La clase aún no tiene transcripción (`ASSISTANT_NOT_READY`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Límite de 20 mensajes por hora (`RATE_LIMITED`)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /ai/webhooks/stream:
+    post:
+      tags: [Ingesta]
+      summary: Aviso de Cloudflare Stream (video listo); ingiere la transcripción
+      description: Autenticado con la cabecera `Webhook-Signature` (`time=…,sig1=…`, HMAC-SHA256). Sin JWT.
+      operationId: streamWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Resultado de la ingesta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /internal/ingest:
+    post:
+      tags: [Ingesta]
+      summary: Ingiere (o reintenta) la transcripción de un video (servicio a servicio)
+      operationId: internalIngest
+      parameters:
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [videoUid]
+              additionalProperties: false
+              properties:
+                videoUid: { type: string, pattern: '^[A-Za-z0-9]{8,64}$' }
+      responses:
+        '200':
+          description: Resultado de la ingesta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ValidationError:
+      description: Entrada inválida (`VALIDATION_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin credencial válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol insuficiente o sin acceso vigente al curso (`FORBIDDEN`, `NO_ACCESS`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Redis o PostgreSQL no disponibles (`SERVICE_UNAVAILABLE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples:
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - NO_ACCESS
+                - VALIDATION_ERROR
+                - NOT_FOUND
+                - ASSISTANT_NOT_READY
+                - RATE_LIMITED
+                - SERVICE_UNAVAILABLE
+            message: { type: string, description: En español }
+            details: {}
+            requestId: { type: string }
+    IngestResult:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ingested, unchanged, pending, empty, unknown_video, ignored]

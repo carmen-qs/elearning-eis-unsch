@@ -28,7 +28,7 @@ esquema `ai`; Redis (límite, caché, acceso, stream de compras). Pruebas: Vites
 
 ## Decisiones autónomas del plan
 
-- **DA-P1** Umbral de similitud: distancia coseno ≤ 0.45 (similitud ≥ 0.55) para considerar un fragmento relevante; configurable (`MIN_SIMILARITY`).
+- **DA-P1** Umbral de similitud: depende del modelo. Con `multilingual-e5-small` real se midió ≈ 0.73 para textos sin relación y ≈ 0.89 para textos relacionados, así que el valor por defecto es 0.80 con embeddings locales (0.30 con el falso); configurable con `MIN_SIMILARITY`.
 - **DA-P2** Prefijos E5: `query: ` para preguntas y `passage: ` para fragmentos (requisito del modelo).
 - **DA-P3** Mensajes por ventana deslizante: ZSET `ai:rl:{uid}` con marcas de tiempo, script Lua atómico.
 - **DA-P4** Inyección de prompt: la transcripción y la pregunta van entre delimitadores; la instrucción del sistema indica tratarlas como datos. No hay herramientas ni acciones: el peor caso es una respuesta inapropiada, no una acción.

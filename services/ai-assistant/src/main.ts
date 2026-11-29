@@ -1,16 +1,25 @@
-import { createLogger } from '@eis/shared';
-import { createApp, SERVICE_NAME } from './http/app.js';
+import { loadConfig } from './infrastructure/config.js';
+import { buildContainer } from './container.js';
+import { createApp } from './http/app.js';
 
-const port = Number(process.env['PORT'] ?? 3006);
-const logger = createLogger(SERVICE_NAME);
+const config = loadConfig();
+const container = buildContainer(config);
+const { logger } = container;
 
-const server = createApp().listen(port, () => {
-  logger.info({ port }, 'servicio iniciado');
+container.startBackground();
+
+const server = createApp(container).listen(config.port, () => {
+  logger.info(
+    { port: config.port, llm: config.llm.provider, embeddings: config.embeddings.provider },
+    'servicio iniciado',
+  );
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     logger.info({ signal }, 'cerrando servicio');
-    server.close(() => process.exit(0));
+    server.close(() => {
+      void container.close().finally(() => process.exit(0));
+    });
   });
 }

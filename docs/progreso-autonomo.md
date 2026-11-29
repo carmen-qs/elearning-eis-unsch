@@ -2,14 +2,14 @@
 
 ## Estado actual
 
-- **Spec en curso**: 005-certificados (rama `005-certificados`). Todas las tareas hechas; falta la PR y su CI.
-- **Pruebas**: certificate unit 21/21 (cobertura 98 %), integración 15/15 (también con `TEST_PGBOUNCER=1`);
-  auth integración 159/159; catalog integración 195/195.
-- **Siguiente paso**: PR de 005, esperar CI, fusionar y seguir con la spec 006 (asistente IA).
+- **Spec en curso**: 006-asistente-ia (rama `006-asistente-ia`). Todas las tareas hechas; falta la PR y su CI.
+- **Pruebas**: ai-assistant unit 33/33 (cobertura 97 %), integración 17/17 (también con `TEST_PGBOUNCER=1`);
+  catalog integración 196/196. Modelo `multilingual-e5-small` real verificado a mano (384 dim).
+- **Siguiente paso**: PR de 006, esperar CI, fusionar y seguir con la spec 007 (notificaciones).
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -24,6 +24,21 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 006 (ai-assistant)
+
+- DA-001 a DA-011 en `specs/006-asistente-ia/spec.md`; ADR-019. Catálogo ganó `GET /internal/lessons/by-video/{uid}`.
+- Decisión medida: con el modelo E5 real las similitudes son ≈ 0.73 (sin relación) y ≈ 0.89 (relacionado), por eso el
+  umbral por defecto es 0.80 con embeddings locales (0.30 con el falso); se puede fijar con `MIN_SIMILARITY`.
+- La imagen de ai-assistant usa `node:22-slim` (glibc) porque `onnxruntime-node` no corre en Alpine;
+  `pnpm-workspace.yaml` desactiva los scripts de build de `onnxruntime-node` y `sharp` (los binarios CPU vienen incluidos).
+- Pendiente con credenciales reales: probar `OpenAiCompatibleProvider` con un proveedor real (`LLM_BASE_URL`,
+  `LLM_MODEL`, `LLM_API_KEY`) y `CloudflareCaptionsClient` / webhook firmado con una cuenta de Stream. Probados contra
+  servidores HTTP simulados con el formato documentado.
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Corregido (MEDIUM): las etiquetas delimitadoras del prompt
+  se neutralizan en la transcripción y la pregunta; la llamada al LLM se aborta si el cliente se desconecta.
+  Riesgo aceptado: la inyección de prompt solo puede producir una respuesta inapropiada (el asistente no tiene
+  herramientas ni acciones).
 
 ## Spec 005 (certificate)
 
