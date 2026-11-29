@@ -1,0 +1,52 @@
+// Esquema PostgreSQL "certificate" (principio VI). Ver specs/005-certificados/data-model.md
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["certificate"]
+}
+
+model Certificate {
+  id           String   @id @db.Uuid
+  code         String   @unique @db.VarChar(20)
+  userId       String   @map("user_id") @db.Uuid
+  courseId     String   @map("course_id") @db.Uuid
+  userName     String   @map("user_name") @db.VarChar(120)
+  courseTitle  String   @map("course_title") @db.VarChar(200)
+  teacherName  String   @map("teacher_name") @db.VarChar(120)
+  completedAt  DateTime @map("completed_at") @db.Timestamptz(6)
+  issuedAt     DateTime @map("issued_at") @db.Timestamptz(6)
+  contentHash  String   @map("content_hash") @db.Char(64)
+
+  @@unique([userId, courseId], map: "certificates_user_course_key")
+  @@index([userId, issuedAt(sort: Desc)])
+  @@map("certificates")
+  @@schema("certificate")
+}
+
+model CertificatePdf {
+  code      String   @id @db.VarChar(20)
+  data      Bytes
+  sizeBytes Int      @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("certificate_pdfs")
+  @@schema("certificate")
+}
+
+model Outbox {
+  id          BigInt    @id @default(autoincrement())
+  kind        String    @db.VarChar(20)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+
+  @@map("outbox")
+  @@schema("certificate")
+}
