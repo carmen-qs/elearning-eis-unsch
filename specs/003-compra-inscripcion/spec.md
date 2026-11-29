@@ -24,7 +24,7 @@ Modo autónomo: no hay ronda de preguntas; estas son las decisiones tomadas y su
 - **DA-011 Otros servicios no consultan por API.** Catálogo, progreso y el resto reciben los eventos de inscripción y mantienen su propia proyección (constitución: comunicación por API pública o mensajería); el servicio solo responde la consulta de acceso del propio usuario.
 - **DA-010 Auditoría ligera.** La creación y desactivación de cupones registra quién y cuándo (RF-23 completo queda para otra spec).
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Comprar un curso de pago con acceso inmediato (Priority: P1) 🎯 MVP
 
@@ -127,7 +127,7 @@ Otros servicios (catálogo, progreso, asistente) necesitan saber si un estudiant
 - Cupón con mayúsculas/minúsculas o espacios distintos: se normaliza.
 - Ventana gratuita que cambia después de inscribirse: el vencimiento de las inscripciones existentes no cambia.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -161,7 +161,7 @@ Otros servicios (catálogo, progreso, asistente) necesitan saber si un estudiant
 - **Evento de inscripción**: `enrollment.created` y `enrollment.expired` con usuario, curso y fecha.
 - **Copia del curso**: precio, modalidad, ventana y estado obtenidos del catálogo, con vida corta.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

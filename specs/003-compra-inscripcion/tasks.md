@@ -11,44 +11,48 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Añadir a `P/package.json` dependencias y scripts como `C/package.json` (zod, prisma 7.10.1, `@prisma/client`, `@prisma/adapter-pg`, `pg`, vitest, supertest, testcontainers, ajv, yaml, jose; scripts `test`, `test:coverage`, `test:integration`, `prisma:generate`, `prisma:migrate`, lint con `tests`)
-- [ ] T002 [P] Crear `P/vitest.config.ts` (proyectos unit/integration, umbrales 70 % en domain y application), `P/prisma.config.ts`, `P/.gitignore`, ajustar `P/tsconfig.json` e incluir `tests/`
-- [ ] T003 [P] Añadir variables de purchase a `.env.example` (solo marcadores): `PORT_PURCHASE`, `AUTH_JWKS_URL`, `CATALOG_BASE_URL`, `PAYMENT_GATEWAY` (`fake|culqi`), `ALLOW_FAKE_GATEWAY`, `CULQI_SECRET_KEY`, `CULQI_API_URL`, `PAYMENT_WEBHOOK_SECRET`, `PURCHASE_RATE_LIMIT`, `RECONCILE_INTERVAL_MS`; y al servicio `purchase` de `infra/docker-compose.yml`
-- [ ] T004 [P] Añadir `pnpm --filter @eis/purchase prisma:generate` al job `test` de `.github/workflows/ci.yml`
+- [x] T001 Añadir a `P/package.json` dependencias y scripts como `C/package.json` (zod, prisma 7.10.1, `@prisma/client`, `@prisma/adapter-pg`, `pg`, vitest, supertest, testcontainers, ajv, yaml, jose; scripts `test`, `test:coverage`, `test:integration`, `prisma:generate`, `prisma:migrate`, lint con `tests`)
+- [x] T002 [P] Crear `P/vitest.config.ts` (proyectos unit/integration, umbrales 70 % en domain y application), `P/prisma.config.ts`, `P/.gitignore`, ajustar `P/tsconfig.json` e incluir `tests/`
+- [x] T003 [P] Añadir variables de purchase a `.env.example` (solo marcadores): `PORT_PURCHASE`, `AUTH_JWKS_URL`, `CATALOG_BASE_URL`, `PAYMENT_GATEWAY` (`fake|culqi`), `ALLOW_FAKE_GATEWAY`, `CULQI_SECRET_KEY`, `CULQI_API_URL`, `PAYMENT_WEBHOOK_SECRET`, `PURCHASE_RATE_LIMIT`, `RECONCILE_INTERVAL_MS`; y al servicio `purchase` de `infra/docker-compose.yml`
+- [x] T004 [P] Añadir `pnpm --filter @eis/purchase prisma:generate` al job `test` de `.github/workflows/ci.yml`
 
 ## Phase 2: Foundational (bloquea las historias)
 
 ### Tests first
-- [ ] T005 [P] Pruebas unitarias de `domain`: `pricing` (descuento redondeado, 100 %, precio 0), `coupon` (vigencia, usos, normalización), `access-window` (upcoming/open/closed), `enrollment` (acceso vigente PAID/FREE), `payment` (transiciones válidas e inválidas) en `P/tests/unit/domain/*.test.ts`
-- [ ] T006 [P] Pruebas unitarias de `FakePaymentGateway` y `CulqiAdapter` (servidor HTTP simulado: aprobado, rechazado, timeout, `lookup`, firma de webhook válida/ inválida, sin credenciales reales) en `P/tests/unit/infrastructure/gateway.test.ts`
-- [ ] T007 [P] Prueba de configuración (`loadConfig`: obligatorias, `fake` prohibido en producción, mensajes sin valores) en `P/tests/unit/config.test.ts`
-- [ ] T008 Arnés de integración `P/tests/integration/helpers/harness.ts` (Postgres con migraciones + Redis con Testcontainers, JWKS y emisión de JWT de prueba, catálogo simulado, gateway falso inyectable), basado en `C/tests/integration/helpers/harness.ts`
+
+- [x] T005 [P] Pruebas unitarias de `domain`: `pricing` (descuento redondeado, 100 %, precio 0), `coupon` (vigencia, usos, normalización), `access-window` (upcoming/open/closed), `enrollment` (acceso vigente PAID/FREE), `payment` (transiciones válidas e inválidas) en `P/tests/unit/domain/*.test.ts`
+- [x] T006 [P] Pruebas unitarias de `FakePaymentGateway` y `CulqiAdapter` (servidor HTTP simulado: aprobado, rechazado, timeout, `lookup`, firma de webhook válida/ inválida, sin credenciales reales) en `P/tests/unit/infrastructure/gateway.test.ts`
+- [x] T007 [P] Prueba de configuración (`loadConfig`: obligatorias, `fake` prohibido en producción, mensajes sin valores) en `P/tests/unit/config.test.ts`
+- [x] T008 Arnés de integración `P/tests/integration/helpers/harness.ts` (Postgres con migraciones + Redis con Testcontainers, JWKS y emisión de JWT de prueba, catálogo simulado, gateway falso inyectable), basado en `C/tests/integration/helpers/harness.ts`
 
 ### Implementation
-- [ ] T009 `P/prisma/schema.prisma` y migración SQL inicial (`data-model.md`: CHECK, únicos, índices parciales) en `P/prisma/migrations/`
-- [ ] T010 [P] `P/src/domain/*` (pricing, coupon, access-window, enrollment, payment, errors) hasta que pasen T005
-- [ ] T011 [P] Puertos en `P/src/application/ports/*` (PaymentGateway, CourseDirectory, IdempotencyStore, RateLimiter, PurchaseRepository, CouponRepository, EnrollmentRepository, Outbox, EventPublisher, Clock, AuditLog, Logger)
-- [ ] T012 [P] `P/src/infrastructure/config.ts` (zod; errores sin valores)
-- [ ] T013 [P] Adaptadores de pasarela `P/src/infrastructure/gateway/{fake,culqi}.ts` (tokens falsos `tok_ok|tok_declined|tok_timeout|tok_pending`)
-- [ ] T014 [P] Adaptadores Prisma: cliente (PgBouncer), unidad de trabajo, repositorios, outbox, auditoría en `P/src/infrastructure/prisma/*`
-- [ ] T015 [P] Adaptadores Redis: idempotencia (`SET NX`, huella), límite de tasa, publicador `XADD` en `P/src/infrastructure/redis/*`; adaptador HTTP `CourseDirectory` con caché en `P/src/infrastructure/catalog/*`
+
+- [x] T009 `P/prisma/schema.prisma` y migración SQL inicial (`data-model.md`: CHECK, únicos, índices parciales) en `P/prisma/migrations/`
+- [x] T010 [P] `P/src/domain/*` (pricing, coupon, access-window, enrollment, payment, errors) hasta que pasen T005
+- [x] T011 [P] Puertos en `P/src/application/ports/*` (PaymentGateway, CourseDirectory, IdempotencyStore, RateLimiter, PurchaseRepository, CouponRepository, EnrollmentRepository, Outbox, EventPublisher, Clock, AuditLog, Logger)
+- [x] T012 [P] `P/src/infrastructure/config.ts` (zod; errores sin valores)
+- [x] T013 [P] Adaptadores de pasarela `P/src/infrastructure/gateway/{fake,culqi}.ts` (tokens falsos `tok_ok|tok_declined|tok_timeout|tok_pending`)
+- [x] T014 [P] Adaptadores Prisma: cliente (PgBouncer), unidad de trabajo, repositorios, outbox, auditoría en `P/src/infrastructure/prisma/*`
+- [x] T015 [P] Adaptadores Redis: idempotencia (`SET NX`, huella), límite de tasa, publicador `XADD` en `P/src/infrastructure/redis/*`; adaptador HTTP `CourseDirectory` con caché en `P/src/infrastructure/catalog/*`
 - [ ] T016 Relé del outbox (copiado de catalog, solo `event`) en `P/src/infrastructure/outbox/outbox-relay.ts` con su prueba de integración
-- [ ] T017 `P/src/http/app.ts`, middleware (auth-guard con JWKS, `requireRole`, `requireVerifiedEmail`, validate, errores de dominio → `AppError` en español, redacción de `paymentToken` en logs), `P/src/container.ts`, `P/src/main.ts`
+- [x] T017 `P/src/http/app.ts`, middleware (auth-guard con JWKS, `requireRole`, `requireVerifiedEmail`, validate, errores de dominio → `AppError` en español, redacción de `paymentToken` en logs), `P/src/container.ts`, `P/src/main.ts`
 
 **Checkpoint**: unitarias de la fase en verde; `GET /health` con Postgres y Redis.
 
 ## Phase 3: User Story 1 — Compra de pago idempotente (P1) 🎯 MVP
 
 ### Tests (primero)
-- [ ] T018 [P] [US1] Unitarias de `PurchaseCourseUseCase` (feliz, repetición, huella distinta, en curso, rechazo, timeout→pendiente, ya inscrito, curso no publicado, no de pago, Redis caído, límite de tasa) con puertos falsos en `P/tests/unit/application/purchase-course.test.ts`
-- [ ] T019 [P] [US1] Integración `POST /purchases` (201, 200 repetido, 409, 402, 202, 401/403, 404, 400, 429, 503) y 50 peticiones concurrentes con la misma clave = un cobro, en `P/tests/integration/purchase.test.ts`
-- [ ] T020 [P] [US1] Integración del reconciliador y del webhook (`P/tests/integration/reconcile-webhook.test.ts`): pendiente→PAID tras `tok_timeout`, webhook con firma inválida 401, webhook repetido idempotente, expiración a 24 h
+
+- [x] T018 [P] [US1] Unitarias de `PurchaseCourseUseCase` (feliz, repetición, huella distinta, en curso, rechazo, timeout→pendiente, ya inscrito, curso no publicado, no de pago, Redis caído, límite de tasa) con puertos falsos en `P/tests/unit/application/purchase-course.test.ts`
+- [x] T019 [P] [US1] Integración `POST /purchases` (201, 200 repetido, 409, 402, 202, 401/403, 404, 400, 429, 503) y 50 peticiones concurrentes con la misma clave = un cobro, en `P/tests/integration/purchase.test.ts`
+- [x] T020 [P] [US1] Integración del reconciliador y del webhook (`P/tests/integration/reconcile-webhook.test.ts`): pendiente→PAID tras `tok_timeout`, webhook con firma inválida 401, webhook repetido idempotente, expiración a 24 h
 
 ### Implementation
-- [ ] T021 [US1] `PurchaseCourseUseCase` y `IdempotencyGuard` en `P/src/application/use-cases/purchase-course.ts`
-- [ ] T022 [US1] `ResolvePaymentUseCase` (usado por reconciliador y webhook) y trabajos periódicos en `P/src/application/use-cases/resolve-payment.ts`, `P/src/infrastructure/jobs/reconciler.ts`
-- [ ] T023 [US1] Rutas `POST /purchases`, `POST /webhooks/payment` (cuerpo crudo), esquemas Zod, 402/409/202 y `Idempotent-Replayed`
-- [ ] T024 [US1] Eventos `enrollment.created` y `payment.confirmed` al outbox en la misma transacción
+
+- [x] T021 [US1] `PurchaseCourseUseCase` y `IdempotencyGuard` en `P/src/application/use-cases/purchase-course.ts`
+- [x] T022 [US1] `ResolvePaymentUseCase` (usado por reconciliador y webhook) y trabajos periódicos en `P/src/application/use-cases/resolve-payment.ts`, `P/src/infrastructure/jobs/reconciler.ts`
+- [x] T023 [US1] Rutas `POST /purchases`, `POST /webhooks/payment` (cuerpo crudo), esquemas Zod, 402/409/202 y `Idempotent-Replayed`
+- [x] T024 [US1] Eventos `enrollment.created` y `payment.confirmed` al outbox en la misma transacción
 
 ## Phase 4: User Story 2 — Inscripción gratuita (P1)
 

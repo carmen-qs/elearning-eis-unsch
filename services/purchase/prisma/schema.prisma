@@ -1,0 +1,116 @@
+// Esquema PostgreSQL "purchase" (principio VI). Ver specs/003-compra-inscripcion/data-model.md
+// Los CHECK, los índices parciales y los únicos condicionados se crean a mano en la migración.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["purchase"]
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REJECTED
+  EXPIRED
+
+  @@schema("purchase")
+}
+
+enum EnrollmentType {
+  PAID
+  FREE
+
+  @@schema("purchase")
+}
+
+model Coupon {
+  id            String    @id @db.Uuid
+  code          String    @unique @db.VarChar(40)
+  discountPct   Int       @map("discount_pct") @db.SmallInt
+  validFrom     DateTime  @map("valid_from") @db.Timestamptz(6)
+  validUntil    DateTime  @map("valid_until") @db.Timestamptz(6)
+  maxUses       Int       @map("max_uses")
+  usedCount     Int       @default(0) @map("used_count")
+  active        Boolean   @default(true)
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz(6)
+  deactivatedBy String?   @map("deactivated_by") @db.Uuid
+  payments      Payment[]
+
+  @@map("coupons")
+  @@schema("purchase")
+}
+
+model Payment {
+  id                   String        @id @db.Uuid
+  userId               String        @map("user_id") @db.Uuid
+  courseId             String        @map("course_id") @db.Uuid
+  courseSlug           String        @map("course_slug") @db.VarChar(200)
+  currency             String        @default("PEN") @db.VarChar(3)
+  originalAmountCents  Int           @map("original_amount_cents")
+  amountCents          Int           @map("amount_cents")
+  couponId             String?       @map("coupon_id") @db.Uuid
+  coupon               Coupon?       @relation(fields: [couponId], references: [id])
+  gateway              String        @db.VarChar(20)
+  gatewayChargeId      String?       @map("gateway_charge_id") @db.VarChar(100)
+  status               PaymentStatus @default(PENDING)
+  rejectReason         String?       @map("reject_reason") @db.VarChar(300)
+  idempotencyKey       String        @map("idempotency_key") @db.VarChar(100)
+  requestFingerprint   String        @map("request_fingerprint") @db.VarChar(64)
+  couponReleased       Boolean       @default(false) @map("coupon_released")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, idempotencyKey], map: "payments_user_idempotency_key")
+  @@map("payments")
+  @@schema("purchase")
+}
+
+model Enrollment {
+  id                String         @id @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  courseId          String         @map("course_id") @db.Uuid
+  courseSlug        String         @map("course_slug") @db.VarChar(200)
+  type              EnrollmentType
+  paymentId         String?        @map("payment_id") @db.Uuid
+  expiresAt         DateTime?      @map("expires_at") @db.Timestamptz(6)
+  expiredNotifiedAt DateTime?      @map("expired_notified_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, courseId], map: "enrollments_user_course_key")
+  @@map("enrollments")
+  @@schema("purchase")
+}
+
+// ADR-016/ADR-017: eventos al-menos-una-vez.
+model Outbox {
+  id          BigInt    @id @default(autoincrement())
+  kind        String    @db.VarChar(20)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+
+  @@map("outbox")
+  @@schema("purchase")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  actorId   String   @map("actor_id") @db.Uuid
+  action    String   @db.VarChar(60)
+  entity    String   @db.VarChar(60)
+  entityId  String   @map("entity_id") @db.VarChar(100)
+  data      Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+  @@schema("purchase")
+}

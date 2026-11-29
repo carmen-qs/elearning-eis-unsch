@@ -46,18 +46,18 @@ tarjeta; fallar cerrado si Redis no responde; mensajes en español
 
 ## Constitution Check
 
-| Principio | Cumplimiento | Estado |
-| --- | --- | --- |
-| I. Sin estado | Idempotencia, límites y caché en Redis; datos en PostgreSQL; trabajos periódicos usan `FOR UPDATE SKIP LOCKED` (varias instancias sin duplicar) | Cumple |
-| II. Hexagonal | Puertos `PaymentGateway`, `CourseDirectory`, `IdempotencyStore`, `RateLimiter`, `PurchaseRepository`, `CouponRepository`, `EnrollmentRepository`, `Outbox`, `EventPublisher`, `Clock`, `AuditLog`; adaptador real y falso de cada uno que lo necesite | Cumple |
-| III. Spec primero | spec → plan → tasks → código | Cumple |
-| IV. Prueba primero | Unit + integración + contrato; tareas ordenan la prueba antes de la implementación | Cumple |
-| V. Contratos | `openapi.yaml` completo entregado con este plan | Cumple |
-| VI. Datos | Esquema `purchase`, migraciones versionadas, PgBouncer; sin leer esquemas ajenos (el catálogo se consulta por su API pública) | Cumple |
-| VII. Seguridad | Zod en el borde; rol y correo verificado; webhook autenticado y re-consultado; tokens de pago nunca persistidos ni logueados; límite de tasa | Cumple |
-| VIII. UX | Mensajes en español; la UI es la spec 009 | Cumple (alcance servicio) |
-| IX. Observabilidad | Logs JSON con id de petición; `GET /health` con Postgres y Redis | Cumple |
-| X. Simplicidad | Sin SDK de Culqi; sin colas externas; relé y reconciliador en proceso; ver R-07 | Cumple |
+| Principio          | Cumplimiento                                                                                                                                                                                                                                          | Estado                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| I. Sin estado      | Idempotencia, límites y caché en Redis; datos en PostgreSQL; trabajos periódicos usan `FOR UPDATE SKIP LOCKED` (varias instancias sin duplicar)                                                                                                       | Cumple                    |
+| II. Hexagonal      | Puertos `PaymentGateway`, `CourseDirectory`, `IdempotencyStore`, `RateLimiter`, `PurchaseRepository`, `CouponRepository`, `EnrollmentRepository`, `Outbox`, `EventPublisher`, `Clock`, `AuditLog`; adaptador real y falso de cada uno que lo necesite | Cumple                    |
+| III. Spec primero  | spec → plan → tasks → código                                                                                                                                                                                                                          | Cumple                    |
+| IV. Prueba primero | Unit + integración + contrato; tareas ordenan la prueba antes de la implementación                                                                                                                                                                    | Cumple                    |
+| V. Contratos       | `openapi.yaml` completo entregado con este plan                                                                                                                                                                                                       | Cumple                    |
+| VI. Datos          | Esquema `purchase`, migraciones versionadas, PgBouncer; sin leer esquemas ajenos (el catálogo se consulta por su API pública)                                                                                                                         | Cumple                    |
+| VII. Seguridad     | Zod en el borde; rol y correo verificado; webhook autenticado y re-consultado; tokens de pago nunca persistidos ni logueados; límite de tasa                                                                                                          | Cumple                    |
+| VIII. UX           | Mensajes en español; la UI es la spec 009                                                                                                                                                                                                             | Cumple (alcance servicio) |
+| IX. Observabilidad | Logs JSON con id de petición; `GET /health` con Postgres y Redis                                                                                                                                                                                      | Cumple                    |
+| X. Simplicidad     | Sin SDK de Culqi; sin colas externas; relé y reconciliador en proceso; ver R-07                                                                                                                                                                       | Cumple                    |
 
 Re-evaluación tras el diseño: sin violaciones.
 

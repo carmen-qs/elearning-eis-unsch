@@ -118,7 +118,11 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 50, default: 20 },
+          }
       responses:
         '200':
           description: Compras de la más reciente a la más antigua
@@ -271,7 +275,11 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
       responses:
         '200':
           description: Cupones de más nuevo a más antiguo
@@ -409,7 +417,13 @@ components:
       additionalProperties: false
       properties:
         courseSlug: { type: string, minLength: 1, maxLength: 200 }
-        paymentToken: { type: string, minLength: 1, maxLength: 200, description: Token de la pasarela (tarjeta o Yape) }
+        paymentToken:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 200,
+            description: Token de la pasarela (tarjeta o Yape),
+          }
         email: { type: string, format: email, maxLength: 254 }
         couponCode: { type: string, minLength: 1, maxLength: 40 }
     Quote:
@@ -430,7 +444,19 @@ components:
         amountCents: { type: integer, minimum: 0 }
     Purchase:
       type: object
-      required: [id, courseId, courseSlug, currency, originalAmountCents, amountCents, couponCode, status, rejectReason, createdAt]
+      required:
+        [
+          id,
+          courseId,
+          courseSlug,
+          currency,
+          originalAmountCents,
+          amountCents,
+          couponCode,
+          status,
+          rejectReason,
+          createdAt,
+        ]
       properties:
         id: { type: string, format: uuid }
         courseId: { type: string, format: uuid }
@@ -474,7 +500,8 @@ components:
         maxUses: { type: integer, minimum: 1, maximum: 1000000 }
     Coupon:
       type: object
-      required: [id, code, discountPct, validFrom, validUntil, maxUses, usedCount, active, createdAt]
+      required:
+        [id, code, discountPct, validFrom, validUntil, maxUses, usedCount, active, createdAt]
       properties:
         id: { type: string, format: uuid }
         code: { type: string }
