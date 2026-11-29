@@ -267,3 +267,14 @@ export interface OutboxStore {
   oldestPendingAgeMs(now: Date): Promise<number | null>;
   deleteProcessedBefore(before: Date): Promise<number>;
 }
+
+export interface PurchaseMetrics {
+  enrollments: { total: number; last7d: number; paid: number; free: number };
+  payments: { paid: number; pending: number; rejected: number };
+  /** Ingresos confirmados en céntimos de PEN. */
+  revenueCents: number;
+  activeCoupons: number;
+}
+export interface MetricsReader {
+  summary(now: Date): Promise<PurchaseMetrics>;
+}

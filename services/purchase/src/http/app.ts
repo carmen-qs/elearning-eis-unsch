@@ -1,5 +1,11 @@
 import express, { type Express } from 'express';
-import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import {
+  AppError,
+  createErrorMiddleware,
+  createRequestId,
+  notFoundHandler,
+  requireRole,
+} from '@eis/shared';
 import { WebhookAuthError } from '../application/ports/index.js';
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
@@ -68,6 +74,22 @@ export function createApp({
   app.use(purchaseRoutes(deps.purchaseRoutes, auth.guard));
   app.use(enrollmentRoutes(deps.enrollmentRoutes, auth.guard));
   app.use(couponRoutes(deps.couponRoutes, auth.guard));
+  app.get(
+    '/admin/metrics',
+    (_req, res, next) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      next();
+    },
+    auth.guard,
+    requireRole('director'),
+    async (_req, res, next) => {
+      try {
+        res.json(await deps.metrics.execute());
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   app.use(notFoundHandler);
   app.use(mapDomainErrors);

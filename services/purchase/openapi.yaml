@@ -318,6 +318,21 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /admin/metrics:
+    get:
+      tags: [Cupones]
+      summary: Métricas de inscripciones e ingresos (Dirección)
+      operationId: getAdminMetrics
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Conteos agregados, sin datos personales
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseMetrics' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /webhooks/payment:
     post:
       tags: [Pasarela]
@@ -512,6 +527,27 @@ components:
         expiresAt: { type: [string, 'null'], format: date-time }
         hasAccess: { type: boolean }
         createdAt: { type: string, format: date-time }
+    PurchaseMetrics:
+      type: object
+      required: [enrollments, payments, revenueCents, activeCoupons]
+      properties:
+        enrollments:
+          type: object
+          required: [total, last7d, paid, free]
+          properties:
+            total: { type: integer }
+            last7d: { type: integer }
+            paid: { type: integer }
+            free: { type: integer }
+        payments:
+          type: object
+          required: [paid, pending, rejected]
+          properties:
+            paid: { type: integer }
+            pending: { type: integer }
+            rejected: { type: integer }
+        revenueCents: { type: integer }
+        activeCoupons: { type: integer }
     CreateCoupon:
       type: object
       required: [code, discountPct, validUntil, maxUses]
