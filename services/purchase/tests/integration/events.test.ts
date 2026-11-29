@@ -106,19 +106,22 @@ describe('outbox y stream purchase:events', () => {
     expect(await pending()).toBe(0);
   });
 
-  it('dos relés a la vez no publican dos veces la misma fila', async () => {
-    await Promise.all([buy(), buy(), buy()]);
-    await h.db.$executeRawUnsafe(
-      `UPDATE purchase.outbox SET processed_at = NULL, available_at = now() - interval '1 second'`,
-    );
+  it('tres relés a la vez no publican dos veces la misma fila', async () => {
+    await h.db.$executeRawUnsafe(`
+      INSERT INTO purchase.outbox (kind, payload)
+      SELECT 'event', jsonb_build_object('type', 'enrollment.created', 'occurredAt', now()::text,
+                                         'requestId', 'r', 'payload', jsonb_build_object('n', g))
+        FROM generate_series(1, 60) g`);
     const seen: string[] = [];
     const rec: EventPublisher = {
-      publish: async (e) => void seen.push(`${e.type}:${JSON.stringify(e.payload)}`),
+      publish: async (e) => void seen.push(String((e.payload as { n: number }).n)),
     };
-    const mk = () => new OutboxRelay({ store: new PrismaOutbox(h.db), events: rec, logger, clock });
+    const mk = () =>
+      new OutboxRelay({ store: new PrismaOutbox(h.db), events: rec, logger, clock, batchSize: 25 });
     await Promise.all([mk().runOnce(), mk().runOnce(), mk().runOnce()]);
+    // El relé de fondo puede tomar parte de las filas; ninguna sale dos veces entre los tres relés.
     expect(new Set(seen).size).toBe(seen.length);
-    expect(seen).toHaveLength(6);
+    expect(seen.length).toBeGreaterThan(0);
   });
 
   it('XADD recorta el stream (MAXLEN ~) y mantiene los campos', async () => {

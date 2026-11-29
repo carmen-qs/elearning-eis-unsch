@@ -79,11 +79,11 @@
 
 ## Phase 8: Pulido
 
-- [ ] T036 [P] Prueba de contrato Ajv de `P/openapi.yaml` (cada ruta documentada y respuestas reales válidas) y prueba de que todo código de error tiene mensaje en español, en `P/tests/integration/openapi-contract.test.ts`
-- [ ] T037 [P] Escenario k6 `tests/load/purchase.js` (compras con gateway falso, claves repetidas) y documentarlo en `tests/load/README.md`
-- [ ] T038 [P] `P/README.md`, `P/Dockerfile` (prisma generate), perfil `apps` del compose y nginx `/api/purchase`; sección en `infra/README.md`
-- [ ] T039 Verificar `quickstart.md` de punta a punta, `pnpm lint`, `pnpm typecheck`, `pnpm --filter @eis/purchase test:coverage` y `test:integration`
-- [ ] T040 Revisión independiente de seguridad y arquitectura del código nuevo; corregir CRITICAL y HIGH
+- [x] T036 [P] Prueba de contrato Ajv de `P/openapi.yaml` (cada ruta documentada y respuestas reales válidas) y prueba de que todo código de error tiene mensaje en español, en `P/tests/integration/openapi-contract.test.ts`
+- [x] T037 [P] Escenario k6 `tests/load/purchase.js` (compras con gateway falso, claves repetidas) y documentarlo en `tests/load/README.md`
+- [x] T038 [P] `P/README.md`, `P/Dockerfile` (prisma generate), perfil `apps` del compose y nginx `/api/purchase`; sección en `infra/README.md`
+- [x] T039 Verificar `quickstart.md` de punta a punta, `pnpm lint`, `pnpm typecheck`, `pnpm --filter @eis/purchase test:coverage` y `test:integration`
+- [x] T040 Revisión independiente de seguridad y arquitectura del código nuevo; corregir CRITICAL y HIGH
 
 ## Dependencias
 

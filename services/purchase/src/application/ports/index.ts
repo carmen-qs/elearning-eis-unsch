@@ -112,7 +112,8 @@ export interface IdempotencyStore {
 }
 
 export interface RateLimiter {
-  hit(userId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
+  /** `scope` separa los contadores (compra, cotización…). */
+  hit(userId: string, scope?: string): Promise<{ allowed: boolean; retryAfterSeconds: number }>;
 }
 
 // ---------------------------------------------------------------- persistencia

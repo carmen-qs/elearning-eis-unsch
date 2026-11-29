@@ -7,6 +7,7 @@ import {
   type Clock,
   type CourseDirectory,
   type PurchaseReader,
+  type RateLimiter,
   type UnitOfWork,
 } from '../ports/index.js';
 import { toCouponView } from '../views.js';
@@ -18,6 +19,8 @@ export interface CouponDeps {
   courses: CourseDirectory;
   clock: Clock;
   newId?: () => string;
+  /** Limita las cotizaciones por usuario: sin él se podrían adivinar códigos de cupón. */
+  rateLimiter?: RateLimiter;
 }
 
 export class CreateCouponUseCase {
@@ -102,7 +105,24 @@ export class DeactivateCouponUseCase {
 export class QuoteUseCase {
   constructor(private readonly d: CouponDeps) {}
 
-  async execute(input: { courseSlug: string; couponCode?: string | undefined }) {
+  async execute(input: { userId: string; courseSlug: string; couponCode?: string | undefined }) {
+    if (this.d.rateLimiter) {
+      let limit;
+      try {
+        limit = await this.d.rateLimiter.hit(input.userId, 'quote');
+      } catch {
+        throw unavailable();
+      }
+      if (!limit.allowed) {
+        throw new DomainError(
+          'RATE_LIMITED',
+          'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+          {
+            retryAfterSeconds: limit.retryAfterSeconds,
+          },
+        );
+      }
+    }
     let course;
     try {
       course = await this.d.courses.getBySlug(input.courseSlug);

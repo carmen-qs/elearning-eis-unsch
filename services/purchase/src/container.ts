@@ -113,7 +113,8 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
 
   const resolve = new ResolvePaymentUseCase({ uow, reader, gateway, clock, logger, kick });
   const expire = new ExpireFreeEnrollmentsUseCase({ uow, clock, logger, kick });
-  const couponDeps = { uow, reader, courses, clock };
+  const rateLimiter = new RedisRateLimiter(redis, config.rateLimit);
+  const couponDeps = { uow, reader, courses, clock, rateLimiter };
 
   const deps: Container['deps'] = {
     purchaseRoutes: {
@@ -122,7 +123,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
         courses,
         gateway,
         idempotency: new RedisIdempotencyStore(redis),
-        rateLimiter: new RedisRateLimiter(redis, config.rateLimit),
+        rateLimiter,
         clock,
         logger,
         kick,

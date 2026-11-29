@@ -41,10 +41,10 @@ describe('POST /enrollments/free', () => {
     const again = await enroll(s.token);
     expect(again.status).toBe(200);
     expect(again.body.id).toBe(res.body.id);
-    const [{ n }] = await h.db.$queryRawUnsafe<Array<{ n: bigint }>>(
+    const [row] = await h.db.$queryRawUnsafe<Array<{ n: bigint }>>(
       'SELECT count(*) AS n FROM purchase.enrollments',
     );
-    expect(Number(n)).toBe(1);
+    expect(Number(row!.n)).toBe(1);
   });
 
   it('20 inscripciones simultáneas del mismo estudiante crean una sola', async () => {

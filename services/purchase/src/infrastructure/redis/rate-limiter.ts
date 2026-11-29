@@ -10,8 +10,8 @@ export class RedisRateLimiter implements RateLimiter {
     private readonly limit: number,
   ) {}
 
-  async hit(userId: string) {
-    const key = `purchase:rl:{${userId}}`;
+  async hit(userId: string, scope = 'buy') {
+    const key = `purchase:rl:{${userId}}:${scope}`;
     const n = await this.redis.incr(key);
     if (n === 1) await this.redis.expire(key, WINDOW_SECONDS);
     if (n <= this.limit) return { allowed: true, retryAfterSeconds: 0 };

@@ -12,7 +12,7 @@ import {
   ListMyEnrollmentsUseCase,
   ListMyPurchasesUseCase,
 } from '../../../src/application/use-cases/queries.js';
-import { FakeClock, MemoryCourses, MemoryStore } from '../../support/fakes.js';
+import { FakeClock, MemoryCourses, MemoryRateLimiter, MemoryStore } from '../../support/fakes.js';
 
 const DIRECTOR = '22222222-2222-4222-8222-222222222222';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -124,11 +124,13 @@ describe('cupones', () => {
     const s = setup();
     const c = s.store.addCoupon({ code: 'OFF25', discountPct: 25 });
     const q = new QuoteUseCase(s.deps);
-    expect(await q.execute({ courseSlug: 'algoritmos' })).toMatchObject({
+    expect(await q.execute({ userId: USER, courseSlug: 'algoritmos' })).toMatchObject({
       discountPct: 0,
       amountCents: 20_000,
     });
-    expect(await q.execute({ courseSlug: 'algoritmos', couponCode: 'off25' })).toMatchObject({
+    expect(
+      await q.execute({ userId: USER, courseSlug: 'algoritmos', couponCode: 'off25' }),
+    ).toMatchObject({
       discountPct: 25,
       amountCents: 15_000,
       originalAmountCents: 20_000,
@@ -136,21 +138,34 @@ describe('cupones', () => {
     expect(s.store.coupons.get(c.id)!.usedCount).toBe(0);
   });
 
+  it('la cotización tiene límite de tasa por usuario (impide adivinar cupones)', async () => {
+    const s = setup();
+    const limiter = new MemoryRateLimiter(2);
+    const q = new QuoteUseCase({ ...s.deps, rateLimiter: limiter });
+    await q.execute({ userId: USER, courseSlug: 'algoritmos' });
+    await q.execute({ userId: USER, courseSlug: 'algoritmos' });
+    expect(
+      await code(q.execute({ userId: USER, courseSlug: 'algoritmos', couponCode: 'ADIVINA1' })),
+    ).toBe('RATE_LIMITED');
+  });
+
   it('la cotización informa cupones inválidos y cursos no cotizables', async () => {
     const s = setup();
     s.store.addCoupon({ code: 'VIEJO', validUntil: new Date('2026-11-02T00:00:00Z') });
     s.courses.add({ slug: 'gratis', modality: 'free_limited', priceCents: null });
     const q = new QuoteUseCase(s.deps);
-    expect(await code(q.execute({ courseSlug: 'algoritmos', couponCode: 'NOPE' }))).toBe(
-      'COUPON_NOT_FOUND',
-    );
-    expect(await code(q.execute({ courseSlug: 'algoritmos', couponCode: 'VIEJO' }))).toBe(
-      'COUPON_EXPIRED',
-    );
-    expect(await code(q.execute({ courseSlug: 'gratis' }))).toBe('COURSE_NOT_PAID');
-    expect(await code(q.execute({ courseSlug: 'nada' }))).toBe('NOT_FOUND');
+    expect(
+      await code(q.execute({ userId: USER, courseSlug: 'algoritmos', couponCode: 'NOPE' })),
+    ).toBe('COUPON_NOT_FOUND');
+    expect(
+      await code(q.execute({ userId: USER, courseSlug: 'algoritmos', couponCode: 'VIEJO' })),
+    ).toBe('COUPON_EXPIRED');
+    expect(await code(q.execute({ userId: USER, courseSlug: 'gratis' }))).toBe('COURSE_NOT_PAID');
+    expect(await code(q.execute({ userId: USER, courseSlug: 'nada' }))).toBe('NOT_FOUND');
     s.courses.down = true;
-    expect(await code(q.execute({ courseSlug: 'algoritmos' }))).toBe('SERVICE_UNAVAILABLE');
+    expect(await code(q.execute({ userId: USER, courseSlug: 'algoritmos' }))).toBe(
+      'SERVICE_UNAVAILABLE',
+    );
   });
 });
 

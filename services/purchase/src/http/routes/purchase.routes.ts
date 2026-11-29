@@ -80,7 +80,7 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
   r.post('/purchases/quote', ...student, validate({ body: quoteBody }), async (req, res, next) => {
     try {
       const body = req.body as z.infer<typeof quoteBody>;
-      res.json(await deps.quote.execute(body));
+      res.json(await deps.quote.execute({ userId: userOf(res), ...body }));
     } catch (err) {
       next(err);
     }

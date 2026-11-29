@@ -192,3 +192,16 @@ describe('Compra con cupón', () => {
     ).toBe(401);
   });
 });
+
+describe('Cotización: límite de tasa', () => {
+  it('429 tras agotar el límite (no se pueden adivinar cupones)', async () => {
+    const s = await h.student();
+    await h.container.redis.set(`purchase:rl:{${s.sub}}:quote`, '1000', 'EX', 300);
+    const res = await request(h.app)
+      .post('/purchases/quote')
+      .set('Authorization', `Bearer ${s.token}`)
+      .send({ courseSlug: 'algoritmos', couponCode: 'ADIVINA' });
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBeDefined();
+  });
+});

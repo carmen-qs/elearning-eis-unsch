@@ -401,7 +401,31 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string }
+            code:
+              type: string
+              examples:
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - EMAIL_NOT_VERIFIED
+                - VALIDATION_ERROR
+                - NOT_FOUND
+                - PAYMENT_REJECTED
+                - IDEMPOTENCY_KEY_REUSED
+                - REQUEST_IN_PROGRESS
+                - ALREADY_ENROLLED
+                - PURCHASE_PENDING
+                - COUPON_NOT_FOUND
+                - COUPON_INACTIVE
+                - COUPON_NOT_STARTED
+                - COUPON_EXPIRED
+                - COUPON_EXHAUSTED
+                - COUPON_CODE_TAKEN
+                - COURSE_NOT_PAID
+                - COURSE_NOT_FREE
+                - ACCESS_WINDOW_NOT_STARTED
+                - ACCESS_WINDOW_CLOSED
+                - RATE_LIMITED
+                - SERVICE_UNAVAILABLE
             message: { type: string, description: En español }
             details: {}
             requestId: { type: string }
