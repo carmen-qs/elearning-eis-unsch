@@ -1,0 +1,50 @@
+// Esquema PostgreSQL "ai" (principio VI). Ver specs/006-asistente-ia/data-model.md
+// La columna vectorial y su índice HNSW se crean a mano; las consultas vectoriales usan SQL crudo.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["ai"]
+}
+
+model LessonTranscript {
+  lessonId   String   @id @map("lesson_id") @db.Uuid
+  courseId   String   @map("course_id") @db.Uuid
+  sourceHash String   @map("source_hash") @db.Char(64)
+  chunkCount Int      @map("chunk_count")
+  ingestedAt DateTime @map("ingested_at") @db.Timestamptz(6)
+
+  @@map("lesson_transcripts")
+  @@schema("ai")
+}
+
+model ChatMessage {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  lessonId  String   @map("lesson_id") @db.Uuid
+  courseId  String   @map("course_id") @db.Uuid
+  question  String
+  answer    String
+  chunkIds  String[] @map("chunk_ids") @db.Uuid
+  cached    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([lessonId, createdAt])
+  @@index([userId, createdAt])
+  @@map("chat_messages")
+  @@schema("ai")
+}
+
+model Enrollment {
+  userId    String    @map("user_id") @db.Uuid
+  courseId  String    @map("course_id") @db.Uuid
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  updatedAt DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([userId, courseId])
+  @@map("enrollments")
+  @@schema("ai")
+}

@@ -118,6 +118,51 @@ describe('GET /internal/courses/{courseId}/outline', () => {
   });
 });
 
+describe('GET /internal/lessons/by-video/{uid}', () => {
+  it('resuelve la clase de un video de un curso publicado, solo con el token', async () => {
+    const t = await h.teacher();
+    const course = await seedPublishedCourse(h, { teacherId: t.sub });
+    const [lesson] = await lessonIds(course.id);
+    await request(h.app)
+      .put(`/teacher/courses/${course.id}/lessons/${lesson}/video`)
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ streamVideoUid: 'videoabc12345678' });
+    const ok = await request(h.app)
+      .get('/internal/lessons/by-video/videoabc12345678')
+      .set('X-Internal-Token', TOKEN);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ lessonId: lesson, courseId: course.id });
+    expect((await request(h.app).get('/internal/lessons/by-video/videoabc12345678')).status).toBe(
+      401,
+    );
+    expect(
+      (
+        await request(h.app)
+          .get('/internal/lessons/by-video/noexiste12345678')
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(404);
+    expect(
+      (await request(h.app).get('/internal/lessons/by-video/mal!').set('X-Internal-Token', TOKEN))
+        .status,
+    ).toBe(400);
+    // un curso en borrador no resuelve
+    const draft = await seedPublishedCourse(h, { teacherId: t.sub, status: 'draft' });
+    const [dl] = await lessonIds(draft.id);
+    await request(h.app)
+      .put(`/teacher/courses/${draft.id}/lessons/${dl}/video`)
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ streamVideoUid: 'borrador12345678' });
+    expect(
+      (
+        await request(h.app)
+          .get('/internal/lessons/by-video/borrador12345678')
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(404);
+  });
+});
+
 describe('endpoint interno deshabilitado sin INTERNAL_API_TOKEN', () => {
   it('responde 404', async () => {
     const h2 = await startHarness();

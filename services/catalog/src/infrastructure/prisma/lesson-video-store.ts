@@ -37,6 +37,19 @@ export class PrismaLessonVideoStore {
     return n === 1;
   }
 
+  /** Clase y curso de un video de Stream (solo cursos publicados); `null` si no existe. */
+  lessonByVideo(uid: string): Promise<{ lessonId: string; courseId: string } | null> {
+    return this.reads.run(async (db) => {
+      const rows = await db.$queryRaw<Array<{ lesson_id: string; course_id: string }>>`
+        SELECT l.id AS lesson_id, l.course_id FROM catalog.lessons l
+          JOIN catalog.courses c ON c.id = l.course_id
+         WHERE l.stream_video_uid = ${uid} AND c.status = 'published'
+         LIMIT 1`;
+      const r = rows[0];
+      return r ? { lessonId: r.lesson_id, courseId: r.course_id } : null;
+    });
+  }
+
   /** Temario de un curso **publicado** en orden de reproducción; `null` si no existe o no está publicado. */
   outline(courseId: string): Promise<CourseOutline | null> {
     return this.reads.run(async (db) => {
