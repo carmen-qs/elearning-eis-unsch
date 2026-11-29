@@ -83,6 +83,20 @@ export async function approveSubmission(
       }
       const ok = await tx.courses.update(course.id, course.version, { terms: proposed }, now);
       if (!ok) throw new DomainError('EDIT_CONFLICT', CONFLICT);
+      outbox.push({
+        kind: 'event',
+        payload: {
+          type: 'course.change_approved',
+          occurredAt: now.toISOString(),
+          requestId: input.requestId,
+          payload: {
+            courseId: course.id,
+            slug: course.slug,
+            title: course.title,
+            teacherId: course.teacherId,
+          },
+        },
+      });
       await tx.audit.record({
         courseId: course.id,
         actorId: input.directorId,

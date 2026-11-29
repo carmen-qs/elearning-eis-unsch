@@ -226,8 +226,9 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
     const { res } = await waitForDetail(course.slug, (r) => r.body.priceCents === 4900);
     expect(res.body.priceCents).toBe(4900);
     expect((await request(h.app).get('/courses').expect(200)).body.items[0].priceCents).toBe(4900);
-    // no se emite course.published otra vez
-    expect(await h.redis.xlen('catalog:events')).toBe(0);
+    // no se emite course.published otra vez: solo el aviso de cambio autorizado
+    const events = (await h.redis.xrange('catalog:events', '-', '+')).map(([, f]) => f[1]);
+    expect(events).toEqual(['course.change_approved']);
     const mine = await request(h.app)
       .get(`/teacher/courses/${course.id}`)
       .set(as(teacher))

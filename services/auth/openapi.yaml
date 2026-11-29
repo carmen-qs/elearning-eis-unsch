@@ -338,6 +338,46 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /internal/users/{userId}/contact:
+    get:
+      tags:
+        - Interno
+      summary: Nombre y correo de una cuenta para notificaciones (servicio a servicio; no expuesto por el gateway)
+      description: Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404. Único endpoint que devuelve el correo.
+      operationId: getInternalContact
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Contacto de la cuenta
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - name
+                  - email
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  email:
+                    type: string
+                    format: email
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /internal/users/{userId}/profile:
     get:
       tags:

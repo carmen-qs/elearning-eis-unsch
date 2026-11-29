@@ -50,12 +50,21 @@ describe('rejectSubmission (FR-019)', () => {
     ]);
   });
 
-  it('un rechazo no invalida el catálogo (el curso nunca fue público) ni despierta al relé', async () => {
+  it('un rechazo no invalida el catálogo (el curso nunca fue público) pero avisa al docente con course.rejected', async () => {
     const course = d.store.seedCourse({ status: 'in_review' });
     const sub = d.store.seedSubmission({ courseId: course.id });
     await reject(sub.id, 'No cumple');
-    expect(d.store.outbox.rows).toHaveLength(0);
-    expect(d.kick).not.toHaveBeenCalled();
+    expect(d.store.outbox.rows.map((r) => r.kind)).toEqual(['event']);
+    expect(d.store.outbox.rows[0]!.payload).toMatchObject({
+      type: 'course.rejected',
+      payload: {
+        courseId: course.id,
+        teacherId: course.teacherId,
+        kind: 'initial',
+        reason: 'No cumple',
+      },
+    });
+    expect(d.kick).toHaveBeenCalledTimes(1);
   });
 
   it('un cambio sensible rechazado conserva los valores anteriores y el curso sigue publicado', async () => {
@@ -77,7 +86,10 @@ describe('rejectSubmission (FR-019)', () => {
       reason: 'El precio es demasiado bajo',
     });
     expect(d.store.audit.entries[0]).toMatchObject({ action: 'course.change_rejected' });
-    expect(d.store.outbox.rows).toHaveLength(0);
+    expect(d.store.outbox.rows.map((r) => (r.payload as { type?: string }).type)).toEqual([
+      'course.rejected',
+    ]);
+    expect(d.store.outbox.rows[0]!.payload).toMatchObject({ payload: { kind: 'change' } });
   });
 
   it('no se puede rechazar lo que no está pendiente, lo inexistente ni lo propio', async () => {

@@ -2,14 +2,15 @@
 
 ## Estado actual
 
-- **Spec en curso**: 006-asistente-ia (rama `006-asistente-ia`). Todas las tareas hechas; falta la PR y su CI.
-- **Pruebas**: ai-assistant unit 33/33 (cobertura 97 %), integración 17/17 (también con `TEST_PGBOUNCER=1`);
-  catalog integración 196/196. Modelo `multilingual-e5-small` real verificado a mano (384 dim).
-- **Siguiente paso**: PR de 006, esperar CI, fusionar y seguir con la spec 007 (notificaciones).
+- **Spec en curso**: 007-notificaciones (rama `007-notificaciones`). Todas las tareas hechas; falta la PR y su CI.
+- **Pruebas**: notification-worker unit 27/27 (cobertura ≈ 92 %), integración 12/12 con PostgreSQL, Redis y Mailpit
+  (SMTP real; también con `TEST_PGBOUNCER=1`); auth integración 160/160; catalog unit 305/305 e integración 196/196.
+- **Siguiente paso**: PR de 007, esperar CI, fusionar. Luego las specs 008 a 010 son de `apps/web` (Next.js): ver
+  "Pendientes" más abajo.
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7), 006 Asistente IA (PR #8).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -24,6 +25,18 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 007 (notification-worker)
+
+- DA-001 a DA-010 en `specs/007-notificaciones/spec.md`. Auth ganó `GET /internal/users/{id}/contact` (único endpoint
+  que devuelve el correo; token de servicio; nginx lo bloquea). Catálogo ahora publica `course.rejected` y
+  `course.change_approved` (ver `specs/002-catalogo-cursos/contracts/redis-and-events.md`).
+- El compose incluye **Mailpit** (SMTP `localhost:1025`, bandeja `http://localhost:8025`). Las pruebas de integración
+  usan un Mailpit real por Testcontainers.
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Corregidos (MEDIUM): el asunto se limpia de saltos de línea
+  (sin inyección de cabeceras) y el slug y el código se codifican en los enlaces. La cola de fallidos y los logs no
+  llevan correos ni enlaces con token.
+- Pendiente con credenciales reales: probar el SMTP de un proveedor (`SMTP_*`, `MAIL_FROM`).
 
 ## Spec 006 (ai-assistant)
 

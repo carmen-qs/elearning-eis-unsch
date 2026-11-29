@@ -1,16 +1,37 @@
 import express, { type Express } from 'express';
-import { createErrorMiddleware, createLogger, notFoundHandler } from '@eis/shared';
+import { AppError, createErrorMiddleware, createRequestId, notFoundHandler } from '@eis/shared';
+import type { Container } from '../container.js';
 
 export const SERVICE_NAME = 'notification-worker';
 
-export function createApp(): Express {
-  const logger = createLogger(SERVICE_NAME);
+/** El worker no expone API de negocio: solo el estado para el orquestador (principio IX). */
+export function createApp({ logger, health }: Pick<Container, 'logger' | 'health'>): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json());
+  app.use(createRequestId({ logger }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
 
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME });
+  app.get('/health', async (_req, res, next) => {
+    try {
+      await health();
+      res.json({ status: 'ok', service: SERVICE_NAME });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'health: dependencia caída',
+      );
+      res.setHeader('Retry-After', '5');
+      next(
+        new AppError(
+          'Servicio no disponible temporalmente. Intenta de nuevo en unos segundos.',
+          503,
+          'SERVICE_UNAVAILABLE',
+        ),
+      );
+    }
   });
 
   app.use(notFoundHandler);

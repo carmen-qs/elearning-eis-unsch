@@ -1,14 +1,17 @@
 openapi: 3.1.0
 info:
   title: notification-worker
-  description: Worker de notificaciones
-  version: 0.1.0
+  description: |
+    Worker de notificaciones por correo. No expone API de negocio: consume los streams `notifications:email`
+    (auth), `purchase:events`, `certificate:events` y `catalog:events` y envía correos en español. Solo expone el
+    estado para el orquestador.
+  version: 0.2.0
 servers:
   - url: /api/notification-worker
 paths:
   /health:
     get:
-      summary: Estado del servicio
+      summary: Estado del servicio (PostgreSQL y Redis)
       operationId: health
       responses:
         '200':
@@ -21,3 +24,20 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: notification-worker }
+        '503':
+          description: PostgreSQL o Redis no disponibles (`SERVICE_UNAVAILABLE`)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
+                      requestId: { type: string }
