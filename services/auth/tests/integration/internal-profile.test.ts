@@ -48,6 +48,30 @@ describe('GET /internal/users/{userId}/profile', () => {
   });
 });
 
+describe('GET /internal/users/{userId}/contact', () => {
+  it('devuelve nombre y correo solo con el token de servicio', async () => {
+    const id = await registerAccount(h, 'carla@unsch.edu.pe', 'Carla Rojas');
+    const res = await request(h.app)
+      .get(`/internal/users/${id}/contact`)
+      .set('X-Internal-Token', TOKEN);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id, name: 'Carla Rojas', email: 'carla@unsch.edu.pe' });
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect((await request(h.app).get(`/internal/users/${id}/contact`)).status).toBe(401);
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/users/${randomUUID()}/contact`)
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(404);
+    expect(
+      (await request(h.app).get('/internal/users/xyz/contact').set('X-Internal-Token', TOKEN))
+        .status,
+    ).toBe(400);
+  });
+});
+
 describe('sin INTERNAL_API_TOKEN', () => {
   it('responde 404', async () => {
     const h2 = await startHarness();
