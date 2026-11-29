@@ -1,10 +1,13 @@
 openapi: 3.1.0
 info:
   title: certificate
-  description: Certificados
-  version: 0.1.0
+  description: Emisión automática y verificación pública de certificados
+  version: 0.2.0
 servers:
   - url: /api/certificate
+tags:
+  - name: Verificación
+  - name: Mis certificados
 paths:
   /health:
     get:
@@ -21,3 +24,139 @@ paths:
                 properties:
                   status: { type: string, example: ok }
                   service: { type: string, example: certificate }
+
+  /certificates/verify/{code}:
+    get:
+      tags: [Verificación]
+      summary: Verifica un certificado por su código (pública, sin sesión)
+      description: Admite minúsculas, espacios y guiones omitidos. Un código mal formado y uno inexistente responden igual (404). `valid` es `false` si los datos guardados no coinciden con su hash.
+      operationId: verifyCertificate
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '200':
+          description: Datos del certificado (cacheable 60 s)
+          headers:
+            Cache-Control: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verification' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /certificates/me:
+    get:
+      tags: [Mis certificados]
+      summary: Certificados del estudiante
+      operationId: listMyCertificates
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/CertificateSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /certificates/{code}/pdf:
+    get:
+      tags: [Mis certificados]
+      summary: Descarga el PDF (solo el dueño)
+      operationId: downloadCertificate
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '200':
+          description: PDF del certificado
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ValidationError:
+      description: Entrada inválida (`VALIDATION_ERROR`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Sin token válido
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Rol insuficiente (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: No existe un certificado con ese código (o no es tuyo)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples:
+                - UNAUTHORIZED
+                - FORBIDDEN
+                - VALIDATION_ERROR
+                - NOT_FOUND
+            message: { type: string, description: En español }
+            details: {}
+            requestId: { type: string }
+    Verification:
+      type: object
+      required:
+        [valid, code, studentName, courseTitle, teacherName, completedAt, issuedAt, contentHash]
+      additionalProperties: false
+      properties:
+        valid: { type: boolean }
+        code: { type: string, pattern: '^EIS-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$' }
+        studentName: { type: string }
+        courseTitle: { type: string }
+        teacherName: { type: string }
+        completedAt: { type: string, format: date-time }
+        issuedAt: { type: string, format: date-time }
+        contentHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+    CertificateSummary:
+      type: object
+      required: [code, courseId, courseTitle, teacherName, completedAt, issuedAt]
+      properties:
+        code: { type: string }
+        courseId: { type: string, format: uuid }
+        courseTitle: { type: string }
+        teacherName: { type: string }
+        completedAt: { type: string, format: date-time }
+        issuedAt: { type: string, format: date-time }

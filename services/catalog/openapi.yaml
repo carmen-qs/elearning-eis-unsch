@@ -494,10 +494,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [courseId, slug, minProgressPct, lessons]
+                required: [courseId, slug, title, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
                   slug: { type: string }
+                  title: { type: string }
+                  teacherName: { type: string }
                   minProgressPct: { type: [integer, 'null'] }
                   lessons:
                     type: array

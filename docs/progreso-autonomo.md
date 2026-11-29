@@ -2,15 +2,14 @@
 
 ## Estado actual
 
-- **Spec en curso**: 004-reproduccion-progreso (rama `004-reproduccion-progreso`). Todas las tareas
-  hechas; falta la PR y su CI.
-- **Pruebas**: progress unit 22/22 (cobertura 97 %), integración 19/19 (también con `TEST_PGBOUNCER=1`);
-  catalog integración 195/195 (un test de outbox por arriendo es sensible al tiempo bajo carga: pasa aislado).
-- **Siguiente paso**: PR de 004, esperar CI, fusionar y seguir con la spec 005 (certificados).
+- **Spec en curso**: 005-certificados (rama `005-certificados`). Todas las tareas hechas; falta la PR y su CI.
+- **Pruebas**: certificate unit 21/21 (cobertura 98 %), integración 15/15 (también con `TEST_PGBOUNCER=1`);
+  auth integración 159/159; catalog integración 195/195.
+- **Siguiente paso**: PR de 005, esperar CI, fusionar y seguir con la spec 006 (asistente IA).
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -25,6 +24,16 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 005 (certificate)
+
+- Auth ganó `GET /internal/users/{id}/profile` (solo `id` y `name`, `INTERNAL_API_TOKEN`; nginx lo bloquea);
+  el temario interno del catálogo incluye ahora `title` y `teacherName`.
+- DA-001 a DA-008 en `specs/005-certificados/spec.md`. El PDF vive en PostgreSQL (sin estado); el disco solo en
+  desarrollo. Código `EIS-XXXX-XXXX-XXXX` (60 bits) y hash SHA-256 verificable.
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Corregido (MEDIUM): los ids del evento se validan como
+  UUID antes de usarse en rutas de las API internas. Riesgo aceptado: quien escriba en el stream `progress:events`
+  podría provocar emisiones; Redis es de red privada (solo servicios).
 
 ## Spec 004 (progress)
 

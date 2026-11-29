@@ -88,11 +88,11 @@ const cookiesOf = (res: request.Response) =>
 const UNKNOWN_ID = '3f6b2c1e-0d4a-4a53-9f43-0a1f6a2f8f11';
 
 describe('openapi.yaml', () => {
-  it('es un documento OpenAPI 3.1 con las 14 rutas, cada una con operationId único y respuestas', () => {
+  it('es un documento OpenAPI 3.1 con las 15 rutas, cada una con operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(14);
+    expect(operations).toHaveLength(15);
     const ids = operations.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(14);
+    expect(new Set(ids).size).toBe(15);
     for (const { op, method, path } of operations) {
       expect(Object.keys(op.responses ?? {}).length, `${method} ${path}`).toBeGreaterThan(0);
     }
@@ -114,7 +114,7 @@ describe('openapi.yaml', () => {
   });
 });
 
-describe('las respuestas reales cumplen openapi.yaml (14 rutas)', () => {
+describe('las respuestas reales cumplen openapi.yaml (15 rutas)', () => {
   it('sistema: GET /health y GET /.well-known/jwks.json', async () => {
     conforms(await call('get', '/health').expect(200), 'get', '/health');
     conforms(
@@ -311,6 +311,7 @@ describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
     { method: 'put', path: `/users/no-uuid/role`, send: { role: 'teacher' } },
     { method: 'put', path: `/users/${UNKNOWN_ID}/role`, send: { role: 'admin' } },
     { method: 'put', path: `/users/${UNKNOWN_ID}/role`, send: {} },
+    { method: 'get', path: '/internal/users/no-uuid/profile' },
     { method: 'get', path: '/users/no-uuid/sessions' },
     { method: 'get', path: `/users/${UNKNOWN_ID}/sessions?limit=abc` },
     { method: 'get', path: `/users/${UNKNOWN_ID}/sessions?limit=101` },
