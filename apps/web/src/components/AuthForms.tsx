@@ -174,7 +174,7 @@ export function RegisterForm() {
 }
 
 export function LoginForm({ next }: { next?: string | undefined }) {
-  const { login, status } = useAuth();
+  const { login, status, notice, dismissNotice } = useAuth();
   const router = useRouter();
   const target = safeNext(next, '/');
   const [values, setValues] = useState({ email: '', password: '' });
@@ -209,6 +209,14 @@ export function LoginForm({ next }: { next?: string | undefined }) {
   }
   return (
     <form onSubmit={submit} noValidate className="space-y-4" aria-label="Iniciar sesión">
+      {notice ? (
+        <Alert kind="info">
+          {notice}{' '}
+          <button type="button" className="font-semibold underline" onClick={dismissNotice}>
+            Entendido
+          </button>
+        </Alert>
+      ) : null}
       {formError ? <Alert kind="error">{formError}</Alert> : null}
       <Field
         id="login-email"

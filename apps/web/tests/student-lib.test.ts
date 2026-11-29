@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../src/lib/api';
+import { splitCitations } from '../src/lib/citations';
+import {
+  reduce,
+  retryAfterRejection,
+  testCardToken,
+  type CheckoutState,
+  type PurchaseView,
+} from '../src/lib/checkout-state';
+import { parseSse, readSse } from '../src/lib/sse';
+
+describe('parseSse', () => {
+  it('parsea eventos completos y devuelve el resto sin terminar', () => {
+    const r = parseSse('event: token\ndata: {"text":"Hola "}\n\nevent: token\ndata: {"text":"mun');
+    expect(r.events).toEqual([{ event: 'token', data: { text: 'Hola ' } }]);
+    expect(r.rest).toBe('event: token\ndata: {"text":"mun');
+  });
+  it('tolera CRLF, comentarios, data no JSON, multilínea y bloques sin event', () => {
+    const r = parseSse(
+      ': keep-alive\r\n\r\nevent: done\r\ndata: {"cached":false}\r\n\r\ndata: texto plano\n\ndata: a\ndata: b\n\n',
+    );
+    expect(r.events).toEqual([
+      { event: 'done', data: { cached: false } },
+      { event: 'message', data: 'texto plano' },
+      { event: 'message', data: 'a\nb' },
+    ]);
+  });
+  it('readSse entrega cada evento apenas llega, aunque los trozos corten un evento', async () => {
+    const enc = new TextEncoder();
+    const chunks = [
+      'event: token\ndata: {"te',
+      'xt":"A"}\n\nevent: tok',
+      'en\ndata: {"text":"B"}\n\nevent: done\ndata: {"cited":1}\n\n',
+    ];
+    const seen: string[] = [];
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const ch of chunks) c.enqueue(enc.encode(ch));
+        c.close();
+      },
+    });
+    for await (const e of readSse(stream)) seen.push(`${e.event}:${JSON.stringify(e.data)}`);
+    expect(seen).toEqual(['token:{"text":"A"}', 'token:{"text":"B"}', 'done:{"cited":1}']);
+  });
+  it('un evento final sin línea en blanco también se entrega', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('event: done\ndata: {"ok":true}'));
+        c.close();
+      },
+    });
+    const out = [];
+    for await (const e of readSse(stream)) out.push(e);
+    expect(out).toEqual([{ event: 'done', data: { ok: true } }]);
+  });
+});
+
+describe('splitCitations', () => {
+  it('separa texto y citas [mm:ss] con sus segundos', () => {
+    expect(splitCitations('Según la clase [02:05] y luego [12:30].')).toEqual([
+      { type: 'text', value: 'Según la clase ' },
+      { type: 'cite', label: '02:05', seconds: 125 },
+      { type: 'text', value: ' y luego ' },
+      { type: 'cite', label: '12:30', seconds: 750 },
+      { type: 'text', value: '.' },
+    ]);
+  });
+  it('minutos largos, sin citas y falsos positivos', () => {
+    expect(splitCitations('[62:05]')).toEqual([{ type: 'cite', label: '62:05', seconds: 3725 }]);
+    expect(splitCitations('sin citas')).toEqual([{ type: 'text', value: 'sin citas' }]);
+    expect(splitCitations('[2:75] [ab:cd] [12:3]')).toEqual([
+      { type: 'text', value: '[2:75] [ab:cd] [12:3]' },
+    ]);
+    expect(splitCitations('')).toEqual([]);
+  });
+});
+
+describe('checkout-state', () => {
+  let n = 0;
+  const key = () => `k${++n}`;
+  const purchase = (
+    status: PurchaseView['status'],
+    extra: Partial<PurchaseView> = {},
+  ): PurchaseView => ({ id: 'p1', status, amountCents: 100, rejectReason: null, ...extra });
+  const api = (status: number, code: string, message = 'msg', retry?: number) =>
+    new ApiError(message, status, code, undefined, retry);
+
+  it('un doble clic no cambia la clave ni el estado', () => {
+    const s0: CheckoutState = { phase: 'idle', key: 'k0' };
+    const s1 = reduce(s0, { type: 'submit' }, key);
+    const s2 = reduce(s1, { type: 'submit' }, key);
+    expect(s1).toEqual({ phase: 'paying', key: 'k0' });
+    expect(s2).toBe(s1);
+  });
+  it('éxito, pendiente y resolución', () => {
+    const paying: CheckoutState = { phase: 'paying', key: 'k0' };
+    expect(reduce(paying, { type: 'success', purchase: purchase('PAID') }, key)).toEqual({
+      phase: 'paid',
+      purchaseId: 'p1',
+    });
+    const pending = reduce(paying, { type: 'pending', purchase: purchase('PENDING') }, key);
+    expect(pending).toEqual({ phase: 'pending', key: 'k0', purchaseId: 'p1' });
+    expect(reduce(pending, { type: 'resolved', purchase: purchase('PENDING') }, key)).toBe(pending);
+    expect(reduce(pending, { type: 'resolved', purchase: purchase('PAID') }, key)).toEqual({
+      phase: 'paid',
+      purchaseId: 'p1',
+    });
+    expect(
+      reduce(
+        pending,
+        {
+          type: 'resolved',
+          purchase: purchase('REJECTED', { rejectReason: 'Fondos insuficientes' }),
+        },
+        key,
+      ),
+    ).toEqual({ phase: 'rejected', message: 'Fondos insuficientes' });
+    expect(reduce(pending, { type: 'resolved', purchase: purchase('EXPIRED') }, key)).toMatchObject(
+      { phase: 'rejected' },
+    );
+  });
+  it('un error sin resultado de cobro conserva la clave (reintento seguro); 429 informa la espera', () => {
+    const paying: CheckoutState = { phase: 'paying', key: 'k0' };
+    const err = reduce(
+      paying,
+      { type: 'failure', error: api(503, 'SERVICE_UNAVAILABLE', 'No disponible') },
+      key,
+    );
+    expect(err).toEqual({
+      phase: 'error',
+      key: 'k0',
+      message: 'No disponible',
+      retryAfterSeconds: undefined,
+    });
+    expect(reduce(err, { type: 'submit' }, key)).toEqual({ phase: 'paying', key: 'k0' });
+    expect(
+      reduce(paying, { type: 'failure', error: api(429, 'RATE_LIMITED', 'Espera', 300) }, key),
+    ).toMatchObject({ phase: 'error', retryAfterSeconds: 300 });
+    expect(reduce(paying, { type: 'failure', error: new TypeError('x') }, key)).toMatchObject({
+      phase: 'error',
+      key: 'k0',
+    });
+  });
+  it('rechazo y ya inscrito son estados finales; tras un rechazo el siguiente intento usa otra clave', () => {
+    const paying: CheckoutState = { phase: 'paying', key: 'k0' };
+    expect(
+      reduce(
+        paying,
+        { type: 'failure', error: api(402, 'PAYMENT_REJECTED', 'Tu pago fue rechazado') },
+        key,
+      ),
+    ).toEqual({ phase: 'rejected', message: 'Tu pago fue rechazado' });
+    expect(
+      reduce(
+        paying,
+        { type: 'failure', error: api(409, 'ALREADY_ENROLLED', 'Ya estás inscrito') },
+        key,
+      ),
+    ).toEqual({ phase: 'already', message: 'Ya estás inscrito' });
+    const next = retryAfterRejection(key);
+    expect(next.phase).toBe('idle');
+    expect((next as { key: string }).key).not.toBe('k0');
+  });
+  it('tarjetas de prueba', () => {
+    expect(testCardToken('4111 1111 1111 1111')).toBe('tok_ok');
+    expect(testCardToken('4000000000000002')).toBe('tok_declined');
+    expect(testCardToken('4000 0000 0000 0036')).toBe('tok_timeout');
+    expect(testCardToken('1234 5678 9012 3456')).toBeNull();
+  });
+});

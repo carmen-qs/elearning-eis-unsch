@@ -87,3 +87,37 @@ export function fieldErrors(err: unknown): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * Como `api`, pero devuelve la `Response` cruda si es 2xx (para leer flujos SSE o binarios) y lanza `ApiError`
+ * con el cuerpo de error del servidor si no lo es.
+ */
+export async function apiRaw(path: string, init: ApiInit = {}): Promise<Response> {
+  const { json, token, headers, next: _next, ...rest } = init;
+  let res: Response;
+  try {
+    res = await fetch(`${base()}${path}`, {
+      ...rest,
+      headers: {
+        ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
+    });
+  } catch {
+    throw new ApiError(NETWORK_MESSAGE, 0, 'NETWORK_ERROR');
+  }
+  if (res.ok) return res;
+  const body = parseJson(await res.text());
+  const e = (body as { error?: { code?: string; message?: string; details?: unknown } } | undefined)
+    ?.error;
+  const retry = Number(res.headers.get('retry-after'));
+  throw new ApiError(
+    e?.message ?? 'Ocurrió un error inesperado. Inténtalo de nuevo en unos minutos.',
+    res.status,
+    e?.code ?? 'UNKNOWN',
+    e?.details,
+    Number.isFinite(retry) && retry > 0 ? retry : undefined,
+  );
+}

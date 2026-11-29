@@ -2,15 +2,17 @@
 
 ## Estado actual
 
-- **Spec en curso**: 008-web-publica-cuenta (rama `008-web-publica-cuenta`). Implementada; falta la PR y su CI.
-- **Pruebas**: web unitarias 29/29 (Vitest), E2E Playwright 38/38 (escritorio y 360 px) con axe WCAG 2.1 A/AA sin
-  violaciones; lint, typecheck y build en verde.
-- **Siguiente paso**: PR de 008 (el CI tiene un job nuevo `web`), fusionar y seguir con 009 (web del estudiante) y 010
-  (web del docente y la Dirección).
+- **Spec en curso**: 009-web-estudiante (rama `009-web-estudiante`). Implementada; falta la PR y su CI.
+- **Pruebas**: web unitarias 40/40; E2E Playwright 53 pasan y 1 se omite a propósito (la hoja inferior solo aplica a
+  360 px), con axe WCAG 2.1 A/AA sin violaciones: los 6 flujos de la propuesta (registro y login; compra con tarjeta
+  de prueba con cupón, doble clic, rechazo y pendiente; curso gratuito y retomar clase; asistente con cita que mueve
+  el video; certificado y verificación; límite de sesiones) en escritorio y 360 px.
+- **Siguiente paso**: PR de 009 y fusión. La spec 010 (web del docente y la Dirección) está bloqueada por el backend:
+  ver "Pendientes".
 
 ## Completado
 
-- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7), 006 Asistente IA (PR #8), 007 Notificaciones (PR #9).
+- 001 Autenticación (PR #1), 002 Catálogo (PR #2), documentos de la hoja de ruta (PR #4), 003 Compra e inscripción (PR #5), 004 Reproducción y progreso (PR #6), 005 Certificados (PR #7), 006 Asistente IA (PR #8), 007 Notificaciones (PR #9), 008 Web pública y cuenta (PR #10).
 
 ## Pendientes (requieren decisión o credencial del usuario)
 
@@ -25,6 +27,20 @@
 - `.env` local con claves JWT de desarrollo y contraseña de Postgres alineada con el volumen
   existente (`eis_dev_password`). `pnpm infra:up`: postgres, pgbouncer, redis y nginx arriba.
 - Migración de `purchase` aplicada en la base local y servicio probado por PgBouncer (`/health` 200).
+
+## Spec 009 (web del estudiante)
+
+- DA-001 a DA-010 en `specs/009-web-estudiante/spec.md`. Reproductor propio `<video>` + `hls.js` (control de
+  `currentTime` para retomar, latidos de 15 s y citas del asistente); `authedApi` renueva el token y trata
+  `SESSION_EVICTED`; el checkout usa una máquina de estados pura que conserva la clave de idempotencia.
+- El E2E sigue siendo hermético (gateway simulado ampliado). **Pendiente de infraestructura**: una corrida con todos
+  los servicios reales (compose con pgvector, Mailpit, auth, catalog, purchase, progress, certificate, ai-assistant) y
+  un video real de Cloudflare Stream; Culqi.js con llaves de integración (`NEXT_PUBLIC_CULQI_PUBLIC_KEY`); el modo
+  `culqi` del checkout aún no está implementado (solo tarjetas de prueba).
+- Revisión de seguridad/arquitectura: sin CRITICAL/HIGH. Corregido (MEDIUM): el asistente se abría por defecto como
+  hoja sobre el video en móvil (ahora solo se abre tras medir la pantalla); el nombre accesible del botón de descarga
+  empieza por su texto visible (WCAG 2.5.3). Sin datos de tarjeta en la interfaz (solo tokens de prueba) ni tokens en
+  el almacenamiento del navegador.
 
 ## Spec 008 (web pública y cuenta)
 

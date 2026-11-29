@@ -1,0 +1,74 @@
+import type { PurchaseView } from './checkout-state';
+
+export interface Quote {
+  courseSlug: string;
+  currency: 'PEN';
+  originalAmountCents: number;
+  discountPct: number;
+  amountCents: number;
+}
+export interface PurchaseResult {
+  purchase: PurchaseView & {
+    courseId: string;
+    courseSlug: string;
+    couponCode: string | null;
+    currency: 'PEN';
+    originalAmountCents: number;
+    createdAt: string;
+  };
+  enrollment: {
+    id: string;
+    courseId: string;
+    courseSlug: string;
+    type: 'PAID' | 'FREE';
+    expiresAt: string | null;
+    hasAccess: boolean;
+  } | null;
+}
+export type PurchaseItem = PurchaseResult['purchase'];
+export interface PurchasePage {
+  items: PurchaseItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+export interface EnrollmentItem {
+  id: string;
+  courseId: string;
+  courseSlug: string;
+  type: 'PAID' | 'FREE';
+  expiresAt: string | null;
+  hasAccess: boolean;
+  createdAt: string;
+}
+export interface CourseProgress {
+  courseId: string;
+  totalLessons: number;
+  completedLessons: number;
+  progressPct: number;
+  minProgressPct: number | null;
+  courseCompleted: boolean;
+  lessons: Array<{
+    lessonId: string;
+    position: number;
+    durationSeconds: number;
+    positionSeconds: number;
+    completed: boolean;
+  }>;
+}
+export interface Playback {
+  lessonId: string;
+  url: string;
+  embedUrl: string;
+  expiresAt: string;
+  resumePositionSeconds: number;
+  completed: boolean;
+}
+export interface CertificateItem {
+  code: string;
+  courseId: string;
+  courseTitle: string;
+  teacherName: string;
+  completedAt: string;
+  issuedAt: string;
+}
