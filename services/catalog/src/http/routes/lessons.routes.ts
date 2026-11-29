@@ -17,6 +17,7 @@ const videoBody = z
   })
   .strict();
 const outlineParams = z.object({ courseId: z.uuid() });
+const byVideoParams = z.object({ uid: z.string().regex(/^[A-Za-z0-9]{8,64}$/) });
 
 const tokenMatches = (given: string | undefined, expected: string) => {
   const a = Buffer.from(given ?? '');
@@ -53,17 +54,33 @@ export function lessonVideoRoutes(
     },
   );
 
+  const internalAuth: RequestHandler = (req, _res, next) => {
+    const expected = opts.internalToken;
+    if (!expected) return next(new AppError('Recurso no encontrado', 404, 'NOT_FOUND'));
+    if (!tokenMatches(req.header('x-internal-token'), expected)) {
+      return next(new AppError('Credencial de servicio inválida', 401, 'UNAUTHORIZED'));
+    }
+    next();
+  };
+
+  r.get(
+    '/internal/lessons/by-video/:uid',
+    opts.headers.noStore,
+    validate({ params: byVideoParams }),
+    internalAuth,
+    async (_req, res) => {
+      const { uid } = validated(res, 'params', byVideoParams);
+      const found = await store.lessonByVideo(uid);
+      if (!found)
+        throw new AppError('El video no está asignado a una clase publicada', 404, 'NOT_FOUND');
+      res.json(found);
+    },
+  );
+
   r.get(
     '/internal/courses/:courseId/outline',
     opts.headers.noStore,
-    (req, _res, next) => {
-      const expected = opts.internalToken;
-      if (!expected) return next(new AppError('Recurso no encontrado', 404, 'NOT_FOUND'));
-      if (!tokenMatches(req.header('x-internal-token'), expected)) {
-        return next(new AppError('Credencial de servicio inválida', 401, 'UNAUTHORIZED'));
-      }
-      next();
-    },
+    internalAuth,
     validate({ params: outlineParams }),
     async (_req, res) => {
       const { courseId } = validated(res, 'params', outlineParams);

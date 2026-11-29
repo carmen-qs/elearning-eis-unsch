@@ -475,6 +475,39 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /internal/lessons/by-video/{uid}:
+    get:
+      tags: [Interno]
+      summary: Clase y curso de un video de Stream (servicio a servicio; no expuesto por el gateway)
+      operationId: getInternalLessonByVideo
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9]{8,64}$' }
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Clase del video
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lessonId, courseId]
+                properties:
+                  lessonId: { type: string, format: uuid }
+                  courseId: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Sin clase publicada con ese video, o recurso deshabilitado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /internal/courses/{courseId}/outline:
     get:
       tags: [Interno]
