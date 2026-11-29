@@ -11,6 +11,7 @@ tags:
   - name: Contraseña
   - name: Administración
   - name: Sistema
+  - name: Interno
 paths:
   /health:
     get:
@@ -337,6 +338,42 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /internal/users/{userId}/profile:
+    get:
+      tags:
+        - Interno
+      summary: Nombre visible de una cuenta (servicio a servicio; no expuesto por el gateway)
+      description: Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404.
+      operationId: getInternalProfile
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Nombre de la cuenta
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - name
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /users/{userId}/sessions:
     get:
       tags:
