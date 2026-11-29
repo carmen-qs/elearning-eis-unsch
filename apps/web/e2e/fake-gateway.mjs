@@ -93,6 +93,99 @@ const state = {
   certificate: false,
   pendingPolls: 0,
 };
+const ANA_ID = '33333333-3333-4333-8333-333333333333';
+const TEACHER_ID = '22222222-2222-4222-8222-222222222222';
+const DIRECTOR_ID = '55555555-5555-4555-8555-555555555555';
+for (const [email, id, name, role] of [
+  ['docente@unsch.edu.pe', TEACHER_ID, 'Dra. Rosa Quispe', 'teacher'],
+  ['direccion@unsch.edu.pe', DIRECTOR_ID, 'Dirección EIS', 'director'],
+])
+  state.users.set(email, {
+    id,
+    name,
+    email,
+    role,
+    emailVerified: true,
+    createdAt: '2026-11-01T00:00:00Z',
+    password: 'clave-segura-123',
+  });
+const KEEP_USERS = new Set(['ana@unsch.edu.pe', 'docente@unsch.edu.pe', 'direccion@unsch.edu.pe']);
+const initialAdmin = () => ({
+  managed: [
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+      slug: 'curso-1',
+      title: 'Introducción a SQL',
+      status: 'published',
+      version: 1,
+      rejectionReason: null,
+      hasPendingChange: false,
+      updatedAt: '2026-11-10T10:00:00Z',
+      description: 'Curso publicado de SQL.',
+      category: CATS[1],
+      modality: 'paid',
+      priceCents: 4900,
+      accessWindow: null,
+      durationSeconds: 1625,
+      sections: [],
+      pendingChange: null,
+      lastChangeDecision: null,
+    },
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      slug: 'curso-pendiente',
+      title: 'Redes para principiantes',
+      status: 'in_review',
+      version: 1,
+      rejectionReason: null,
+      hasPendingChange: false,
+      updatedAt: '2026-11-12T10:00:00Z',
+      description: 'Conceptos básicos de redes.',
+      category: CATS[2],
+      modality: 'paid',
+      priceCents: 6900,
+      accessWindow: null,
+      durationSeconds: 1800,
+      sections: [
+        {
+          id: 'ss1',
+          title: 'Capas',
+          position: 1,
+          lessons: [{ id: 'sl1', title: 'Modelo OSI', durationSeconds: 900, position: 1 }],
+        },
+      ],
+      pendingChange: null,
+      lastChangeDecision: null,
+    },
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+      slug: 'curso-pendiente-2',
+      title: 'Algoritmos avanzados',
+      status: 'in_review',
+      version: 1,
+      rejectionReason: null,
+      hasPendingChange: false,
+      updatedAt: '2026-11-13T10:00:00Z',
+      description: 'Grafos y programación dinámica.',
+      category: CATS[0],
+      modality: 'paid',
+      priceCents: 7900,
+      accessWindow: null,
+      durationSeconds: 1800,
+      sections: [],
+      pendingChange: null,
+      lastChangeDecision: null,
+    },
+  ],
+  submissions: [
+    ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', 'sub-1', '2026-11-12T10:00:00Z'],
+    ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', 'sub-2', '2026-11-13T10:00:00Z'],
+  ],
+  coupons: [],
+  hiddenReviews: new Set(),
+  roleChanges: [],
+});
+state.admin = initialAdmin();
 const lessonDurations = { l1: 125, l2: 600, l3: 900 };
 const PASSWORD = 'clave-segura-123';
 state.users.set('ana@unsch.edu.pe', {
@@ -157,7 +250,9 @@ const server = createServer(async (req, res) => {
     state.pendingPolls = 0;
     state.failures = 0;
     for (const email of [...state.users.keys()])
-      if (email !== 'ana@unsch.edu.pe') state.users.delete(email);
+      if (!KEEP_USERS.has(email)) state.users.delete(email);
+    state.admin = initialAdmin();
+    CATS.length = 3;
     return json(res, 200, { ok: true });
   }
 
@@ -168,8 +263,260 @@ const server = createServer(async (req, res) => {
       heartbeats: state.heartbeats,
       enrollments: state.enrollments.length,
     });
+  if (path === '/__control/admin-state')
+    return json(res, 200, {
+      statuses: state.admin.managed.map((c) => `${c.title}:${c.status}`),
+      roleChanges: state.admin.roleChanges,
+      hidden: [...state.admin.hiddenReviews],
+    });
   if (path === '/__control/issue-certificate')
     return json(res, 200, { ok: (state.certificate = true) });
+
+  // ---- docente y Dirección (catálogo, compra, progreso, auth, asistente)
+  const roleOf = () => {
+    const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+    const email = state.userSessions.find((x) => x.id === sid)?.email;
+    return email ? state.users.get(email)?.role : undefined;
+  };
+  const adminPath =
+    /^\/api\/catalog\/(teacher|director)\//.test(path) ||
+    /^\/api\/(progress|ai-assistant)\/(teacher|admin)\//.test(path) ||
+    /^\/api\/purchase\/(admin|coupons)/.test(path) ||
+    /^\/api\/auth\/(admin|security-events|users\/)/.test(path) ||
+    (/^\/api\/catalog\/(categories|reviews\/)/.test(path) && req.method !== 'GET');
+  if (adminPath) {
+    const role = roleOf();
+    if (!role) return err(res, 401, 'UNAUTHORIZED', 'Debes iniciar sesión');
+    const need =
+      /\/(director|admin)\/|^\/api\/purchase|^\/api\/auth|^\/api\/catalog\/(categories|reviews)/.test(
+        path,
+      )
+        ? 'director'
+        : 'teacher';
+    if (role !== need && !(need === 'teacher' && role === 'director'))
+      return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+    const body = ['POST', 'PUT'].includes(req.method ?? '') ? await readBody(req) : {};
+    const a = state.admin;
+    const find = (id) => a.managed.find((c) => c.id === id);
+    const summary = (c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      status: c.status,
+      version: c.version,
+      rejectionReason: c.rejectionReason,
+      hasPendingChange: c.hasPendingChange,
+      updatedAt: c.updatedAt,
+    });
+    if (path === '/api/catalog/teacher/courses' && req.method === 'GET')
+      return json(res, 200, { items: a.managed.map(summary) });
+    if (path === '/api/catalog/teacher/courses' && req.method === 'POST') {
+      const id = `bbbbbbbb-bbbb-4bbb-8bbb-${String(a.managed.length).padStart(12, '0')}`;
+      const c = {
+        ...summary({
+          ...body,
+          id,
+          slug: `nuevo-${a.managed.length}`,
+          status: 'draft',
+          version: 1,
+          rejectionReason: null,
+          hasPendingChange: false,
+          updatedAt: new Date().toISOString(),
+        }),
+        description: body.description ?? '',
+        category: CATS.find((x) => x.id === body.categoryId) ?? CATS[0],
+        modality: body.modality,
+        priceCents: body.priceCents ?? null,
+        accessWindow: null,
+        durationSeconds: 0,
+        sections: [],
+        pendingChange: null,
+        lastChangeDecision: null,
+      };
+      a.managed.push(c);
+      return json(res, 201, c);
+    }
+    let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
+    if (m) {
+      const c = find(m[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      if (m[2] === 'submit') {
+        c.status = 'in_review';
+        a.submissions.push([c.id, `sub-${a.submissions.length + 1}`, new Date().toISOString()]);
+      }
+      if (m[2] === 'withdraw') {
+        c.status = 'draft';
+        a.submissions = a.submissions.filter((x) => x[0] !== c.id);
+      }
+      return json(res, 200, c);
+    }
+    m = /^\/api\/progress\/teacher\/courses\/([^/]+)\/stats$/.exec(path);
+    if (m)
+      return json(res, 200, {
+        title: find(m[1])?.title ?? 'Curso',
+        totalLessons: 3,
+        enrolled: 12,
+        learners: 9,
+        completedCourse: 4,
+        averageProgressPct: 57,
+        lessons: [
+          { lessonId: 'l1', position: 1, started: 9, completed: 8 },
+          { lessonId: 'l2', position: 2, started: 7, completed: 5 },
+        ],
+      });
+    if (/^\/api\/ai-assistant\/teacher\/courses\/[^/]+\/frequent-questions$/.test(path))
+      return json(res, 200, {
+        windowDays: 30,
+        items: [{ lessonId: 'l1', question: '¿Qué es una clave primaria?', count: 6, students: 4 }],
+      });
+    if (path === '/api/catalog/director/submissions')
+      return json(res, 200, {
+        items: a.submissions.map(([courseId, id, submittedAt]) => ({
+          id,
+          courseId,
+          courseTitle: find(courseId).title,
+          teacherName: 'Dra. Rosa Quispe',
+          kind: 'initial',
+          status: 'pending',
+          submittedAt,
+        })),
+      });
+    m = /^\/api\/catalog\/director\/courses\/([^/]+)$/.exec(path);
+    if (m) return json(res, 200, { ...find(m[1]), teacher: { name: 'Dra. Rosa Quispe' } });
+    m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/(approve|reject)$/.exec(path);
+    if (m) {
+      const sub = a.submissions.find((x) => x[1] === m[1]);
+      if (!sub) return err(res, 404, 'NOT_FOUND', 'La solicitud no existe');
+      const c = find(sub[0]);
+      if (m[2] === 'reject') {
+        if (!body.reason || body.reason.length < 5)
+          return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
+        c.status = 'rejected';
+        c.rejectionReason = body.reason;
+      } else c.status = 'published';
+      a.submissions = a.submissions.filter((x) => x[1] !== m[1]);
+      return json(res, 200, summary(c));
+    }
+    if (path === '/api/catalog/categories' && req.method === 'POST') {
+      if (CATS.some((c) => c.name.toLowerCase() === String(body.name).toLowerCase()))
+        return err(res, 409, 'CONFLICT', 'Ya existe una categoría con ese nombre');
+      const c = {
+        id: `cat-${CATS.length}`,
+        slug: String(body.name).toLowerCase().replace(/\s+/g, '-'),
+        name: body.name,
+        description: body.description ?? '',
+      };
+      CATS.push(c);
+      return json(res, 201, c);
+    }
+    m = /^\/api\/catalog\/categories\/([^/]+)$/.exec(path);
+    if (m && req.method === 'PUT') {
+      const c = CATS.find((x) => x.id === m[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'La categoría no existe');
+      Object.assign(c, { name: body.name, description: body.description ?? '' });
+      return json(res, 200, c);
+    }
+    if (path === '/api/purchase/admin/metrics')
+      return json(res, 200, {
+        enrollments: { total: 120, last7d: 14, paid: 90, free: 30 },
+        payments: { paid: 90, pending: 2, rejected: 5 },
+        revenueCents: 441000,
+        activeCoupons: a.coupons.filter((c) => c.active).length,
+      });
+    if (path === '/api/auth/admin/metrics')
+      return json(res, 200, {
+        users: { total: 300, verified: 280, byRole: { student: 290, teacher: 8, director: 2 } },
+        activeUsers: { last24h: 45, last7d: 130 },
+        openSessions: 52,
+      });
+    if (path === '/api/progress/admin/top-courses')
+      return json(res, 200, {
+        windowDays: 30,
+        items: [
+          {
+            courseId: 'c1',
+            slug: 'curso-1',
+            title: 'Introducción a SQL',
+            learners: 40,
+            enrolled: 55,
+          },
+        ],
+      });
+    if (path === '/api/ai-assistant/admin/frequent-questions')
+      return json(res, 200, {
+        windowDays: 30,
+        items: [{ lessonId: 'l1', question: '¿Cómo uso JOIN?', count: 9, students: 6 }],
+      });
+    if (path === '/api/purchase/coupons' && req.method === 'GET')
+      return json(res, 200, { items: a.coupons });
+    if (path === '/api/purchase/coupons' && req.method === 'POST') {
+      if (a.coupons.some((c) => c.code.toLowerCase() === String(body.code).toLowerCase()))
+        return err(res, 409, 'CONFLICT', 'Ya existe un cupón con ese código');
+      const c = {
+        id: `cp-${a.coupons.length + 1}`,
+        code: body.code,
+        discountPct: body.discountPct,
+        validFrom: new Date().toISOString(),
+        validUntil: body.validUntil,
+        maxUses: body.maxUses,
+        usedCount: 0,
+        active: true,
+      };
+      a.coupons.push(c);
+      return json(res, 201, c);
+    }
+    m = /^\/api\/purchase\/coupons\/([^/]+)\/deactivate$/.exec(path);
+    if (m) {
+      const c = a.coupons.find((x) => x.id === m[1]);
+      if (c) c.active = false;
+      return json(res, 200, c);
+    }
+    m = /^\/api\/catalog\/reviews\/([^/]+)\/visibility$/.exec(path);
+    if (m) {
+      if (body.hidden && !body.reason) return err(res, 400, 'VALIDATION_ERROR', 'Indica el motivo');
+      if (body.hidden) a.hiddenReviews.add(m[1]);
+      else a.hiddenReviews.delete(m[1]);
+      return json(res, 200, { id: m[1], hidden: !!body.hidden });
+    }
+    if (path === '/api/auth/security-events') {
+      const all = Array.from({ length: 14 }, (_, i) => ({
+        id: `ev-${i}`,
+        type: i % 3 === 0 ? 'login_failed' : 'login_ok',
+        userId: ANA_ID,
+        ip: '203.0.113.7',
+        createdAt: new Date(Date.UTC(2026, 10, 20, 12, 60 - i)).toISOString(),
+        metadata: {},
+      }));
+      const filtered = q.get('type') ? all.filter((e) => e.type === q.get('type')) : all;
+      const start = Number(q.get('cursor') ?? 0);
+      const items = filtered.slice(start, start + Number(q.get('limit') ?? 10));
+      return json(res, 200, {
+        items,
+        nextCursor: start + items.length < filtered.length ? String(start + items.length) : null,
+      });
+    }
+    m = /^\/api\/auth\/users\/([^/]+)\/sessions$/.exec(path);
+    if (m)
+      return json(res, 200, {
+        items: [
+          {
+            id: 's1',
+            device: 'Chrome en Windows',
+            ip: '203.0.113.7',
+            country: 'PE',
+            createdAt: '2026-11-20T10:00:00Z',
+            endedAt: null,
+            endReason: null,
+            suspicious: false,
+          },
+        ],
+      });
+    m = /^\/api\/auth\/users\/([^/]+)\/role$/.exec(path);
+    if (m) {
+      a.roleChanges.push({ id: m[1], role: body.role });
+      return json(res, 200, { id: m[1], role: body.role });
+    }
+  }
 
   // ---- catálogo
   if (path.startsWith('/api/catalog/')) {
@@ -217,6 +564,7 @@ const server = createServer(async (req, res) => {
                   authorName: 'Luis Mamani',
                   createdAt: '2026-11-20T10:00:00Z',
                   editedAt: null,
+                  hidden: state.admin.hiddenReviews.has('r1'),
                 },
               ]
             : [],

@@ -33,6 +33,10 @@ export function Header() {
               {link('/mis-certificados', 'Mis certificados')}
             </>
           ) : null}
+          {user?.role === 'teacher' || user?.role === 'director'
+            ? link('/docente', 'Docente')
+            : null}
+          {user?.role === 'director' ? link('/direccion', 'Dirección') : null}
           {link('/verificar', 'Verificar certificado')}
         </nav>
         <div className="ml-auto flex items-center gap-2" aria-live="polite">

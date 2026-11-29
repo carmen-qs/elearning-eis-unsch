@@ -16,6 +16,13 @@ desde 360 px.
 (reproductor HLS con retoma y latidos de 15 s, temario con progreso y asistente de IA por SSE con citas que mueven el
 video), `/mis-compras` y `/mis-certificados` (descarga del PDF). Todo exige sesión y vuelve al ingreso con `next`.
 
+## Docente y Dirección (spec 010)
+
+- `/docente`, `/docente/nuevo`, `/docente/[courseId]`: borradores, temario, video por clase, envío a revisión y
+  estadísticas agregadas (sin nombres de estudiantes). Rol docente o Dirección (`RequireRole`).
+- `/direccion` (métricas), `/direccion/revision`, `/categorias`, `/cupones`, `/resenas`, `/seguridad`: solo Dirección.
+  La autorización real siempre la hace el backend; la web solo oculta lo que no corresponde.
+
 ## Cómo habla con el backend
 
 - El navegador llama a `/api/<servicio>/…` **del mismo origen**. En desarrollo `next.config.ts` reescribe `/api/*` al

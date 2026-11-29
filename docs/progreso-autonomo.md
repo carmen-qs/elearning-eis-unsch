@@ -2,13 +2,12 @@
 
 ## Estado actual
 
-- **Spec en curso**: 009-web-estudiante (rama `009-web-estudiante`). Implementada; falta la PR y su CI.
-- **Pruebas**: web unitarias 40/40; E2E Playwright 53 pasan y 1 se omite a propósito (la hoja inferior solo aplica a
-  360 px), con axe WCAG 2.1 A/AA sin violaciones: los 6 flujos de la propuesta (registro y login; compra con tarjeta
-  de prueba con cupón, doble clic, rechazo y pendiente; curso gratuito y retomar clase; asistente con cita que mueve
-  el video; certificado y verificación; límite de sesiones) en escritorio y 360 px.
-- **Siguiente paso**: PR de 009 y fusión. La spec 010 (web del docente y la Dirección) está bloqueada por el backend:
-  ver "Pendientes".
+- **Spec en curso**: 010-web-docente-direccion (rama `010-web-docente-direccion`). Implementada; falta la PR y su CI.
+- **Pruebas**: web unitarias 45/45; E2E Playwright 67 pasan y 1 se omite a propósito, con axe WCAG 2.1 A/AA sin
+  violaciones, incluidos docente (crear, enviar a revisión, estadísticas) y Dirección (revisión con autorizar/rechazar,
+  categorías, cupones, métricas, reseñas, seguridad y cambio de rol) en escritorio y 360 px.
+- **Siguiente paso**: PR de 010 y fusión; luego entregar la lista final de pendientes (credenciales reales de Culqi,
+  Cloudflare Stream, LLM y SMTP; E2E con servicios reales; CSP; specs 011 y 012 fuera de alcance).
 
 ## Completado
 
@@ -119,3 +118,10 @@ Hallazgos y resolución:
   confirmar el pago. Corregido, con prueba de 10 compras paralelas.
 - Sin hallazgos CRITICAL. Verificado: precio solo del catálogo, token de pago nunca persistido ni
   registrado, SQL siempre parametrizado, webhook autenticado y re-consultado, dominio sin dependencias.
+
+## Revisión de seguridad y arquitectura — spec 010
+
+- Sin CRITICAL/HIGH. La web no decide permisos: `RequireRole` solo oculta pantallas y el backend responde 403 por rol.
+- Sin `dangerouslySetInnerHTML`; el texto de docentes y estudiantes se pinta como texto. Las estadísticas son agregadas.
+- Las acciones destructivas de la Dirección piden confirmación o motivo (≥5 caracteres para rechazar, obligatorio al ocultar una reseña).
+- Decisión autónoma: la lista de cupones es una lista de tarjetas (no tabla) para que las acciones sean alcanzables a 360 px.
