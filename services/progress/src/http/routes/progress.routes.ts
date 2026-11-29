@@ -7,10 +7,18 @@ import type { PlaybackUseCase } from '../../application/use-cases/playback.js';
 import { validate, validated } from '../middleware/validate.js';
 import { courseParams, heartbeatBody, playbackParams } from '../schemas/index.js';
 
+import type { AuthRole } from '@eis/shared';
+import type {
+  TeacherCourseStatsUseCase,
+  TopCoursesUseCase,
+} from '../../application/use-cases/stats.js';
+
 export interface ProgressRouteDeps {
   playback: PlaybackUseCase;
   heartbeat: HeartbeatUseCase;
   course: CourseProgressUseCase;
+  stats: TeacherCourseStatsUseCase;
+  top: TopCoursesUseCase;
 }
 
 const userOf = (res: { locals: Record<string, unknown> }) =>
@@ -66,6 +74,33 @@ export function progressRoutes(deps: ProgressRouteDeps, guard: RequestHandler): 
       }
     },
   );
+
+  // RF-22: estadísticas agregadas del curso para su docente (o la Dirección). Sin datos personales.
+  r.get(
+    '/teacher/courses/:courseId/stats',
+    noStore,
+    guard,
+    requireRole('teacher', 'director'),
+    validate({ params: courseParams }),
+    async (_req, res, next) => {
+      try {
+        const { courseId } = validated(res, 'params', courseParams);
+        const a = res.locals['auth'] as AuthContext;
+        res.json(await deps.stats.execute({ userId: a.sub, role: a.role as AuthRole, courseId }));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // RF-21: cursos con más estudiantes activos (Dirección).
+  r.get('/admin/top-courses', noStore, guard, requireRole('director'), async (_req, res, next) => {
+    try {
+      res.json(await deps.top.execute());
+    } catch (err) {
+      next(err);
+    }
+  });
 
   return r;
 }

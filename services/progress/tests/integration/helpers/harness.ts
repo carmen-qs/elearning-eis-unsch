@@ -113,6 +113,10 @@ export class StubOutlines implements OutlineSource {
     this.map.set(courseId, o);
     return o;
   }
+  setTeacher(courseId: string, teacherId: string) {
+    const o = this.map.get(courseId);
+    if (o) o.teacherId = teacherId;
+  }
   async get(courseId: string) {
     if (this.down) {
       const { OutlineUnavailableError } = await import('../../../src/application/ports/index.js');

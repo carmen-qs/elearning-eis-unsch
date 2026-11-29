@@ -135,3 +135,29 @@ export interface OutboxStore {
   oldestPendingAgeMs(now: Date): Promise<number | null>;
   deleteProcessedBefore(before: Date): Promise<number>;
 }
+
+export interface LessonStat {
+  lessonId: string;
+  /** Estudiantes que la completaron. */
+  completed: number;
+  /** Estudiantes que la empezaron (posición > 0). */
+  started: number;
+}
+export interface CourseStats {
+  enrolled: number;
+  learners: number;
+  completedCourse: number;
+  /** Avance medio de todos los inscritos (0–100; quienes no han empezado cuentan 0). */
+  averageProgressPct: number;
+  lessons: LessonStat[];
+}
+export interface TopCourse {
+  courseId: string;
+  learners: number;
+  enrolled: number;
+}
+/** Estadísticas agregadas: nunca identifican estudiantes. */
+export interface StatsReader {
+  courseStats(courseId: string, lessonIds: string[]): Promise<CourseStats>;
+  topCourses(since: Date, limit: number): Promise<TopCourse[]>;
+}

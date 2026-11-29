@@ -10,6 +10,8 @@ import {
 import type { RequestHandler } from 'express';
 import type { OutlineSource, VideoSigner } from './application/ports/index.js';
 import { CourseProgressUseCase } from './application/use-cases/course-progress.js';
+import { TeacherCourseStatsUseCase, TopCoursesUseCase } from './application/use-cases/stats.js';
+import { PrismaStatsReader } from './infrastructure/prisma/stats-reader.js';
 import { FlushProgressUseCase } from './application/use-cases/flush-progress.js';
 import { HeartbeatUseCase } from './application/use-cases/heartbeat.js';
 import { PlaybackUseCase } from './application/use-cases/playback.js';
@@ -112,6 +114,8 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     }),
     heartbeat: new HeartbeatUseCase({ access, outlines, heartbeats, clock }),
     course: new CourseProgressUseCase({ outlines, reader, heartbeats, clock }),
+    stats: new TeacherCourseStatsUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
+    top: new TopCoursesUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
   };
 
   const keys = overrides.jwks ?? remoteJwks(config.authJwksUrl);
