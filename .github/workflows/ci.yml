@@ -49,6 +49,8 @@ jobs:
         run: pnpm --filter @eis/certificate prisma:generate
       - name: Generar el cliente de Prisma de ai-assistant
         run: pnpm --filter @eis/ai-assistant prisma:generate
+      - name: Generar el cliente de Prisma de notification-worker
+        run: pnpm --filter @eis/notification-worker prisma:generate
       - name: Pruebas unitarias con cobertura
         run: pnpm -r --if-present run test:coverage
       - name: Pruebas de integración (Testcontainers)

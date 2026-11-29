@@ -1,0 +1,36 @@
+// Esquema PostgreSQL "notification" (principio VI). Ver specs/007-notificaciones/data-model.md
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["notification"]
+}
+
+// Registro de deduplicación: un correo por clave de negocio. No guarda correos ni enlaces.
+model Sent {
+  dedupeKey String    @id @map("dedupe_key") @db.VarChar(200)
+  kind      String    @db.VarChar(40)
+  userId    String?   @map("user_id") @db.Uuid
+  status    String    @db.VarChar(10)
+  claimedAt DateTime  @map("claimed_at") @db.Timestamptz(6)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@map("sent")
+  @@schema("notification")
+}
+
+// Inscripciones gratuitas con vencimiento, para el aviso de cierre próximo.
+model Expiration {
+  enrollmentId String    @id @map("enrollment_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  courseId     String    @map("course_id") @db.Uuid
+  courseSlug   String    @map("course_slug") @db.VarChar(200)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  notifiedAt   DateTime? @map("notified_at") @db.Timestamptz(6)
+
+  @@map("expirations")
+  @@schema("notification")
+}
