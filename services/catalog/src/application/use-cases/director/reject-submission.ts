@@ -18,7 +18,7 @@ export async function rejectSubmission(
   input: RejectInput,
 ): Promise<SubmissionDto> {
   const reason = requireReason(input.reason);
-  return deps.uow.run(async (tx) => {
+  const result = await deps.uow.run(async (tx) => {
     const { submission, course } = await lockForDecision(tx, input);
     assertPending(submission);
     const now = deps.clock.now();
@@ -62,9 +62,30 @@ export async function rejectSubmission(
       decidedAt: now,
       reason,
     });
+    // El docente recibe un correo con el motivo (spec 007): un rechazo no toca lo público, solo emite el evento.
+    await tx.outbox.add([
+      {
+        kind: 'event',
+        payload: {
+          type: 'course.rejected',
+          occurredAt: now.toISOString(),
+          requestId: input.requestId,
+          payload: {
+            courseId: course.id,
+            slug: course.slug,
+            title: course.title,
+            teacherId: course.teacherId,
+            kind: submission.kind,
+            reason,
+          },
+        },
+      },
+    ]);
     return submissionToDto(
       { ...submission, status: 'rejected', decidedBy: input.directorId, decidedAt: now, reason },
       { courseTitle: course.title, teacherName: course.teacherName },
     );
   });
+  deps.kick();
+  return result;
 }

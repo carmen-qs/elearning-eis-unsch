@@ -113,11 +113,17 @@ describe('approveSubmission: cambio sensible de un curso publicado (FR-013)', ()
     });
   });
 
-  it('invalida el catálogo pero NO emite course.published (ya estaba publicado)', async () => {
+  it('invalida el catálogo y avisa con course.change_approved, pero NO emite course.published (ya estaba publicado)', async () => {
     const { course, sub } = publishedWithChange();
     await approve(sub.id);
-    expect(d.store.outbox.rows.map((r) => r.kind)).toEqual(['cache']);
-    expect(d.store.outbox.rows[0]!.payload).toMatchObject({ list: true, slugs: [course.slug] });
+    expect(d.store.outbox.rows.map((r) => r.kind).sort()).toEqual(['cache', 'event']);
+    expect(
+      d.store.outbox.rows.map((r) => (r.payload as { type?: string }).type).filter(Boolean),
+    ).toEqual(['course.change_approved']);
+    expect(d.store.outbox.rows.find((r) => r.kind === 'cache')!.payload).toMatchObject({
+      list: true,
+      slugs: [course.slug],
+    });
   });
 
   it('puede pasar de pago a gratuito: queda la ventana y se borra el precio', async () => {

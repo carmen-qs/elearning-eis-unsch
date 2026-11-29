@@ -1,4 +1,5 @@
-export type DomainEventType = 'course.published' | 'course.reviewed';
+export type DomainEventType =
+  'course.published' | 'course.reviewed' | 'course.rejected' | 'course.change_approved';
 
 export interface DomainEvent {
   type: DomainEventType;

@@ -57,12 +57,16 @@ se ven al caducar la caché (≤ 5 min), cumpliendo FR-028.
 
 | Campo        | Valor                                  |
 | ------------ | -------------------------------------- |
-| `type`       | `course.published` o `course.reviewed` |
+| `type`       | `course.published`, `course.reviewed`, `course.rejected` o `course.change_approved` |
 | `occurredAt` | ISO 8601                               |
 | `requestId`  | id de la petición origen               |
 | `payload`    | JSON (ver abajo)                       |
 
 **`course.published`**: `{ courseId, slug, title, teacherId, categoryId, modality, publishedAt }`.
+
+**`course.rejected`**: `{ courseId, slug, title, teacherId, kind: initial | change, reason }` (rechazo de la Dirección; lo consume `notification-worker`).
+
+**`course.change_approved`**: `{ courseId, slug, title, teacherId }` (autorización de un cambio sensible de un curso ya publicado).
 
 **`course.reviewed`**: `{ courseId, slug, teacherId, reviewId, rating, action }` con `action` ∈
 `created | edited | hidden | shown`. No incluye el comentario ni el nombre del estudiante. Servirá
