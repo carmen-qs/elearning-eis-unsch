@@ -1,0 +1,67 @@
+import type { CatalogPrismaClient, Clients } from './client.js';
+import type { ReadExecutor } from './read-executor.js';
+
+export interface CourseOutline {
+  courseId: string;
+  slug: string;
+  minProgressPct: number | null;
+  lessons: Array<{
+    id: string;
+    durationSeconds: number;
+    position: number;
+    videoUid: string | null;
+  }>;
+}
+
+/** Temario interno para otros servicios (progreso) y asignación del video de una clase. */
+export class PrismaLessonVideoStore {
+  constructor(
+    private readonly db: Clients<CatalogPrismaClient>,
+    private readonly reads: ReadExecutor<CatalogPrismaClient>,
+  ) {}
+
+  /** Una sola sentencia: la clase debe ser del curso y el curso del docente (404 si no). */
+  async setVideo(
+    teacherId: string,
+    courseId: string,
+    lessonId: string,
+    uid: string | null,
+  ): Promise<boolean> {
+    const n = await this.db.write.$executeRaw`
+      UPDATE catalog.lessons l SET stream_video_uid = ${uid}
+        FROM catalog.courses c
+       WHERE l.id = ${lessonId}::uuid AND l.course_id = c.id
+         AND c.id = ${courseId}::uuid AND c.teacher_id = ${teacherId}::uuid`;
+    return n === 1;
+  }
+
+  /** Temario de un curso **publicado** en orden de reproducción; `null` si no existe o no está publicado. */
+  outline(courseId: string): Promise<CourseOutline | null> {
+    return this.reads.run(async (db) => {
+      const course = await db.$queryRaw<
+        Array<{ id: string; slug: string; min_progress_pct: number | null }>
+      >`SELECT id, slug, min_progress_pct FROM catalog.courses
+         WHERE id = ${courseId}::uuid AND status = 'published'`;
+      const c = course[0];
+      if (!c) return null;
+      const lessons = await db.$queryRaw<
+        Array<{ id: string; duration_seconds: number; position: number; uid: string | null }>
+      >`SELECT l.id, l.duration_seconds, ROW_NUMBER() OVER (ORDER BY s.position, l.position)::int AS position,
+               l.stream_video_uid AS uid
+          FROM catalog.lessons l JOIN catalog.sections s ON s.id = l.section_id
+         WHERE l.course_id = ${courseId}::uuid
+         ORDER BY s.position, l.position`;
+      return {
+        courseId: c.id,
+        slug: c.slug,
+        minProgressPct: c.min_progress_pct,
+        lessons: lessons.map((l) => ({
+          id: l.id,
+          durationSeconds: l.duration_seconds,
+          position: l.position,
+          videoUid: l.uid,
+        })),
+      };
+    });
+  }
+}

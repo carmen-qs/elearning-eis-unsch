@@ -30,6 +30,7 @@ import {
 import { PrismaCatalogReadModel } from './infrastructure/prisma/catalog-read-model.js';
 import { ProjectedEnrollmentChecker } from './infrastructure/enrollment/projected-enrollment-checker.js';
 import { PurchaseEventsConsumer } from './infrastructure/enrollment/purchase-events-consumer.js';
+import { PrismaLessonVideoStore } from './infrastructure/prisma/lesson-video-store.js';
 import { PrismaOutbox } from './infrastructure/outbox/prisma-outbox.js';
 import {
   createPrismaClients,
@@ -59,6 +60,8 @@ export interface Container {
   directorDeps: DirectorDeps;
   /** Reseñas de estudiantes inscritos (US4). */
   reviewDeps: ReviewDeps;
+  /** Video por clase y temario interno (spec 004). */
+  lessonVideos: PrismaLessonVideoStore;
   redis: Redis;
   outbox: OutboxStore;
   invalidator: CacheInvalidator;
@@ -179,6 +182,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     teacherDeps,
     directorDeps,
     reviewDeps,
+    lessonVideos: new PrismaLessonVideoStore(db, reads),
     redis,
     outbox,
     invalidator,

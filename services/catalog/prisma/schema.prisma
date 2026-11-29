@@ -119,6 +119,8 @@ model Lesson {
   title           String @db.VarChar(160)
   durationSeconds Int    @map("duration_seconds")
   position        Int
+  // Video de Cloudflare Stream (solo lo ven el docente dueño y los servicios internos).
+  streamVideoUid  String? @map("stream_video_uid") @db.VarChar(64)
 
   section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)

@@ -1,0 +1,135 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { startHarness, type Harness } from './helpers/harness.js';
+import { seedPublishedCourse } from './helpers/seed.js';
+
+const TOKEN = 'token-interno-de-prueba';
+let h: Harness;
+beforeAll(async () => {
+  h = await startHarness({ INTERNAL_API_TOKEN: TOKEN });
+});
+afterAll(async () => {
+  await h.stop();
+});
+beforeEach(async () => {
+  await h.reset();
+});
+
+const lessonIds = async (courseId: string) =>
+  (
+    await h.db.write.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT l.id FROM catalog.lessons l JOIN catalog.sections s ON s.id = l.section_id WHERE l.course_id = '${courseId}'::uuid ORDER BY s.position, l.position`,
+    )
+  ).map((r) => r.id);
+
+describe('PUT /teacher/courses/{courseId}/lessons/{lessonId}/video', () => {
+  it('el docente dueño asigna el video; otro docente recibe 404; el UID no aparece en la API pública', async () => {
+    const t = await h.teacher();
+    const course = await seedPublishedCourse(h, {
+      teacherId: t.sub,
+      sections: 1,
+      lessonsPerSection: 2,
+    });
+    const [lesson] = await lessonIds(course.id);
+    const put = (user: { token: string }, body: object, l = lesson) =>
+      request(h.app)
+        .put(`/teacher/courses/${course.id}/lessons/${l}/video`)
+        .set('Authorization', `Bearer ${user.token}`)
+        .send(body);
+    expect((await put(t, { streamVideoUid: 'abcdef1234567890' })).status).toBe(204);
+    const row = await h.db.write.$queryRawUnsafe<Array<{ stream_video_uid: string }>>(
+      `SELECT stream_video_uid FROM catalog.lessons WHERE id = '${lesson}'::uuid`,
+    );
+    expect(row[0]?.stream_video_uid).toBe('abcdef1234567890');
+    expect((await put(await h.teacher(), { streamVideoUid: 'abcdef1234567890' })).status).toBe(404);
+    expect((await put(t, { streamVideoUid: 'abcdef1234567890' }, randomUUID())).status).toBe(404);
+    expect((await put(t, { streamVideoUid: 'no válido!' })).status).toBe(400);
+    expect((await put(await h.student(), { streamVideoUid: 'abcdef1234567890' })).status).toBe(403);
+    expect((await put(t, { streamVideoUid: null })).status).toBe(204);
+    // La API pública nunca lo muestra
+    await put(t, { streamVideoUid: 'abcdef1234567890' });
+    const pub = await request(h.app).get(`/courses/${course.slug}`);
+    expect(JSON.stringify(pub.body)).not.toContain('abcdef1234567890');
+  });
+});
+
+describe('GET /internal/courses/{courseId}/outline', () => {
+  it('devuelve el temario en orden con duraciones y UIDs, solo con el token', async () => {
+    const t = await h.teacher();
+    const course = await seedPublishedCourse(h, {
+      teacherId: t.sub,
+      sections: 2,
+      lessonsPerSection: 2,
+      modality: 'free_limited',
+      minProgressPct: 70,
+    });
+    const ids = await lessonIds(course.id);
+    await request(h.app)
+      .put(`/teacher/courses/${course.id}/lessons/${ids[0]}/video`)
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ streamVideoUid: 'abcdef1234567890' });
+    const res = await request(h.app)
+      .get(`/internal/courses/${course.id}/outline`)
+      .set('X-Internal-Token', TOKEN);
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.body).toMatchObject({ courseId: course.id, slug: course.slug, minProgressPct: 70 });
+    expect(res.body.lessons.map((l: { id: string }) => l.id)).toEqual(ids);
+    expect(res.body.lessons.map((l: { position: number }) => l.position)).toEqual([1, 2, 3, 4]);
+    expect(res.body.lessons[0]).toMatchObject({
+      durationSeconds: 600,
+      videoUid: 'abcdef1234567890',
+    });
+    expect(res.body.lessons[1].videoUid).toBeNull();
+  });
+
+  it('rechaza sin token o con token erróneo, curso no publicado, uuid inválido', async () => {
+    const course = await seedPublishedCourse(h, {});
+    const draft = await seedPublishedCourse(h, { status: 'draft' });
+    expect((await request(h.app).get(`/internal/courses/${course.id}/outline`)).status).toBe(401);
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/courses/${course.id}/outline`)
+          .set('X-Internal-Token', 'otro')
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/courses/${draft.id}/outline`)
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/courses/${randomUUID()}/outline`)
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(404);
+    expect(
+      (await request(h.app).get(`/internal/courses/xyz/outline`).set('X-Internal-Token', TOKEN))
+        .status,
+    ).toBe(400);
+  });
+});
+
+describe('endpoint interno deshabilitado sin INTERNAL_API_TOKEN', () => {
+  it('responde 404', async () => {
+    const h2 = await startHarness();
+    try {
+      const course = await seedPublishedCourse(h2, {});
+      expect(
+        (
+          await request(h2.app)
+            .get(`/internal/courses/${course.id}/outline`)
+            .set('X-Internal-Token', TOKEN)
+        ).status,
+      ).toBe(404);
+    } finally {
+      await h2.stop();
+    }
+  });
+});

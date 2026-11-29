@@ -42,6 +42,7 @@ const schema = z
     EDGE_SWR: int(120),
     CDN_PURGER: choice(['log', 'noop'], 'log'),
     CDN_PURGE_MODE: choice(['url', 'tag'], 'url'),
+    INTERNAL_API_TOKEN: optionalString,
     ENROLLMENT_CHECKER: choice(['redis', 'fake', 'projected'], 'redis'),
     ALLOW_FAKE_ENROLLMENTS: choice(['true', 'false'], 'false'),
   })
@@ -72,6 +73,8 @@ export interface Config {
   /** Cabeceras `Cache-Control` de las rutas públicas (segundos). */
   edge: { maxAge: number; sMaxAge: number; swr: number };
   cdn: { purger: 'log' | 'noop'; mode: 'url' | 'tag' };
+  /** Token de servicio a servicio del endpoint interno; sin él el endpoint responde 404. */
+  internalApiToken: string | undefined;
   enrollmentChecker: 'redis' | 'fake' | 'projected';
 }
 
@@ -96,6 +99,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cacheTtlSeconds: e.CACHE_TTL_SECONDS,
     edge: { maxAge: e.EDGE_MAX_AGE, sMaxAge: e.EDGE_S_MAXAGE, swr: e.EDGE_SWR },
     cdn: { purger: e.CDN_PURGER, mode: e.CDN_PURGE_MODE },
+    internalApiToken: e.INTERNAL_API_TOKEN,
     enrollmentChecker: e.ENROLLMENT_CHECKER,
   };
 }
