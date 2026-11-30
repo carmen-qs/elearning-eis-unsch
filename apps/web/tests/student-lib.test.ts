@@ -120,6 +120,40 @@ describe('checkout-state', () => {
       { phase: 'rejected' },
     );
   });
+  it('3DS: el pago pasa a "verificando con el banco" y de ahí a pagado, rechazado o error', () => {
+    const paying: CheckoutState = { phase: 'paying', key: 'k0' };
+    const v = reduce(paying, { type: 'three_ds', purchase: purchase('PENDING') }, key);
+    expect(v).toEqual({ phase: 'verifying3ds', key: 'k0', purchaseId: 'p1' });
+    // un segundo evento o un doble clic no lo cambian
+    expect(reduce(v, { type: 'submit' }, key)).toBe(v);
+    expect(reduce(v, { type: 'success', purchase: purchase('PAID') }, key)).toEqual({
+      phase: 'paid',
+      purchaseId: 'p1',
+    });
+    expect(
+      reduce(
+        v,
+        { type: 'failure', error: api(402, 'PAYMENT_REJECTED', 'Tu banco no aprobó') },
+        key,
+      ),
+    ).toEqual({ phase: 'rejected', message: 'Tu banco no aprobó' });
+    expect(reduce(v, { type: 'pending', purchase: purchase('PENDING') }, key)).toEqual({
+      phase: 'pending',
+      key: 'k0',
+      purchaseId: 'p1',
+    });
+    // no se entra a 3DS desde otro estado
+    expect(
+      reduce(
+        { phase: 'idle', key: 'k0' },
+        { type: 'three_ds', purchase: purchase('PENDING') },
+        key,
+      ),
+    ).toEqual({
+      phase: 'idle',
+      key: 'k0',
+    });
+  });
   it('un error sin resultado de cobro conserva la clave (reintento seguro); 429 informa la espera', () => {
     const paying: CheckoutState = { phase: 'paying', key: 'k0' };
     const err = reduce(

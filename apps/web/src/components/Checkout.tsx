@@ -11,7 +11,12 @@ import {
   testCardToken,
   type CheckoutState,
 } from '@/lib/checkout-state';
-import { loadCulqiScript, openCulqiCheckout } from '@/lib/culqi-checkout';
+import {
+  loadCulqi3dsScript,
+  loadCulqiScript,
+  openCulqiCheckout,
+  runThreeDs,
+} from '@/lib/culqi-checkout';
 import { formatDate, formatPrice } from '@/lib/format';
 import type { PurchaseResult, Quote } from '@/lib/purchase';
 import type { CourseSummary } from '@/lib/types';
@@ -91,7 +96,10 @@ export function Checkout({ course }: { course: CourseSummary }) {
     }
   }
 
-  /** Envía el token de pago al servidor (la tarjeta nunca pasa por aquí). La clave de idempotencia se conserva. */
+  /**
+   * Envía el token de pago al servidor (la tarjeta nunca pasa por aquí). Si el banco pide 3DS, completa la
+   * autenticación y reenvía el MISMO token con lo que devolvió Culqi3DS (una sola vez).
+   */
   async function submitToken(token: string, key: string) {
     dispatch({ type: 'submit' });
     try {
@@ -105,6 +113,11 @@ export function Checkout({ course }: { course: CourseSummary }) {
           ...(quote ? { couponCode: coupon.trim() } : {}),
         },
       });
+      if (res.action?.type === 'three_ds' && gw?.publicKey) {
+        dispatch({ type: 'three_ds', purchase: res.purchase });
+        await completeThreeDs(res.purchase.id, token, gw.publicKey);
+        return;
+      }
       dispatch(
         res.purchase.status === 'PAID'
           ? { type: 'success', purchase: res.purchase }
@@ -112,6 +125,48 @@ export function Checkout({ course }: { course: CourseSummary }) {
       );
     } catch (err) {
       dispatch({ type: 'failure', error: err });
+    }
+  }
+
+  async function completeThreeDs(purchaseId: string, token: string, publicKey: string) {
+    try {
+      await loadCulqi3dsScript();
+      const out = await runThreeDs({
+        publicKey,
+        token,
+        email,
+        amountCents: quote?.amountCents ?? course.priceCents ?? 0,
+      });
+      if (out.kind === 'error') {
+        dispatch({ type: 'failure', error: new ApiError(out.message, 402, 'PAYMENT_REJECTED') });
+        return;
+      }
+      const res = await authedApi<PurchaseResult>(`/api/purchase/purchases/${purchaseId}/3ds`, {
+        method: 'POST',
+        json: {
+          paymentToken: token,
+          email,
+          parameters3DS: out.parameters3DS,
+          ...(out.deviceId ? { deviceId: out.deviceId } : {}),
+        },
+      });
+      dispatch(
+        res.purchase.status === 'PAID'
+          ? { type: 'success', purchase: res.purchase }
+          : { type: 'pending', purchase: res.purchase },
+      );
+    } catch (err) {
+      dispatch({
+        type: 'failure',
+        error:
+          err instanceof ApiError
+            ? err
+            : new ApiError(
+                err instanceof Error ? err.message : 'No se pudo completar la verificación.',
+                402,
+                'PAYMENT_REJECTED',
+              ),
+      });
     }
   }
 
@@ -153,7 +208,8 @@ export function Checkout({ course }: { course: CourseSummary }) {
       title: course.title.slice(0, 40),
     });
     if (out.kind === 'error') return setGwError(out.message);
-    await submitToken(out.token, state.key);
+    // Un token nuevo es un intento nuevo: clave nueva (la base de datos impide cobrar dos veces).
+    await submitToken(out.token, newKey());
   }
 
   // Pago pendiente (202): se consulta hasta que la pasarela confirme o rechace (DA-004).
@@ -350,6 +406,12 @@ export function Checkout({ course }: { course: CourseSummary }) {
                   {state.retryAfterSeconds
                     ? ` Podrás intentarlo de nuevo en ${Math.ceil(state.retryAfterSeconds / 60)} min.`
                     : ' No se realizó ningún cobro; puedes reintentar.'}
+                </Alert>
+              ) : null}
+              {state.phase === 'verifying3ds' ? (
+                <Alert kind="info">
+                  <strong>Verificando con tu banco.</strong> Completa la verificación en la ventana
+                  del banco; no cierres esta página ni vuelvas a pagar.
                 </Alert>
               ) : null}
               {state.phase === 'pending' ? (

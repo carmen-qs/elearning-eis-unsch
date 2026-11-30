@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CULQI_SCRIPT_URL,
   loadCulqiScript,
+  runThreeDs,
   openCulqiCheckout,
   resetCulqiScriptForTests,
   type CulqiCheckoutCtor,
@@ -160,5 +161,72 @@ describe('loadCulqiScript', () => {
     expect(d.appended).toHaveLength(2);
     d.appended[1]!.onload?.();
     await again;
+  });
+});
+
+describe('runThreeDs (Culqi3DS, flujo de las demos oficiales de Culqi)', () => {
+  function fakeEnv(opts: { reply?: unknown; deviceId?: string } = {}) {
+    const listeners: Array<(e: { origin: string; data: unknown }) => void> = [];
+    const calls: string[] = [];
+    const culqi3ds = {
+      options: undefined as unknown,
+      settings: undefined as unknown,
+      publicKey: '',
+      generateDevice: async () => opts.deviceId ?? 'dev_1',
+      initAuthentication: (tokenId: string) => {
+        calls.push(`init:${tokenId}`);
+        // El modal del banco responde por postMessage, mismo origen.
+        queueMicrotask(() =>
+          listeners.forEach((l) => l({ origin: 'https://eis.test', data: opts.reply })),
+        );
+      },
+      reset: () => calls.push('reset'),
+    };
+    const win = {
+      location: { origin: 'https://eis.test' },
+      addEventListener: (_t: string, l: (typeof listeners)[number]) => listeners.push(l),
+      removeEventListener: (_t: string, l: (typeof listeners)[number]) => {
+        listeners.splice(listeners.indexOf(l), 1);
+      },
+    };
+    return { culqi3ds, win, calls, listeners };
+  }
+
+  const input = {
+    publicKey: 'pk_test_marcador',
+    token: 'tkn_test_1',
+    email: 'a@b.pe',
+    amountCents: 9_900,
+  };
+
+  it('configura, inicia con el id del token y devuelve parameters3DS + deviceId sin tocarlos', async () => {
+    const e = fakeEnv({ reply: { parameters3DS: { eci: '05', cavv: 'x' } }, deviceId: 'dev_9' });
+    const r = await runThreeDs({ ...input, culqi3ds: e.culqi3ds as never, win: e.win as never });
+    expect(r).toEqual({ kind: 'ok', parameters3DS: { eci: '05', cavv: 'x' }, deviceId: 'dev_9' });
+    expect(e.culqi3ds.publicKey).toBe('pk_test_marcador');
+    expect(e.culqi3ds.settings).toMatchObject({
+      charge: { totalAmount: 9_900, returnUrl: 'https://eis.test' },
+      card: { email: 'a@b.pe' },
+    });
+    expect(e.calls).toEqual(['init:tkn_test_1', 'reset']);
+    expect(e.listeners).toHaveLength(0); // sin fugas del listener
+  });
+
+  it('si el banco falla o el usuario cancela devuelve un error en español', async () => {
+    const e = fakeEnv({ reply: { error: { merchant_message: 'detalle interno' } } });
+    const r = await runThreeDs({ ...input, culqi3ds: e.culqi3ds as never, win: e.win as never });
+    expect(r.kind).toBe('error');
+    expect((r as { message: string }).message).toMatch(/banco|verificación/i);
+    expect((r as { message: string }).message).not.toMatch(/interno/);
+  });
+
+  it('ignora mensajes de otro origen (solo el modal de la misma página)', async () => {
+    const e = fakeEnv({ reply: { parameters3DS: { eci: '05' } } });
+    // Un mensaje ajeno llega antes que el real: no debe resolver el flujo.
+    const p = runThreeDs({ ...input, culqi3ds: e.culqi3ds as never, win: e.win as never });
+    e.listeners.forEach((l) =>
+      l({ origin: 'https://malo.test', data: { parameters3DS: { eci: 'X' } } }),
+    );
+    expect(await p).toEqual({ kind: 'ok', parameters3DS: { eci: '05' }, deviceId: 'dev_1' });
   });
 });
