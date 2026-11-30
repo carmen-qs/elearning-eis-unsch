@@ -14,9 +14,48 @@ export const idempotencyHeader = z.object({
 export const createPurchaseBody = z
   .object({
     courseSlug: slug,
-    paymentToken: z.string().trim().min(1).max(200),
+    // Ids de token de la pasarela (tkn_… tarjeta, ype_… Yape, tok_… falsa): solo letras, números y _.
+    paymentToken: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[A-Za-z0-9_]+$/, 'Formato de token no válido'),
     email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
     couponCode: couponCode.optional(),
+    /** Huella del dispositivo de Culqi3DS (antifraude); opcional. */
+    deviceId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[A-Za-z0-9_.-]+$/)
+      .optional(),
+  })
+  .strict();
+
+/** Lo que devuelve Culqi3DS: un objeto plano de valores simples y de tamaño acotado. */
+export const confirm3dsBody = z
+  .object({
+    paymentToken: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[A-Za-z0-9_]+$/, 'Formato de token no válido'),
+    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+    parameters3DS: z
+      .record(z.string().max(64), z.union([z.string().max(2000), z.number(), z.boolean()]))
+      .refine((o) => Object.keys(o).length > 0 && Object.keys(o).length <= 30, {
+        message: 'Parámetros 3DS no válidos',
+      }),
+    deviceId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[A-Za-z0-9_.-]+$/)
+      .optional(),
   })
   .strict();
 

@@ -6,7 +6,7 @@ import {
   notFoundHandler,
   requireRole,
 } from '@eis/shared';
-import { WebhookAuthError } from '../application/ports/index.js';
+import { GatewayUnavailableError, WebhookAuthError } from '../application/ports/index.js';
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
 import { couponRoutes } from './routes/coupons.routes.js';
@@ -41,6 +41,12 @@ export function createApp({
         await deps.resolve.handleWebhook(raw, headers);
         res.json({ received: true });
       } catch (err) {
+        if (err instanceof GatewayUnavailableError) {
+          // No se pudo re-consultar: se responde 200 (no hace falta que la pasarela reintente) y el
+          // reconciliador cerrará el pago.
+          logger.warn({}, 'webhook: la pasarela no respondió al re-consultar');
+          return res.json({ received: true });
+        }
         if (err instanceof WebhookAuthError) {
           return next(new AppError('No se pudo autenticar el aviso', 401, 'UNAUTHORIZED'));
         }

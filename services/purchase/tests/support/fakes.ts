@@ -75,6 +75,8 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
             (x) => x.userId === p.userId && x.idempotencyKey === p.idempotencyKey,
           );
           if (dup) return 'idempotency_conflict';
+          if (p.tokenHash && [...this.payments.values()].some((x) => x.tokenHash === p.tokenHash))
+            return 'token_reused';
           const pend = [...this.payments.values()].find(
             (x) => x.userId === p.userId && x.courseId === p.courseId && x.status === 'PENDING',
           );
@@ -102,6 +104,19 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
             p.rejectReason = to.reason ?? null;
             p.updatedAt = now;
           }
+        },
+        markCharge: async (id, chargeId, threeDs) => {
+          const p = this.payments.get(id);
+          if (p && p.status === 'PENDING') {
+            p.gatewayChargeId = chargeId ?? p.gatewayChargeId;
+            p.threeDsRequired = threeDs;
+          }
+        },
+        claimThreeDs: async (id) => {
+          const p = this.payments.get(id);
+          if (!p || p.status !== 'PENDING' || !p.threeDsRequired) return false;
+          p.threeDsRequired = false;
+          return true;
         },
         markCouponReleased: async (id) => {
           const p = this.payments.get(id);
@@ -166,10 +181,18 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
         record: async (e) => void this.audit.push({ action: e.action, entityId: e.entityId }),
       },
       outbox: { add: async (events) => void this.events.push(...events) },
+      gatewayEvents: {
+        register: async (eventId) => {
+          if (this.gatewayEvents.has(eventId)) return false;
+          this.gatewayEvents.add(eventId);
+          return true;
+        },
+      },
     };
   }
 
   notified = new Set<string>();
+  gatewayEvents = new Set<string>();
 
   addCoupon(c: Partial<CouponRecord> & { code: string }): CouponRecord {
     const rec: CouponRecord = {
@@ -202,6 +225,9 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
   async getPayment(userId: string, id: string) {
     const p = this.payments.get(id);
     return p && p.userId === userId ? p : null;
+  }
+  async hasProcessedGatewayEvent(eventId: string) {
+    return this.gatewayEvents.has(eventId);
   }
   async getPaymentById(id: string) {
     return this.payments.get(id) ?? null;

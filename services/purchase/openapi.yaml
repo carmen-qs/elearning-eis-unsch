@@ -57,14 +57,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PurchaseResult' }
         '202':
-          description: Pago pendiente de confirmación de la pasarela
+          description: |
+            Pago pendiente. Si trae `action.type = three_ds`, el banco pide autenticación 3DS: la web la
+            completa con Culqi3DS y llama a `POST /purchases/{id}/3ds` con el mismo token. Sin `action`,
+            el resultado de la pasarela es desconocido: no repitas el pago, se concilia solo.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PurchaseResult' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '402':
-          description: Pago rechazado (`PAYMENT_REJECTED`)
+          description: Pago rechazado (`PAYMENT_REJECTED`), con el motivo en español
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -72,13 +75,63 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: |
-            `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `ALREADY_ENROLLED`, `PURCHASE_PENDING`
-            o `COUPON_*` (cupón no válido)
+            `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `ALREADY_ENROLLED`, `PURCHASE_PENDING`,
+            `PAYMENT_TOKEN_REUSED` (el token de Culqi ya se usó en otro intento: vuelve a ingresar los
+            datos) o `COUPON_*` (cupón no válido)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /purchases/{id}/3ds:
+    post:
+      tags: [Compra]
+      summary: Completa un pago que esperaba la autenticación 3DS del banco
+      description: |
+        Solo el dueño del pago y mientras esté pendiente con 3DS. Reenvía a Culqi el MISMO token con los
+        parámetros que devolvió Culqi3DS (`authentication_3DS`) una sola vez: un doble clic no cobra dos
+        veces. Si el resultado queda desconocido el pago sigue pendiente y se concilia consultando.
+      operationId: confirmThreeDs
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmThreeDs' }
+      responses:
+        '200':
+          description: Pago aprobado e inscripción creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResult' }
+        '202':
+          description: Resultado aún desconocido; el pago sigue pendiente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PurchaseResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402':
+          description: El banco rechazó el pago (`PAYMENT_REJECTED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `PURCHASE_NOT_PENDING` (ya no espera 3DS o ya se confirmó) o `PAYMENT_TOKEN_MISMATCH`
+            (el token no es el del pago)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /purchases/quote:
@@ -454,6 +507,9 @@ components:
                 - VALIDATION_ERROR
                 - NOT_FOUND
                 - PAYMENT_REJECTED
+                - PAYMENT_TOKEN_REUSED
+                - PAYMENT_TOKEN_MISMATCH
+                - PURCHASE_NOT_PENDING
                 - IDEMPOTENCY_KEY_REUSED
                 - REQUEST_IN_PROGRESS
                 - ALREADY_ENROLLED
@@ -490,10 +546,42 @@ components:
             type: string,
             minLength: 1,
             maxLength: 200,
-            description: Token de la pasarela (tarjeta o Yape),
+            pattern: '^[A-Za-z0-9_]+$',
+            description: 'Id del token de la pasarela: tkn_… (tarjeta) o ype_… (Yape) con Culqi; tok_… con la pasarela falsa. Un token se usa una sola vez con Culqi',
           }
         email: { type: string, format: email, maxLength: 254 }
         couponCode: { type: string, minLength: 1, maxLength: 40 }
+        deviceId:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 100,
+            description: Huella del dispositivo de Culqi3DS (antifraude); opcional,
+          }
+    ConfirmThreeDs:
+      type: object
+      required: [paymentToken, email, parameters3DS]
+      additionalProperties: false
+      properties:
+        paymentToken:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 200,
+            description: El mismo token con el que se inició el pago,
+          }
+        email: { type: string, format: email, maxLength: 254 }
+        parameters3DS:
+          type: object
+          minProperties: 1
+          maxProperties: 30
+          description: Lo que devolvió Culqi3DS en el navegador; se reenvía sin cambios como `authentication_3DS`
+          additionalProperties:
+            oneOf:
+              - { type: string, maxLength: 2000 }
+              - { type: number }
+              - { type: boolean }
+        deviceId: { type: string, minLength: 1, maxLength: 100 }
     Quote:
       type: object
       required: [courseSlug]
@@ -545,6 +633,12 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/Enrollment' }
             - { type: 'null' }
+        action:
+          type: object
+          description: Solo en el 202 cuando el banco pide autenticación 3DS
+          required: [type]
+          properties:
+            type: { type: string, enum: [three_ds] }
     Enrollment:
       type: object
       required: [id, courseId, courseSlug, type, expiresAt, hasAccess, createdAt]

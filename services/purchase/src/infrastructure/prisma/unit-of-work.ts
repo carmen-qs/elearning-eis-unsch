@@ -33,6 +33,8 @@ interface PaymentRow {
   idempotency_key: string;
   request_fingerprint: string;
   coupon_released: boolean;
+  token_hash: string | null;
+  three_ds_required: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -54,6 +56,8 @@ export const toPayment = (r: PaymentRow): PaymentRecord => ({
   idempotencyKey: r.idempotency_key,
   requestFingerprint: r.request_fingerprint,
   couponReleased: r.coupon_released,
+  tokenHash: r.token_hash,
+  threeDsRequired: r.three_ds_required,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -116,11 +120,12 @@ function paymentWriter(tx: Client): PaymentWriter {
         INSERT INTO purchase.payments
           (id, user_id, course_id, course_slug, currency, original_amount_cents, amount_cents, coupon_id,
            gateway, gateway_charge_id, status, reject_reason, idempotency_key, request_fingerprint,
-           coupon_released, created_at, updated_at)
+           coupon_released, token_hash, three_ds_required, created_at, updated_at)
         VALUES (${p.id}::uuid, ${p.userId}::uuid, ${p.courseId}::uuid, ${p.courseSlug}, ${p.currency},
                 ${p.originalAmountCents}, ${p.amountCents}, ${p.couponId}::uuid, ${p.gateway},
                 ${p.gatewayChargeId}, ${p.status}::purchase."PaymentStatus", ${p.rejectReason},
                 ${p.idempotencyKey}, ${p.requestFingerprint}, ${p.couponReleased},
+                ${p.tokenHash}, ${p.threeDsRequired},
                 ${p.createdAt}::timestamptz, ${p.createdAt}::timestamptz)
         ON CONFLICT DO NOTHING`;
       if (n === 1) return 'inserted';
@@ -128,7 +133,15 @@ function paymentWriter(tx: Client): PaymentWriter {
         where: { userId_idempotencyKey: { userId: p.userId, idempotencyKey: p.idempotencyKey } },
         select: { id: true },
       });
-      return byKey ? 'idempotency_conflict' : 'pending_exists';
+      if (byKey) return 'idempotency_conflict';
+      if (p.tokenHash) {
+        const byToken = await tx.payment.findUnique({
+          where: { tokenHash: p.tokenHash },
+          select: { id: true },
+        });
+        if (byToken) return 'token_reused';
+      }
+      return 'pending_exists';
     },
     async findByKey(userId, key) {
       const rows = await tx.$queryRaw<PaymentRow[]>`
@@ -148,6 +161,19 @@ function paymentWriter(tx: Client): PaymentWriter {
                reject_reason = ${to.reason ?? null},
                updated_at = ${now}::timestamptz
          WHERE id = ${id}::uuid AND status = 'PENDING'`;
+    },
+    async markCharge(id, chargeId, threeDsRequired) {
+      await tx.$executeRaw`
+        UPDATE purchase.payments
+           SET gateway_charge_id = COALESCE(${chargeId}, gateway_charge_id),
+               three_ds_required = ${threeDsRequired}, updated_at = now()
+         WHERE id = ${id}::uuid AND status = 'PENDING'`;
+    },
+    async claimThreeDs(id) {
+      const n = await tx.$executeRaw`
+        UPDATE purchase.payments SET three_ds_required = false, updated_at = now()
+         WHERE id = ${id}::uuid AND status = 'PENDING' AND three_ds_required = true`;
+      return n === 1;
     },
     async markCouponReleased(id) {
       await tx.$executeRaw`UPDATE purchase.payments SET coupon_released = true WHERE id = ${id}::uuid`;
@@ -266,6 +292,13 @@ export class PrismaUnitOfWork implements UnitOfWork {
           coupons: couponWriter(ptx),
           audit: { record: (e) => recordAudit(ptx, e) },
           outbox: { add: (events) => addEvents(ptx, events) },
+          gatewayEvents: {
+            register: async (eventId, paymentId, outcome) =>
+              (await ptx.$executeRaw`
+                INSERT INTO purchase.processed_gateway_events (event_id, payment_id, outcome)
+                VALUES (${eventId}, ${paymentId}::uuid, ${outcome})
+                ON CONFLICT DO NOTHING`) === 1,
+          },
         }),
       { timeout: 20_000, maxWait: 10_000 },
     );

@@ -27,6 +27,7 @@ import {
   ListMyPurchasesUseCase,
 } from './application/use-cases/queries.js';
 import { GetMetricsUseCase } from './application/use-cases/get-metrics.js';
+import { ConfirmThreeDsUseCase } from './application/use-cases/confirm-3ds.js';
 import { ResolvePaymentUseCase } from './application/use-cases/resolve-payment.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import { HttpCourseDirectory } from './infrastructure/catalog/http-course-directory.js';
@@ -134,6 +135,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       quote: new QuoteUseCase(couponDeps),
       list: new ListMyPurchasesUseCase({ reader, clock }),
       get: new GetMyPurchaseUseCase({ reader, clock }),
+      confirm3ds: new ConfirmThreeDsUseCase({ uow, reader, gateway, clock, logger, kick }),
       publicConfig: () => gateway.publicConfig(),
     },
     enrollmentRoutes: {

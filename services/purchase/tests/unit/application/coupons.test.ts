@@ -180,6 +180,8 @@ describe('consultas', () => {
         courseId: `c${i}`,
         courseSlug: `s${i}`,
         currency: 'PEN',
+        tokenHash: null,
+        threeDsRequired: false,
         originalAmountCents: 100,
         amountCents: 100,
         couponId: null,
