@@ -23,8 +23,13 @@ Fuente: `docs/culqi-referencia.md` (resumen de la documentación oficial, consul
 - **Pendiente de verificar en sandbox**: nombres exactos de los filtros del listado (se comprueban en el quickstart paso 6; si no sirven, el pago expira a las 24 h y se revisa manualmente por `metadata` en el CulqiPanel).
 
 ## R5. 3DS
-- **Decisión**: respuesta 200 + `action_code: REVIEW` ⇒ pago `PENDING` + acción para el front.
-- **Pendiente**: parámetros y librería de Culqi3DS (se confirman al implementar la historia 5).
+- **Decisión**: respuesta 200 + `action_code: REVIEW` ⇒ pago `PENDING` + acción para el front; el front completa Culqi3DS
+  (`https://3ds.culqi.com`, `initAuthentication(tokenId)`, mensaje `parameters3DS`) y el servidor reenvía **el mismo
+  token** con `authentication_3DS` (una sola vez).
+- **Fuente**: demo oficial `culqi/culqi-python-demo-checkoutv4-culqi3ds` (`static/js/main.js`,
+  `static/js/services/impl/index.js`); no hay demo de Node.js. Los nombres de los campos de `parameters3DS` no se
+  interpretan: se reenvían sin cambios.
+- **Pendiente en el sandbox**: unidad de `Culqi3DS.settings.charge.totalAmount` y qué tarjeta dispara REVIEW.
 
 ## R6. Errores y mensajes
 - **Decisión**: mapa de `outcome.code`/`decline_code` de Culqi a mensajes en español (fondos insuficientes, tarjeta robada/perdida, CVV incorrecto, fraude, error de procesamiento); lo desconocido cae en un mensaje genérico sin detalles internos.

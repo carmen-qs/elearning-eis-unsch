@@ -21,3 +21,7 @@ cliente, peticiones concurrentes, y de tiempos de espera de la pasarela donde el
 
 Un cargo desconocido nunca se repite ni se pierde; la latencia añade ≤ 90 s en el peor caso de
 timeout. Alternativas descartadas: solo base de datos, Redlock, sagas con compensación.
+
+> **Ampliado por [ADR-020](ADR-020-pago-real-culqi-sin-idempotencia-ni-firma.md)** (pago real con Culqi): Culqi no ofrece
+> idempotencia ni firma sus avisos, así que se añade el token de un solo uso, el registro de avisos por
+> `event.id` y la re-consulta obligatoria del webhook.

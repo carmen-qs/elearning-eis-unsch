@@ -46,53 +46,53 @@ Rutas relativas a la raíz. `purchase` = `services/purchase`.
 
 **Independent Test**: tarjetas de error de la documentación ⇒ mensaje en español, sin matrícula, reintento posible.
 
-- [ ] T016 [P] [US2] Pruebas unitarias en `purchase/tests/unit/infrastructure/culqi-messages.test.ts`: `outcome.code`/`decline_code` (fondos insuficientes, robada, perdida, CVV incorrecto, fraude, error de procesamiento) ⇒ mensajes en español; código desconocido ⇒ mensaje genérico sin detalles internos.
-- [ ] T017 [US2] Implementar `purchase/src/infrastructure/gateway/culqi-messages.ts` y el mapeo de errores 4xx de Culqi a `rejected` con `reason` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`.
-- [ ] T018 [US2] Prueba de integración: rechazo ⇒ `402 PAYMENT_REJECTED`, pago `REJECTED`, cupón liberado, sin matrícula y nueva compra posible (`purchase/tests/integration/purchase.test.ts`); luego ajustar lo que falle.
-- [ ] T019 [US2] Estados `rejected`/`error` con botón "Intentar de nuevo" y "Estamos confirmando tu pago, no lo repitas" (resultado desconocido) en `apps/web/src/components/Checkout.tsx` y `apps/web/src/lib/checkout-state.ts`, con su prueba en `apps/web/tests/`.
+- [x] T016 [P] [US2] Pruebas unitarias en `purchase/tests/unit/infrastructure/culqi-messages.test.ts`: `outcome.code`/`decline_code` (fondos insuficientes, robada, perdida, CVV incorrecto, fraude, error de procesamiento) ⇒ mensajes en español; código desconocido ⇒ mensaje genérico sin detalles internos.
+- [x] T017 [US2] Implementar `purchase/src/infrastructure/gateway/culqi-messages.ts` y el mapeo de errores 4xx de Culqi a `rejected` con `reason` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`.
+- [x] T018 [US2] Prueba de integración: rechazo ⇒ `402 PAYMENT_REJECTED`, pago `REJECTED`, cupón liberado, sin matrícula y nueva compra posible (`purchase/tests/integration/purchase.test.ts`); luego ajustar lo que falle.
+- [x] T019 [US2] Estados `rejected`/`error` con botón "Intentar de nuevo" y "Estamos confirmando tu pago, no lo repitas" (resultado desconocido) en `apps/web/src/components/Checkout.tsx` y `apps/web/src/lib/checkout-state.ts`, con su prueba en `apps/web/tests/`.
 
 ## Phase 5: US3 — Doble clic = un solo cargo (P1)
 
 **Independent Test**: dos solicitudes simultáneas con la misma `Idempotency-Key` ⇒ 1 cargo, 1 matrícula; token reutilizado ⇒ sin cobro.
 
-- [ ] T020 [P] [US3] Pruebas en `purchase/tests/integration/purchase.test.ts`: 20 solicitudes concurrentes misma clave ⇒ una llamada a Culqi simulado; mismo token con otra clave ⇒ `409 PAYMENT_TOKEN_REUSED` sin llamar a Culqi; resultado desconocido ⇒ pago `PENDING`, **cero reintentos** de `POST /charges` y el reconciliador consulta (nunca vuelve a cobrar).
-- [ ] T021 [US3] Guardar `Payment.tokenHash` = `sha256(paymentToken)` (campo definido en `data-model.md` `Payment.tokenHash`) al crear el pago y rechazar duplicados con `PAYMENT_TOKEN_REUSED` en `purchase/src/application/use-cases/purchase-course.ts`, `purchase/src/infrastructure/prisma/unit-of-work.ts` y `purchase/src/domain/errors.ts`.
-- [ ] T022 [US3] Implementar `lookup` de Culqi (listado acotado por correo, monto y ventana de fechas; compara `metadata.payment_id`; consulta directa por `chr_` si ya se conoce) en `purchase/src/infrastructure/gateway/culqi-gateway.ts`, con prueba unitaria en `purchase/tests/unit/infrastructure/culqi-gateway.test.ts`.
-- [ ] T022b [P] [US3] Prueba del reconciliador con reloj simulado: un pago pendiente cuyo cargo Culqi ya resolvió se cierra en menos de 2 minutos con `RECONCILE_INTERVAL_MS` por defecto (SC-006, U2) en `purchase/tests/unit/application/` y `purchase/tests/integration/purchase.test.ts`.
-- [ ] T023 [US3] La web ignora un segundo clic y conserva la `Idempotency-Key` hasta un resultado final (ya cubierto por `checkout-state.ts`); añadir prueba de doble clic con el modal de Culqi en `apps/web/tests/`.
+- [x] T020 [P] [US3] Pruebas en `purchase/tests/integration/purchase.test.ts`: 20 solicitudes concurrentes misma clave ⇒ una llamada a Culqi simulado; mismo token con otra clave ⇒ `409 PAYMENT_TOKEN_REUSED` sin llamar a Culqi; resultado desconocido ⇒ pago `PENDING`, **cero reintentos** de `POST /charges` y el reconciliador consulta (nunca vuelve a cobrar).
+- [x] T021 [US3] Guardar `Payment.tokenHash` = `sha256(paymentToken)` (campo definido en `data-model.md` `Payment.tokenHash`) al crear el pago y rechazar duplicados con `PAYMENT_TOKEN_REUSED` en `purchase/src/application/use-cases/purchase-course.ts`, `purchase/src/infrastructure/prisma/unit-of-work.ts` y `purchase/src/domain/errors.ts`.
+- [x] T022 [US3] Implementar `lookup` de Culqi (listado acotado por correo, monto y ventana de fechas; compara `metadata.payment_id`; consulta directa por `chr_` si ya se conoce) en `purchase/src/infrastructure/gateway/culqi-gateway.ts`, con prueba unitaria en `purchase/tests/unit/infrastructure/culqi-gateway.test.ts`.
+- [x] T022b [P] [US3] Prueba del reconciliador con reloj simulado: un pago pendiente cuyo cargo Culqi ya resolvió se cierra en menos de 2 minutos con `RECONCILE_INTERVAL_MS` por defecto (SC-006, U2) en `purchase/tests/unit/application/` y `purchase/tests/integration/purchase.test.ts`.
+- [x] T023 [US3] La web ignora un segundo clic y conserva la `Idempotency-Key` hasta un resultado final (ya cubierto por `checkout-state.ts`); añadir prueba de doble clic con el modal de Culqi en `apps/web/tests/`.
 
 ## Phase 6: US6 — Webhook sin confiar en él (P2)
 
 **Independent Test**: aviso falso ⇒ sin efectos; aviso real repetido ⇒ un solo efecto.
 
-- [ ] T024 [P] [US6] Pruebas unitarias del webhook en `purchase/tests/unit/infrastructure/culqi-gateway.test.ts`: `data` string JSON, id del cargo como puntero, re-consulta `GET /charges/{id}`, se toma `metadata.payment_id` **de la respuesta de Culqi** y no del aviso; cuerpo inválido, tipo no soportado y cargo inexistente ⇒ `null`.
-- [ ] T025 [P] [US6] Pruebas de integración en `purchase/tests/integration/purchase.test.ts` (o `webhook.test.ts`): aviso que dice "pagado" pero Culqi dice rechazado ⇒ sin cambios; mismo `event.id` dos veces ⇒ un solo efecto; Culqi caído ⇒ el pago no se marca fallido; cuerpo mal formado ⇒ sin error 500.
-- [ ] T026 [US6] Implementar `resolveWebhook` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`, la tabla `ProcessedGatewayEvent` (`data-model.md` `ProcessedGatewayEvent.eventId`) en `purchase/src/infrastructure/prisma/unit-of-work.ts` y la deduplicación por `event.id` en la misma transacción en `purchase/src/application/use-cases/resolve-payment.ts`.
-- [ ] T027 [US6] `POST /webhooks/payment` responde 200 de inmediato y procesa después, sin depender de HMAC en `purchase/src/http/app.ts` (el fake conserva su verificación propia).
+- [x] T024 [P] [US6] Pruebas unitarias del webhook en `purchase/tests/unit/infrastructure/culqi-gateway.test.ts`: `data` string JSON, id del cargo como puntero, re-consulta `GET /charges/{id}`, se toma `metadata.payment_id` **de la respuesta de Culqi** y no del aviso; cuerpo inválido, tipo no soportado y cargo inexistente ⇒ `null`.
+- [x] T025 [P] [US6] Pruebas de integración en `purchase/tests/integration/purchase.test.ts` (o `webhook.test.ts`): aviso que dice "pagado" pero Culqi dice rechazado ⇒ sin cambios; mismo `event.id` dos veces ⇒ un solo efecto; Culqi caído ⇒ el pago no se marca fallido; cuerpo mal formado ⇒ sin error 500.
+- [x] T026 [US6] Implementar `resolveWebhook` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`, la tabla `ProcessedGatewayEvent` (`data-model.md` `ProcessedGatewayEvent.eventId`) en `purchase/src/infrastructure/prisma/unit-of-work.ts` y la deduplicación por `event.id` en la misma transacción en `purchase/src/application/use-cases/resolve-payment.ts`.
+- [x] T027 [US6] `POST /webhooks/payment` responde 200 de inmediato y procesa después, sin depender de HMAC en `purchase/src/http/app.ts` (el fake conserva su verificación propia).
 
 ## Phase 7: US4 — Yape (P2)
 
 **Independent Test**: celular de prueba `900 000 001` + código de 6 dígitos ⇒ aprobado.
 
-- [ ] T028 [P] [US4] Prueba unitaria: `source_id` `ype_…` se acepta igual que `tkn_…` y un código vencido/inválido produce rechazo con mensaje en español (`purchase/tests/unit/infrastructure/culqi-gateway.test.ts`, `culqi-messages.test.ts`).
-- [ ] T029 [US4] Validar el formato del token (`tkn_`/`ype_` en modo culqi, `tok_` en fake) en `purchase/src/http/schemas/index.ts` y habilitar `yape: true` en `apps/web/src/lib/culqi-checkout.ts`.
+- [x] T028 [P] [US4] Prueba unitaria: `source_id` `ype_…` se acepta igual que `tkn_…` y un código vencido/inválido produce rechazo con mensaje en español (`purchase/tests/unit/infrastructure/culqi-gateway.test.ts`, `culqi-messages.test.ts`).
+- [x] T029 [US4] Validar el formato del token (`tkn_`/`ype_` en modo culqi, `tok_` en fake) en `purchase/src/http/schemas/index.ts` y habilitar `yape: true` en `apps/web/src/lib/culqi-checkout.ts`.
 
 ## Phase 8: US5 — 3DS (P2)
 
 **Independent Test**: tarjeta de 3DS (`review@culqi.com`) ⇒ "Verificando con tu banco" ⇒ resultado.
 
-- [ ] T030 [US5] **Antes de codificar**: leer docs.culqi.com/es/documentacion/culqi-3ds; si no se puede leer, usar las demos oficiales de la org `culqi` en GitHub (`*-demo-checkoutv4-culqi3ds`) para ver cómo se carga Culqi3DS, sus parámetros y cómo se reenvía el cargo con `authentication_3DS`; completar `research.md` R5 y citar repo y archivo en ADR-020. Si sigue sin quedar claro, detenerse y pedir lo que falte.
-- [ ] T031 [P] [US5] Pruebas: 200 con `action_code: REVIEW` ⇒ `requires_action` ⇒ `202` con `action`, pago `PENDING` con `Payment.threeDsRequired` (`data-model.md` `Payment.threeDsRequired`); `POST /purchases/{id}/3ds` resuelve aprobado/rechazado; ajeno o ya resuelto ⇒ 403/409; autenticación abandonada ⇒ expira (`purchase/tests/unit/…`, `purchase/tests/integration/purchase.test.ts`).
-- [ ] T032 [US5] Implementar el caso de uso `purchase/src/application/use-cases/confirm-3ds.ts`, la ruta `POST /purchases/{id}/3ds` en `purchase/src/http/routes/purchase.routes.ts` y el mapeo `REVIEW` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`.
-- [ ] T033 [US5] Estado `verifying3ds` y puente con Culqi3DS en `apps/web/src/lib/checkout-state.ts`, `apps/web/src/lib/culqi-checkout.ts` y `apps/web/src/components/Checkout.tsx`, con su prueba en `apps/web/tests/`.
+- [x] T030 [US5] **Antes de codificar**: leer docs.culqi.com/es/documentacion/culqi-3ds; si no se puede leer, usar las demos oficiales de la org `culqi` en GitHub (`*-demo-checkoutv4-culqi3ds`) para ver cómo se carga Culqi3DS, sus parámetros y cómo se reenvía el cargo con `authentication_3DS`; completar `research.md` R5 y citar repo y archivo en ADR-020. Si sigue sin quedar claro, detenerse y pedir lo que falte.
+- [x] T031 [P] [US5] Pruebas: 200 con `action_code: REVIEW` ⇒ `requires_action` ⇒ `202` con `action`, pago `PENDING` con `Payment.threeDsRequired` (`data-model.md` `Payment.threeDsRequired`); `POST /purchases/{id}/3ds` resuelve aprobado/rechazado; ajeno o ya resuelto ⇒ 403/409; autenticación abandonada ⇒ expira (`purchase/tests/unit/…`, `purchase/tests/integration/purchase.test.ts`).
+- [x] T032 [US5] Implementar el caso de uso `purchase/src/application/use-cases/confirm-3ds.ts`, la ruta `POST /purchases/{id}/3ds` en `purchase/src/http/routes/purchase.routes.ts` y el mapeo `REVIEW` en `purchase/src/infrastructure/gateway/culqi-gateway.ts`.
+- [x] T033 [US5] Estado `verifying3ds` y puente con Culqi3DS en `apps/web/src/lib/checkout-state.ts`, `apps/web/src/lib/culqi-checkout.ts` y `apps/web/src/components/Checkout.tsx`, con su prueba en `apps/web/tests/`.
 
 ## Phase 9: US7 — Operación y paso a producción (P3)
 
 **Independent Test**: arrancar con cada valor; con `culqi` sin llaves falla sin imprimir valores.
 
 - [ ] T034 [P] [US7] Prueba e2e/humo en modo fake: ninguna llamada a `api.culqi.com` durante `pnpm --filter @eis/purchase test` y `pnpm --filter web test:e2e` (`purchase/tests/integration/helpers/harness.ts`, `apps/web/e2e/`).
-- [ ] T035 [P] [US7] ADR en `docs/adr/ADR-020-pago-real-culqi-sin-idempotencia-ni-firma.md`: sin idempotencia nativa y webhook sin firma ⇒ idempotencia propia y re-consulta; citar repo y archivo de las demos usadas para 3DS; añadir a ADR-017 una nota "ampliado por ADR-020".
-- [ ] T036 [P] [US7] `purchase/README.md`: variables, uso con `cloudflared`, URL del webhook y paso a producción (solo cambiar llaves `pk_live_`/`sk_live_`, `NODE_ENV=production` y registrar el webhook con el dominio real); actualizar `infra/README.md` si aplica.
+- [x] T035 [P] [US7] ADR en `docs/adr/ADR-020-pago-real-culqi-sin-idempotencia-ni-firma.md`: sin idempotencia nativa y webhook sin firma ⇒ idempotencia propia y re-consulta; citar repo y archivo de las demos usadas para 3DS; añadir a ADR-017 una nota "ampliado por ADR-020".
+- [x] T036 [P] [US7] `purchase/README.md`: variables, uso con `cloudflared`, URL del webhook y paso a producción (solo cambiar llaves `pk_live_`/`sk_live_`, `NODE_ENV=production` y registrar el webhook con el dominio real); actualizar `infra/README.md` si aplica.
 
 ## Phase 10: Prueba real en sandbox y evidencias
 
@@ -103,7 +103,7 @@ Rutas relativas a la raíz. `purchase` = `services/purchase`.
 
 ## Phase 11: Polish
 
-- [ ] T041 [P] `pnpm lint`, `pnpm typecheck`, `pnpm build` y cobertura ≥ 70 % en `application`/`domain` de `purchase`.
+- [x] T041 [P] `pnpm lint`, `pnpm typecheck`, `pnpm build` y cobertura ≥ 70 % en `application`/`domain` de `purchase`.
 - [ ] T042 Revisión de seguridad: ni llaves ni tokens en logs, respuestas ni commits (`git grep -nE "sk_(test|live)_|pk_(test|live)_"` debe salir vacío).
 - [ ] T043 Commits en inglés con Conventional Commits (`feat(purchase): …`, `feat(web): …`, `docs: …`); sin push ni PR hasta que el usuario lo autorice.
 

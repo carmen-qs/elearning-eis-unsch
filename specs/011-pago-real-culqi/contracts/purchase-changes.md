@@ -13,7 +13,7 @@
 - Sin cambios: `Idempotency-Key` obligatoria (idempotencia del lado de la plataforma).
 
 ## `POST /purchases/{id}/3ds` (nuevo)
-Cuerpo `{ "parameters3DS": {…} }`. Solo el dueño del pago y mientras esté `PENDING` con 3DS requerido. `200` con la vista del pago; `409` si ya no está pendiente.
+Cuerpo `{ "paymentToken", "email", "parameters3DS": {…}, "deviceId"? }` (el mismo token del pago). Solo el dueño del pago y mientras esté `PENDING` con 3DS requerido. `200` con la vista del pago; `409` si ya no está pendiente.
 
 ## `POST /webhooks/payment` (cambios)
-Sin firma. Cuerpo de Culqi `{ object:"event", id, type, creation_date, data:"<json string>" }`. Siempre `200 {}` (también si se ignora), salvo `400` si el cuerpo no es JSON. El efecto depende solo de la re-consulta a Culqi.
+Sin firma. Cuerpo de Culqi `{ object:"event", id, type, creation_date, data:"<json string>" }`. Siempre `200 {"received":true}` (también si se ignora o si Culqi no responde al re-consultar). Con la pasarela falsa, una firma `X-Signature` inválida da `401`. El efecto depende solo de la re-consulta a Culqi.
