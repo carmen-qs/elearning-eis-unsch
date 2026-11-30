@@ -26,6 +26,7 @@ const schema = z
     CATALOG_BASE_URL: z.string().url(),
     PAYMENT_GATEWAY: choice(['fake', 'culqi'], 'fake'),
     ALLOW_FAKE_GATEWAY: choice(['true', 'false'], 'false'),
+    CULQI_PUBLIC_KEY: optionalString,
     CULQI_SECRET_KEY: optionalString,
     CULQI_API_URL: z.preprocess(
       emptyToUndefined,
@@ -40,8 +41,14 @@ const schema = z
     const need = (key: string) =>
       ctx.addIssue({ code: 'custom', path: [key], message: 'Variable obligatoria' });
     if (e.PAYMENT_GATEWAY === 'culqi') {
-      if (!e.CULQI_SECRET_KEY) need('CULQI_SECRET_KEY');
-      if (!e.PAYMENT_WEBHOOK_SECRET) need('PAYMENT_WEBHOOK_SECRET');
+      // Culqi no firma los avisos: no hay secreto de webhook; se re-consulta a la API (ADR-020).
+      const sk = /^sk_(test|live)_[A-Za-z0-9]+$/.exec(e.CULQI_SECRET_KEY ?? '');
+      const pk = /^pk_(test|live)_[A-Za-z0-9]+$/.exec(e.CULQI_PUBLIC_KEY ?? '');
+      if (!sk) need('CULQI_SECRET_KEY');
+      if (!pk) need('CULQI_PUBLIC_KEY');
+      // Las dos llaves deben ser del mismo entorno, y las de producción solo en producción.
+      if (sk && pk && sk[1] !== pk[1]) need('CULQI_PUBLIC_KEY');
+      if (sk?.[1] === 'live' && e.NODE_ENV !== 'production') need('CULQI_SECRET_KEY');
     }
     if (
       e.NODE_ENV === 'production' &&
@@ -61,7 +68,7 @@ export interface Config {
   authJwksUrl: string;
   catalogBaseUrl: string;
   gateway: 'fake' | 'culqi';
-  culqi: { secretKey: string; apiUrl: string };
+  culqi: { publicKey: string; secretKey: string; apiUrl: string };
   webhookSecret: string;
   rateLimit: number;
   reconcileIntervalMs: number;
@@ -85,7 +92,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     authJwksUrl: e.AUTH_JWKS_URL,
     catalogBaseUrl: e.CATALOG_BASE_URL.replace(/\/$/, ''),
     gateway: e.PAYMENT_GATEWAY,
-    culqi: { secretKey: e.CULQI_SECRET_KEY ?? '', apiUrl: e.CULQI_API_URL.replace(/\/$/, '') },
+    culqi: {
+      publicKey: e.CULQI_PUBLIC_KEY ?? '',
+      secretKey: e.CULQI_SECRET_KEY ?? '',
+      apiUrl: e.CULQI_API_URL.replace(/\/$/, ''),
+    },
     webhookSecret: e.PAYMENT_WEBHOOK_SECRET ?? '',
     rateLimit: e.PURCHASE_RATE_LIMIT,
     reconcileIntervalMs: e.RECONCILE_INTERVAL_MS,

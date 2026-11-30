@@ -14,6 +14,7 @@ import { RedisContainer } from '@testcontainers/redis';
 import type { Express } from 'express';
 import { sessionKey, sessionsKey, type AuthRole, type Redis } from '@eis/shared';
 import { buildContainer, type Container } from '../../../src/container.js';
+import type { PaymentGateway } from '../../../src/application/ports/index.js';
 import { FakePaymentGateway } from '../../../src/infrastructure/gateway/fake-gateway.js';
 import type { CourseInfo, CourseDirectory } from '../../../src/application/ports/index.js';
 import { loadConfig, type Config } from '../../../src/infrastructure/config.js';
@@ -41,6 +42,7 @@ export interface Harness {
   app: Express;
   config: Config;
   container: Container;
+  /** La pasarela falsa de pruebas (si se pasó otra con `opts.gateway`, esta queda sin uso). */
   gateway: FakePaymentGateway;
   courses: StubCourses;
   db: PurchasePrismaClient;
@@ -153,6 +155,8 @@ function poolUrl(pgc: StartedPostgreSqlContainer, bouncer: StartedTestContainer)
 export interface HarnessOptions {
   /** La aplicación se conecta por PgBouncer en modo transacción. También con `TEST_PGBOUNCER=1`. */
   pgbouncer?: boolean;
+  /** Pasarela alternativa (p. ej. `CulqiGateway` con `fetch` simulado). Por defecto, la falsa. */
+  gateway?: PaymentGateway;
 }
 
 /** Arnés de integración: PostgreSQL y Redis reales (Testcontainers) con migraciones aplicadas. */
@@ -212,7 +216,7 @@ export async function startHarness(
   const courses = new StubCourses();
   const container = buildContainer(config, {
     jwks: createLocalJWKSet({ keys: [publicJwk] }),
-    gateway,
+    gateway: opts.gateway ?? gateway,
     courses,
   });
   container.startBackground();
@@ -257,7 +261,7 @@ export async function startHarness(
       gateway.charges.clear();
       gateway.chargeCalls = 0;
       await db.$executeRawUnsafe(
-        'TRUNCATE purchase.outbox, purchase.audit_logs, purchase.enrollments, purchase.payments, purchase.coupons RESTART IDENTITY CASCADE',
+        'TRUNCATE purchase.processed_gateway_events, purchase.outbox, purchase.audit_logs, purchase.enrollments, purchase.payments, purchase.coupons RESTART IDENTITY CASCADE',
       );
     },
     async stopRedis() {

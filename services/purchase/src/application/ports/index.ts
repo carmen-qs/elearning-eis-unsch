@@ -25,10 +25,32 @@ export interface ChargeRequest {
 }
 
 export interface ChargeResult {
-  status: 'approved' | 'rejected' | 'pending';
+  /** `requires_action`: el banco pide autenticación 3DS; el pago sigue pendiente (ADR-020). */
+  status: 'approved' | 'rejected' | 'pending' | 'requires_action';
   chargeId: string | null;
   /** Motivo en español cuando `status = rejected`. */
   reason?: string;
+  /** Qué debe completar el navegador cuando `status = requires_action`. */
+  action?: { type: 'three_ds' };
+}
+
+/** Aviso de la pasarela ya contrastado con ella: solo `result` (su respuesta) decide el estado. */
+export interface WebhookResolution {
+  /** Id único del aviso (deduplicación). */
+  eventId: string;
+  /** Id del pago de la plataforma, leído de la respuesta de la pasarela, nunca del aviso. */
+  reference: string;
+  result: ChargeResult;
+}
+
+/** Datos públicos para el navegador (la llave pública no es secreta). */
+export interface LookupHint {
+  chargeId?: string | null | undefined;
+}
+
+export interface PublicGatewayConfig {
+  gateway: 'culqi' | 'fake';
+  publicKey: string | null;
 }
 
 /** La pasarela no respondió o falló de forma transitoria: el resultado del cargo es desconocido. */
@@ -39,7 +61,7 @@ export class GatewayUnavailableError extends Error {
   }
 }
 
-/** El aviso de la pasarela no pudo autenticarse. */
+/** El aviso de la pasarela falsa no pudo autenticarse (Culqi no firma sus avisos). */
 export class WebhookAuthError extends Error {
   constructor() {
     super('Firma del aviso inválida');
@@ -51,13 +73,22 @@ export interface PaymentGateway {
   readonly name: 'culqi' | 'fake';
   /** Lanza `GatewayUnavailableError` si el resultado es desconocido (timeout, 5xx, red). */
   charge(req: ChargeRequest): Promise<ChargeResult>;
-  /** Busca el cargo por su referencia; `null` si la pasarela no tiene ninguno. */
-  lookup(reference: string): Promise<ChargeResult | null>;
-  /** Autentica el aviso y devuelve la referencia afectada; lanza `WebhookAuthError` si no es auténtico. */
-  verifyWebhook(
+  /**
+   * Busca el cargo del pago `reference`; `null` si la pasarela no tiene ninguno. Con `hint.chargeId`
+   * (cuando ya se conoce) se consulta directo por id; Culqi no filtra por referencia.
+   */
+  lookup(reference: string, hint?: LookupHint): Promise<ChargeResult | null>;
+  /**
+   * Convierte un aviso en un resultado verificado. Culqi no firma sus avisos: el adaptador solo toma un
+   * puntero del cuerpo y re-consulta a la pasarela; `null` si el aviso no es utilizable. Lanza
+   * `WebhookAuthError` solo en la pasarela falsa (firma propia de pruebas) y `GatewayUnavailableError`
+   * si no pudo consultar.
+   */
+  resolveWebhook(
     rawBody: Buffer,
     headers: Record<string, string | undefined>,
-  ): { reference: string } | null;
+  ): Promise<WebhookResolution | null>;
+  publicConfig(): PublicGatewayConfig;
 }
 
 // ---------------------------------------------------------------- catálogo

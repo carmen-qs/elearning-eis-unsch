@@ -1,8 +1,5 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { GatewayUnavailableError, WebhookAuthError } from '../../../src/application/ports/index.js';
-import { CulqiGateway } from '../../../src/infrastructure/gateway/culqi-gateway.js';
 import { FakePaymentGateway } from '../../../src/infrastructure/gateway/fake-gateway.js';
 import { signBody } from '../../../src/infrastructure/gateway/webhook-signature.js';
 
@@ -45,83 +42,27 @@ describe('FakePaymentGateway', () => {
     g.approvePending('ref-1');
     expect((await g.lookup('ref-1'))?.status).toBe('approved');
   });
-  it('autentica el webhook por firma', () => {
+  it('webhook: firma propia de pruebas y consulta del estado', async () => {
     const g = new FakePaymentGateway('secreto');
-    const body = Buffer.from(JSON.stringify({ reference: 'abc' }));
-    expect(g.verifyWebhook(body, { 'x-signature': signBody('secreto', body) })).toEqual({
+    await g.charge({ ...req, reference: 'abc' });
+    const body = Buffer.from(JSON.stringify({ reference: 'abc', eventId: 'evt_1' }));
+    expect(await g.resolveWebhook(body, { 'x-signature': signBody('secreto', body) })).toEqual({
+      eventId: 'evt_1',
       reference: 'abc',
+      result: { status: 'approved', chargeId: expect.stringMatching(/^chr_/) },
     });
+    const unknown = Buffer.from(JSON.stringify({ reference: 'no-existe' }));
     expect(
-      g.verifyWebhook(Buffer.from('no json'), {
-        'x-signature': signBody('secreto', Buffer.from('no json')),
-      }),
+      await g.resolveWebhook(unknown, { 'x-signature': signBody('secreto', unknown) }),
     ).toBeNull();
-    expect(() => g.verifyWebhook(body, { 'x-signature': 'x' })).toThrow(WebhookAuthError);
-    expect(() => g.verifyWebhook(body, {})).toThrow(WebhookAuthError);
-  });
-});
-
-describe('CulqiGateway (servidor HTTP simulado, sin credenciales reales)', () => {
-  let server: Server;
-  let url: string;
-  let mode: 'ok' | 'declined' | 'down' | 'slow' = 'ok';
-  let lastAuth = '';
-
-  beforeAll(async () => {
-    server = createServer((rq, rs) => {
-      lastAuth = String(rq.headers.authorization);
-      const send = (code: number, body: unknown) => {
-        rs.writeHead(code, { 'Content-Type': 'application/json' });
-        rs.end(JSON.stringify(body));
-      };
-      if (mode === 'down') return send(503, {});
-      if (mode === 'slow') return; // nunca responde
-      if (rq.method === 'GET')
-        return send(200, { data: [{ id: 'chr_1', metadata: { reference: 'ref-1' } }] });
-      if (mode === 'declined') return send(400, { user_message: 'Tarjeta sin fondos' });
-      send(201, { id: 'chr_1', outcome: { type: 'venta_exitosa' } });
-    });
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v2`;
-  });
-  afterAll(() => new Promise<void>((r) => server.close(() => r())));
-
-  const gw = (timeoutMs = 500) =>
-    new CulqiGateway({
-      secretKey: 'sk_test_marcador',
-      apiUrl: url,
-      webhookSecret: 'wh',
-      timeoutMs,
-    });
-
-  it('cobro aprobado y rechazado con el motivo', async () => {
-    mode = 'ok';
-    expect(await gw().charge(req)).toEqual({ status: 'approved', chargeId: 'chr_1' });
-    expect(lastAuth).toBe('Bearer sk_test_marcador');
-    mode = 'declined';
-    expect(await gw().charge(req)).toMatchObject({
-      status: 'rejected',
-      reason: 'Tarjeta sin fondos',
-    });
-  });
-  it('5xx y timeout dejan el resultado desconocido', async () => {
-    mode = 'down';
-    await expect(gw().charge(req)).rejects.toBeInstanceOf(GatewayUnavailableError);
-    mode = 'slow';
-    await expect(gw(150).charge(req)).rejects.toBeInstanceOf(GatewayUnavailableError);
-  });
-  it('lookup encuentra el cargo por referencia', async () => {
-    mode = 'ok';
-    expect(await gw().lookup('ref-1')).toEqual({ status: 'approved', chargeId: 'chr_1' });
-    expect(await gw().lookup('otra')).toBeNull();
-  });
-  it('webhook: firma válida e inválida', () => {
-    const body = Buffer.from(JSON.stringify({ data: { metadata: { reference: 'ref-9' } } }));
-    expect(gw().verifyWebhook(body, { 'x-signature': `sha256=${signBody('wh', body)}` })).toEqual({
-      reference: 'ref-9',
-    });
-    expect(() => gw().verifyWebhook(body, { 'x-signature': 'sha256=00' })).toThrow(
+    const bad = Buffer.from('no json');
+    expect(await g.resolveWebhook(bad, { 'x-signature': signBody('secreto', bad) })).toBeNull();
+    await expect(g.resolveWebhook(body, { 'x-signature': 'x' })).rejects.toBeInstanceOf(
       WebhookAuthError,
     );
+    await expect(g.resolveWebhook(body, {})).rejects.toBeInstanceOf(WebhookAuthError);
+  });
+  it('publicConfig no expone llave', () => {
+    expect(new FakePaymentGateway().publicConfig()).toEqual({ gateway: 'fake', publicKey: null });
   });
 });

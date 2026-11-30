@@ -21,6 +21,8 @@ export interface PurchaseRouteDeps {
   quote: QuoteUseCase;
   list: ListMyPurchasesUseCase;
   get: GetMyPurchaseUseCase;
+  /** Datos públicos de la pasarela para el navegador (la llave pública no es secreta). */
+  publicConfig: () => { gateway: 'culqi' | 'fake'; publicKey: string | null };
 }
 
 const userOf = (res: { locals: Record<string, unknown> }) =>
@@ -76,6 +78,11 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
       }
     },
   );
+
+  // Antes de `/purchases/:id` para que "config" no se tome por un id.
+  r.get('/purchases/config', ...student, (_req, res) => {
+    res.json(deps.publicConfig());
+  });
 
   r.post('/purchases/quote', ...student, validate({ body: quoteBody }), async (req, res, next) => {
     try {

@@ -1,35 +1,44 @@
 import {
   GatewayUnavailableError,
-  WebhookAuthError,
   type ChargeRequest,
   type ChargeResult,
+  type LookupHint,
   type PaymentGateway,
+  type PublicGatewayConfig,
+  type WebhookResolution,
 } from '../../application/ports/index.js';
-import { validSignature } from './webhook-signature.js';
 
 export interface CulqiOptions {
   secretKey: string;
+  publicKey: string;
   apiUrl: string;
-  webhookSecret: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
+/** Rango de montos que admite Culqi (céntimos). */
+export const CULQI_MIN_CENTS = 100;
+export const CULQI_MAX_CENTS = 9_999_900;
+
 interface CulqiCharge {
   id?: string;
-  outcome?: { type?: string; user_message?: string; merchant_message?: string };
+  action_code?: string;
+  metadata?: { payment_id?: string };
+  outcome?: { type?: string; user_message?: string };
   user_message?: string;
   merchant_message?: string;
-  metadata?: { reference?: string };
+  charge_id?: string;
 }
 
+const GENERIC_REJECTION = 'La tarjeta o el medio de pago fue rechazado. Prueba con otro.';
+
 /**
- * Adaptador de Culqi (ADR-005, modo integración). Sin SDK: `fetch` con tiempo máximo. Las llaves
- * vienen de variables de entorno; nunca se registran. Un fallo de red, un timeout o un 5xx dejan el
- * resultado desconocido (`GatewayUnavailableError`) y el pago se concilia después.
+ * Adaptador de Culqi (ADR-020). Sin SDK: `fetch` con tiempo máximo. Las llaves vienen de variables de
+ * entorno y nunca se registran ni se envían en un cuerpo.
  *
- * Pendiente de verificar con llaves de integración reales: el filtro por referencia de `lookup` y el
- * mecanismo de autenticación de los avisos (aquí, HMAC con `PAYMENT_WEBHOOK_SECRET`).
+ * Culqi NO tiene idempotencia nativa: este adaptador jamás reintenta un cargo. Un fallo de red, un
+ * timeout, un 429 o un 5xx dejan el resultado desconocido (`GatewayUnavailableError`) y el pago se
+ * concilia consultando, nunca cobrando otra vez. La referencia (id del pago) viaja en `metadata`.
  */
 export class CulqiGateway implements PaymentGateway {
   readonly name = 'culqi' as const;
@@ -53,7 +62,7 @@ export class CulqiGateway implements PaymentGateway {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (res.status >= 500 || res.status === 429) throw new GatewayUnavailableError();
-      const json = (await res.json().catch(() => ({}))) as unknown;
+      const json = (await res.json().catch(() => ({}))) as CulqiCharge;
       return { status: res.status, json };
     } catch (err) {
       if (err instanceof GatewayUnavailableError) throw err;
@@ -62,49 +71,58 @@ export class CulqiGateway implements PaymentGateway {
   }
 
   private toResult(status: number, c: CulqiCharge): ChargeResult {
-    if (status >= 200 && status < 300 && c.id) {
-      return { status: 'approved', chargeId: c.id };
+    if (status === 200 && c.action_code === 'REVIEW') {
+      return { status: 'requires_action', chargeId: c.id ?? null, action: { type: 'three_ds' } };
     }
-    const reason =
-      c.user_message ?? c.outcome?.user_message ?? 'La tarjeta o el medio de pago fue rechazado';
-    return { status: 'rejected', chargeId: c.id ?? null, reason };
+    if (status >= 200 && status < 300 && c.id) return { status: 'approved', chargeId: c.id };
+    return {
+      status: 'rejected',
+      chargeId: c.charge_id ?? c.id ?? null,
+      reason: c.user_message ?? c.outcome?.user_message ?? GENERIC_REJECTION,
+    };
   }
 
   async charge(req: ChargeRequest): Promise<ChargeResult> {
+    if (
+      !Number.isInteger(req.amountCents) ||
+      req.amountCents < CULQI_MIN_CENTS ||
+      req.amountCents > CULQI_MAX_CENTS
+    ) {
+      return {
+        status: 'rejected',
+        chargeId: null,
+        reason: 'El monto no es válido para el pago en línea.',
+      };
+    }
     const { status, json } = await this.call('POST', '/charges', {
       amount: req.amountCents,
       currency_code: req.currency,
       email: req.email,
       source_id: req.token,
-      description: req.description,
-      metadata: { reference: req.reference },
+      description: req.description.slice(0, 80),
+      metadata: { payment_id: req.reference },
     });
-    return this.toResult(status, json as CulqiCharge);
+    return this.toResult(status, json);
   }
 
-  async lookup(reference: string): Promise<ChargeResult | null> {
+  async lookup(reference: string, hint?: LookupHint): Promise<ChargeResult | null> {
+    // Culqi no filtra la lista por metadata: solo se consulta directo cuando ya se conoce el id.
+    if (!hint?.chargeId) return null;
     const { status, json } = await this.call(
       'GET',
-      `/charges?reference=${encodeURIComponent(reference)}`,
+      `/charges/${encodeURIComponent(hint.chargeId)}`,
     );
     if (status === 404) return null;
-    const list = (json as { data?: CulqiCharge[] }).data ?? [];
-    const found = list.find((c) => c.metadata?.reference === reference);
-    return found ? this.toResult(200, found) : null;
+    if (json.metadata?.payment_id !== reference) return null;
+    return this.toResult(status, json);
   }
 
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string | undefined>) {
-    if (!validSignature(this.o.webhookSecret, rawBody, headers['x-signature']))
-      throw new WebhookAuthError();
-    try {
-      const body = JSON.parse(rawBody.toString('utf8')) as {
-        data?: { metadata?: { reference?: unknown } };
-        reference?: unknown;
-      };
-      const ref = body.data?.metadata?.reference ?? body.reference;
-      return typeof ref === 'string' ? { reference: ref } : null;
-    } catch {
-      return null;
-    }
+  /** Pendiente (historia US6): hasta entonces los avisos se ignoran; el reconciliador concilia. */
+  async resolveWebhook(): Promise<WebhookResolution | null> {
+    return null;
+  }
+
+  publicConfig(): PublicGatewayConfig {
+    return { gateway: 'culqi', publicKey: this.o.publicKey };
   }
 }

@@ -169,6 +169,12 @@ describe('las respuestas reales cumplen openapi.yaml', () => {
     );
   });
 
+  it('configuración pública de la pasarela', async () => {
+    const s = await h.student();
+    conforms(await request(h.app).get('/purchases/config').set(as(s)), 'get', '/purchases/config');
+    conforms(await request(h.app).get('/purchases/config'), 'get', '/purchases/config');
+  });
+
   it('cupones y webhook', async () => {
     const d = await h.director();
     const created = await post('/coupons', d, {

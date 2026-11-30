@@ -110,6 +110,31 @@ paths:
         '422': { $ref: '#/components/responses/Unprocessable' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /purchases/config:
+    get:
+      tags: [Compra]
+      summary: Pasarela de pago activa y llave pública para el navegador
+      description: |
+        Indica si el pago usa Culqi o la pasarela falsa (pruebas). La llave pública de Culqi (`pk_…`)
+        no es secreta: el navegador la usa para crear el token con el formulario seguro de Culqi.
+        Nunca devuelve la llave secreta.
+      operationId: getPaymentConfig
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Configuración pública
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [gateway, publicKey]
+                properties:
+                  gateway: { type: string, enum: [culqi, fake] }
+                  publicKey:
+                    type: [string, 'null']
+                    description: pk_test_… / pk_live_… con Culqi; null con la pasarela falsa
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /purchases/me:
     get:
       tags: [Compra]
@@ -337,7 +362,11 @@ paths:
     post:
       tags: [Pasarela]
       summary: Aviso de la pasarela de pago
-      description: Sin JWT; se autentica con la firma de la pasarela. El estado se vuelve a consultar en la pasarela.
+      description: |
+        Sin JWT. Culqi NO firma sus avisos, así que el cuerpo no se cree por sí mismo: se toma solo un
+        puntero (id del evento y del cargo) y el estado se vuelve a consultar en la API de Culqi con la
+        llave secreta; únicamente esa respuesta cambia el pago. Un aviso inventado, repetido o ilegible
+        no tiene efectos. Con la pasarela falsa (pruebas) se exige la cabecera `X-Signature`.
       operationId: paymentWebhook
       requestBody:
         required: true

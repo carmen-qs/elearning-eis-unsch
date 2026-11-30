@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   GatewayUnavailableError,
   WebhookAuthError,
   type ChargeRequest,
   type ChargeResult,
   type PaymentGateway,
+  type PublicGatewayConfig,
+  type WebhookResolution,
 } from '../../application/ports/index.js';
 import { validSignature } from './webhook-signature.js';
 
@@ -72,14 +74,30 @@ export class FakePaymentGateway implements PaymentGateway {
     if (c) c.status = 'approved';
   }
 
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string | undefined>) {
+  /** Pruebas: el aviso falso lleva una firma HMAC propia; luego se consulta el estado como haría Culqi. */
+  async resolveWebhook(
+    rawBody: Buffer,
+    headers: Record<string, string | undefined>,
+  ): Promise<WebhookResolution | null> {
     if (!validSignature(this.webhookSecret, rawBody, headers['x-signature']))
       throw new WebhookAuthError();
+    let body: { reference?: unknown; eventId?: unknown };
     try {
-      const body = JSON.parse(rawBody.toString('utf8')) as { reference?: unknown };
-      return typeof body.reference === 'string' ? { reference: body.reference } : null;
+      body = JSON.parse(rawBody.toString('utf8')) as typeof body;
     } catch {
       return null;
     }
+    if (typeof body.reference !== 'string') return null;
+    const result = await this.lookup(body.reference);
+    if (!result) return null;
+    const eventId =
+      typeof body.eventId === 'string'
+        ? body.eventId
+        : `fake_${createHash('sha256').update(rawBody).digest('hex').slice(0, 24)}`;
+    return { eventId, reference: body.reference, result };
+  }
+
+  publicConfig(): PublicGatewayConfig {
+    return { gateway: 'fake', publicKey: null };
   }
 }

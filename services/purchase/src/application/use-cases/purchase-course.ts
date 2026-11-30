@@ -282,7 +282,7 @@ export class PurchaseCourseUseCase {
     }
 
     // 3) Resultado.
-    if (result.status === 'pending') {
+    if (result.status === 'pending' || result.status === 'requires_action') {
       return { response: this.pendingResponse(reservation.payment), charged: true };
     }
     const at = clock.now();

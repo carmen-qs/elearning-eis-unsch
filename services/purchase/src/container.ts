@@ -97,8 +97,8 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     (config.gateway === 'culqi'
       ? new CulqiGateway({
           secretKey: config.culqi.secretKey,
+          publicKey: config.culqi.publicKey,
           apiUrl: config.culqi.apiUrl,
-          webhookSecret: config.webhookSecret,
         })
       : new FakePaymentGateway(config.webhookSecret || undefined));
 
@@ -134,6 +134,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       quote: new QuoteUseCase(couponDeps),
       list: new ListMyPurchasesUseCase({ reader, clock }),
       get: new GetMyPurchaseUseCase({ reader, clock }),
+      publicConfig: () => gateway.publicConfig(),
     },
     enrollmentRoutes: {
       enrollFree: new EnrollFreeUseCase({ uow, courses, clock, kick }),
