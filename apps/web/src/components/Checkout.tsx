@@ -11,6 +11,7 @@ import {
   testCardToken,
   type CheckoutState,
 } from '@/lib/checkout-state';
+import { loadCulqiScript, openCulqiCheckout } from '@/lib/culqi-checkout';
 import { formatDate, formatPrice } from '@/lib/format';
 import type { PurchaseResult, Quote } from '@/lib/purchase';
 import type { CourseSummary } from '@/lib/types';
@@ -44,10 +45,28 @@ export function Checkout({ course }: { course: CourseSummary }) {
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [freeResult, setFreeResult] = useState<{ expiresAt: string | null } | null>(null);
   const [freeError, setFreeError] = useState('');
+  // Pasarela activa: la define el servidor (PAYMENT_GATEWAY). La llave pública de Culqi no es secreta.
+  const [gw, setGw] = useState<{ gateway: 'culqi' | 'fake'; publicKey: string | null } | null>(
+    null,
+  );
+  const [gwError, setGwError] = useState('');
 
   useEffect(() => {
     if (user?.email) setEmail((e) => e || user.email);
   }, [user]);
+
+  useEffect(() => {
+    if (free) return;
+    let alive = true;
+    authedApi<{ gateway: 'culqi' | 'fake'; publicKey: string | null }>(
+      '/api/purchase/purchases/config',
+    )
+      .then((c) => alive && setGw(c))
+      .catch(() => alive && setGwError('No pudimos preparar el pago. Recarga la página.'));
+    return () => {
+      alive = false;
+    };
+  }, [free, authedApi]);
 
   async function applyCoupon(e: FormEvent) {
     e.preventDefault();
@@ -72,15 +91,8 @@ export function Checkout({ course }: { course: CourseSummary }) {
     }
   }
 
-  async function pay(e: FormEvent) {
-    e.preventDefault();
-    if (state.phase !== 'idle' && state.phase !== 'error') return; // doble clic: se ignora
-    const token = testCardToken(card);
-    if (!token) return setFieldError('Usa una de las tarjetas de prueba indicadas.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      return setFieldError('Escribe un correo válido para el comprobante.');
-    setFieldError(undefined);
-    const key = state.key;
+  /** Envía el token de pago al servidor (la tarjeta nunca pasa por aquí). La clave de idempotencia se conserva. */
+  async function submitToken(token: string, key: string) {
     dispatch({ type: 'submit' });
     try {
       const res = await authedApi<PurchaseResult>('/api/purchase/purchases', {
@@ -101,6 +113,47 @@ export function Checkout({ course }: { course: CourseSummary }) {
     } catch (err) {
       dispatch({ type: 'failure', error: err });
     }
+  }
+
+  function validEmail(): boolean {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setFieldError('Escribe un correo válido para el comprobante.');
+      return false;
+    }
+    setFieldError(undefined);
+    return true;
+  }
+
+  async function pay(e: FormEvent) {
+    e.preventDefault();
+    if (state.phase !== 'idle' && state.phase !== 'error') return; // doble clic: se ignora
+    const token = testCardToken(card);
+    if (!token) return setFieldError('Usa una de las tarjetas de prueba indicadas.');
+    if (!validEmail()) return;
+    await submitToken(token, state.key);
+  }
+
+  /** Culqi: el formulario seguro de Culqi (tarjeta o Yape) entrega solo el id del token. */
+  async function payWithCulqi(e: FormEvent) {
+    e.preventDefault();
+    if (state.phase !== 'idle' && state.phase !== 'error') return; // doble clic: se ignora
+    if (!gw?.publicKey || !validEmail()) return;
+    setGwError('');
+    try {
+      await loadCulqiScript();
+    } catch (err) {
+      return setGwError(
+        err instanceof Error ? err.message : 'No pudimos cargar el formulario de pago.',
+      );
+    }
+    const out = await openCulqiCheckout({
+      publicKey: gw.publicKey,
+      amountCents: quote?.amountCents ?? course.priceCents ?? 0,
+      email,
+      title: course.title.slice(0, 40),
+    });
+    if (out.kind === 'error') return setGwError(out.message);
+    await submitToken(out.token, state.key);
   }
 
   // Pago pendiente (202): se consulta hasta que la pasarela confirme o rechace (DA-004).
@@ -225,75 +278,102 @@ export function Checkout({ course }: { course: CourseSummary }) {
             {couponMsg ? <Alert kind={couponMsg.kind}>{couponMsg.text}</Alert> : null}
           </form>
 
-          <form onSubmit={pay} noValidate aria-label="Pago con tarjeta" className="space-y-4">
-            <fieldset className="space-y-2">
-              <legend className="text-base font-semibold">Tarjeta de prueba</legend>
-              <p className="text-sm text-[var(--muted)]">
-                Este entorno usa la pasarela de integración: no se cobra dinero real. Los datos de
-                tu tarjeta nunca llegan a nuestros servidores.
-              </p>
-              {TEST_CARDS.map((c) => (
-                <label key={c.number} className="flex min-h-11 items-center gap-3">
-                  <input
-                    type="radio"
-                    name="card"
-                    value={c.number}
-                    checked={card === c.number}
-                    onChange={() => setCard(c.number)}
-                    className="h-5 w-5"
-                  />
-                  <span>
-                    <span className="font-mono">{c.number}</span> — {c.label}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <Field
-              id="pay-email"
-              name="email"
-              type="email"
-              label="Correo para el comprobante"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={fieldError}
-            />
-
-            {state.phase === 'rejected' ? (
-              <Alert kind="error">
-                <p>{state.message}</p>
-                <button
-                  type="button"
-                  className="mt-2 font-semibold underline"
-                  onClick={() => dispatch({ type: 'reset' })}
-                >
-                  Intentar con otra tarjeta
-                </button>
-              </Alert>
-            ) : null}
-            {state.phase === 'error' ? (
-              <Alert kind="error">
-                {state.message}
-                {state.retryAfterSeconds
-                  ? ` Podrás intentarlo de nuevo en ${Math.ceil(state.retryAfterSeconds / 60)} min.`
-                  : ' No se realizó ningún cobro; puedes reintentar.'}
-              </Alert>
-            ) : null}
-            {state.phase === 'pending' ? (
-              <Alert kind="info">
-                <strong>Estamos confirmando tu pago.</strong> Puede tardar unos minutos; no cierres
-                esta página ni vuelvas a pagar.
-              </Alert>
-            ) : null}
-            <Button
-              type="submit"
-              disabled={
-                state.phase === 'paying' || state.phase === 'pending' || state.phase === 'rejected'
-              }
+          {gwError ? <Alert kind="error">{gwError}</Alert> : null}
+          {!gw && !gwError ? (
+            <p role="status" className="text-sm text-[var(--muted)]">
+              Preparando el pago…
+            </p>
+          ) : null}
+          {gw ? (
+            <form
+              onSubmit={gw.gateway === 'culqi' ? payWithCulqi : pay}
+              noValidate
+              aria-label={gw.gateway === 'culqi' ? 'Pago con Culqi' : 'Pago con tarjeta'}
+              className="space-y-4"
             >
-              {state.phase === 'paying' ? 'Procesando el pago…' : `Pagar ${formatPrice(amount)}`}
-            </Button>
-          </form>
+              {gw.gateway === 'culqi' ? (
+                <p className="text-sm text-[var(--muted)]">
+                  Pagas con tarjeta o Yape en el formulario seguro de Culqi (entorno de integración:
+                  no se cobra dinero real). Los datos de tu tarjeta nunca llegan a nuestros
+                  servidores.
+                </p>
+              ) : (
+                <fieldset className="space-y-2">
+                  <legend className="text-base font-semibold">Tarjeta de prueba</legend>
+                  <p className="text-sm text-[var(--muted)]">
+                    Este entorno usa la pasarela de integración: no se cobra dinero real. Los datos
+                    de tu tarjeta nunca llegan a nuestros servidores.
+                  </p>
+                  {TEST_CARDS.map((c) => (
+                    <label key={c.number} className="flex min-h-11 items-center gap-3">
+                      <input
+                        type="radio"
+                        name="card"
+                        value={c.number}
+                        checked={card === c.number}
+                        onChange={() => setCard(c.number)}
+                        className="h-5 w-5"
+                      />
+                      <span>
+                        <span className="font-mono">{c.number}</span> — {c.label}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <Field
+                id="pay-email"
+                name="email"
+                type="email"
+                label="Correo para el comprobante"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={fieldError}
+              />
+
+              {state.phase === 'rejected' ? (
+                <Alert kind="error">
+                  <p>{state.message}</p>
+                  <button
+                    type="button"
+                    className="mt-2 font-semibold underline"
+                    onClick={() => dispatch({ type: 'reset' })}
+                  >
+                    Intentar con otra tarjeta
+                  </button>
+                </Alert>
+              ) : null}
+              {state.phase === 'error' ? (
+                <Alert kind="error">
+                  {state.message}
+                  {state.retryAfterSeconds
+                    ? ` Podrás intentarlo de nuevo en ${Math.ceil(state.retryAfterSeconds / 60)} min.`
+                    : ' No se realizó ningún cobro; puedes reintentar.'}
+                </Alert>
+              ) : null}
+              {state.phase === 'pending' ? (
+                <Alert kind="info">
+                  <strong>Estamos confirmando tu pago.</strong> Puede tardar unos minutos; no
+                  cierres esta página ni vuelvas a pagar.
+                </Alert>
+              ) : null}
+              <Button
+                type="submit"
+                disabled={
+                  state.phase === 'paying' ||
+                  state.phase === 'pending' ||
+                  state.phase === 'rejected'
+                }
+              >
+                {state.phase === 'paying'
+                  ? 'Procesando el pago…'
+                  : gw.gateway === 'culqi'
+                    ? `Pagar ${formatPrice(amount)} con tarjeta o Yape`
+                    : `Pagar ${formatPrice(amount)}`}
+              </Button>
+            </form>
+          ) : null}
         </div>
       )}
     </div>

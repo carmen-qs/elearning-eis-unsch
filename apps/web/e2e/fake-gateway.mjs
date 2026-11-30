@@ -623,6 +623,8 @@ const server = createServer(async (req, res) => {
     if (!authedSid()) return;
     const rest = path.slice('/api/purchase'.length);
     const body = req.method === 'POST' ? await readBody(req) : {};
+    if (rest === '/purchases/config' && req.method === 'GET')
+      return json(res, 200, { gateway: 'fake', publicKey: null });
     if (rest === '/purchases/quote' && req.method === 'POST') {
       const c = COURSES.find((x) => x.slug === body.courseSlug);
       if (!c || c.modality !== 'paid')
