@@ -11,6 +11,7 @@ export type CheckoutState =
   | { phase: 'idle'; key: string }
   | { phase: 'paying'; key: string }
   | { phase: 'pending'; key: string; purchaseId: string }
+  | { phase: 'verifying3ds'; key: string; purchaseId: string }
   | { phase: 'paid'; purchaseId: string }
   | { phase: 'rejected'; message: string }
   | { phase: 'already'; message: string }
@@ -20,6 +21,7 @@ export type CheckoutEvent =
   | { type: 'submit' }
   | { type: 'success'; purchase: PurchaseView }
   | { type: 'pending'; purchase: PurchaseView }
+  | { type: 'three_ds'; purchase: PurchaseView }
   | { type: 'resolved'; purchase: PurchaseView }
   | { type: 'failure'; error: unknown };
 
@@ -39,8 +41,13 @@ export function reduce(
       return state; // ya está pagando: un segundo clic no cambia nada
     case 'success':
       return { phase: 'paid', purchaseId: e.purchase.id };
-    case 'pending':
+    case 'three_ds':
+      // El banco pide autenticación: el pago sigue pendiente y no se vuelve a cobrar desde aquí.
       return state.phase === 'paying'
+        ? { phase: 'verifying3ds', key: state.key, purchaseId: e.purchase.id }
+        : state;
+    case 'pending':
+      return state.phase === 'paying' || state.phase === 'verifying3ds'
         ? { phase: 'pending', key: state.key, purchaseId: e.purchase.id }
         : state;
     case 'resolved':
@@ -54,7 +61,10 @@ export function reduce(
         if (err.code === 'ALREADY_ENROLLED') return { phase: 'already', message: err.message };
         // Un error sin resultado de cobro conserva la clave: reintentar es seguro.
         const key =
-          state.phase === 'paying' || state.phase === 'idle' || state.phase === 'error'
+          state.phase === 'paying' ||
+          state.phase === 'verifying3ds' ||
+          state.phase === 'idle' ||
+          state.phase === 'error'
             ? state.key
             : newKey();
         return {

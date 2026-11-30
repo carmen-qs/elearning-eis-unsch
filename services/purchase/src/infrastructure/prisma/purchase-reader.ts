@@ -32,6 +32,12 @@ export class PrismaPurchaseReader implements PurchaseReader {
     return rows[0] ? toPayment(rows[0]) : null;
   }
 
+  async hasProcessedGatewayEvent(eventId: string) {
+    const rows = await this.db.$queryRaw<Array<{ one: number }>>`
+      SELECT 1 AS one FROM purchase.processed_gateway_events WHERE event_id = ${eventId}`;
+    return rows.length > 0;
+  }
+
   async listEnrollments(userId: string) {
     const rows = await this.db.$queryRaw<Parameters<typeof toEnrollment>[0][]>`
       SELECT * FROM purchase.enrollments WHERE user_id = ${userId}::uuid ORDER BY created_at DESC, id DESC`;

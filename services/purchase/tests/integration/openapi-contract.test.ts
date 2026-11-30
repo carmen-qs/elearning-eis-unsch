@@ -169,6 +169,51 @@ describe('las respuestas reales cumplen openapi.yaml', () => {
     );
   });
 
+  it('configuración pública de la pasarela', async () => {
+    const s = await h.student();
+    conforms(await request(h.app).get('/purchases/config').set(as(s)), 'get', '/purchases/config');
+    conforms(await request(h.app).get('/purchases/config'), 'get', '/purchases/config');
+  });
+
+  it('3DS y token reutilizado (fake con tokens de un solo uso)', async () => {
+    h.gateway.singleUseTokens = true;
+    try {
+      const s = await h.student();
+      h.courses.add({ slug: 'redes', priceCents: 5_000 });
+      const first = await post(
+        '/purchases',
+        s,
+        { courseSlug: 'redes', paymentToken: 'tok_3ds', email: 'ana@example.com' },
+        randomUUID(),
+      );
+      expect(first.status).toBe(202);
+      conforms(first, 'post', '/purchases');
+      expect(first.body.action).toEqual({ type: 'three_ds' });
+      const reuse = await request(h.app)
+        .post('/purchases')
+        .set(as(s))
+        .set('Idempotency-Key', randomUUID())
+        .send({ courseSlug: 'redes', paymentToken: 'tok_3ds', email: 'ana@example.com' });
+      expect(reuse.status).toBe(409);
+      expect(documentedCodes).toContain(reuse.body.error.code);
+      const done = await post(`/purchases/${first.body.purchase.id}/3ds`, s, {
+        paymentToken: 'tok_3ds',
+        email: 'ana@example.com',
+        parameters3DS: { eci: '05' },
+      });
+      conforms(done, 'post', '/purchases/{id}/3ds');
+      const again = await post(`/purchases/${first.body.purchase.id}/3ds`, s, {
+        paymentToken: 'tok_3ds',
+        email: 'ana@example.com',
+        parameters3DS: { eci: '05' },
+      });
+      conforms(again, 'post', '/purchases/{id}/3ds');
+      expect(documentedCodes).toContain(again.body.error.code);
+    } finally {
+      h.gateway.singleUseTokens = false;
+    }
+  });
+
   it('cupones y webhook', async () => {
     const d = await h.director();
     const created = await post('/coupons', d, {
@@ -232,6 +277,23 @@ describe('FR-018, SC-007: todos los errores están en español', () => {
       (await post('/purchases', p, { ...body, paymentToken: 'tok_unavailable' }, k())).status,
     ).toBe(202);
     collect(await post('/purchases', p, body, k()), 409); // PURCHASE_PENDING
+
+    // Token de un solo uso (Culqi) y 3DS: PAYMENT_TOKEN_REUSED, PAYMENT_TOKEN_MISMATCH, PURCHASE_NOT_PENDING
+    h.gateway.singleUseTokens = true;
+    try {
+      const t = await h.student();
+      const threeDs = { ...body, paymentToken: 'tok_3ds' };
+      const first = await post('/purchases', t, threeDs, k());
+      expect(first.status).toBe(202);
+      collect(await post('/purchases', t, threeDs, k()), 409); // PAYMENT_TOKEN_REUSED
+      const url = `/purchases/${first.body.purchase.id}/3ds`;
+      const conf = { paymentToken: 'tok_3ds', email: 'a@b.pe', parameters3DS: { eci: '05' } };
+      collect(await post(url, t, { ...conf, paymentToken: 'tok_otro' }), 409); // PAYMENT_TOKEN_MISMATCH
+      expect((await post(url, t, conf)).status).toBe(200);
+      collect(await post(url, t, conf), 409); // PURCHASE_NOT_PENDING
+    } finally {
+      h.gateway.singleUseTokens = false;
+    }
 
     // REQUEST_IN_PROGRESS: la clave está reservada y aún no termina
     const q = await h.student();

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { COUPON_MESSAGES, normalizeCouponCode } from '../../domain/coupon.js';
+import { splitFullName } from '../../domain/payer-name.js';
 import { applyDiscount } from '../../domain/pricing.js';
 import { DomainError } from '../../domain/errors.js';
 import {
@@ -39,6 +40,9 @@ export interface PurchaseInput {
   paymentToken: string;
   email: string;
   couponCode?: string | undefined;
+  deviceId?: string | undefined;
+  /** Nombre completo del perfil (claim `name` del token); alimenta el antifraude de la pasarela. */
+  payerName?: string | undefined;
   idempotencyKey: string;
   requestId: string;
 }
@@ -52,6 +56,9 @@ export const unavailable = () =>
     'SERVICE_UNAVAILABLE',
     'El servicio no está disponible temporalmente. No se realizó ningún cobro; inténtalo de nuevo en unos segundos.',
   );
+
+/** Huella del token de pago (irreversible): permite detectar su reutilización sin guardarlo. */
+export const tokenHashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export function fingerprintOf(
   i: Pick<PurchaseInput, 'courseSlug' | 'paymentToken' | 'email' | 'couponCode'>,
@@ -177,6 +184,18 @@ export class PurchaseCourseUseCase {
       const prior = await tx.payments.findByKey(input.userId, input.idempotencyKey);
       if (prior) return { kind: 'prior' as const, payment: prior };
 
+      // Un 3DS abandonado (el banco aún no cobró nada) no debe bloquear un nuevo intento: se reemplaza.
+      const stale = await tx.payments.findPendingThreeDs(input.userId, course.id);
+      if (stale) {
+        await settleRejectedInTx(
+          tx,
+          stale,
+          'EXPIRED',
+          'Se reemplazó por un nuevo intento de pago.',
+          now,
+        );
+      }
+
       let couponId: string | null = null;
       let amount = original;
       if (couponCode) {
@@ -207,6 +226,9 @@ export class PurchaseCourseUseCase {
         idempotencyKey: input.idempotencyKey,
         requestFingerprint: fingerprint,
         couponReleased: false,
+        // Culqi consume el token al cobrar: se guarda solo su hash para impedir reutilizarlo.
+        tokenHash: !free && gateway.singleUseTokens ? tokenHashOf(input.paymentToken) : null,
+        threeDsRequired: false,
         createdAt: now,
       };
       const inserted = await tx.payments.insert(record);
@@ -214,6 +236,12 @@ export class PurchaseCourseUseCase {
         throw new DomainError(
           'PURCHASE_PENDING',
           'Ya tienes una compra de este curso en proceso. Espera su confirmación.',
+        );
+      }
+      if (inserted === 'token_reused') {
+        throw new DomainError(
+          'PAYMENT_TOKEN_REUSED',
+          'Ese medio de pago ya se usó en otro intento. Vuelve a ingresar los datos de tu tarjeta o Yape.',
         );
       }
       if (inserted === 'idempotency_conflict') {
@@ -272,6 +300,8 @@ export class PurchaseCourseUseCase {
         token: input.paymentToken,
         email: input.email,
         description: `Curso ${course.title}`.slice(0, 80),
+        deviceId: input.deviceId,
+        payer: splitFullName(input.payerName) ?? undefined,
       });
     } catch (err) {
       if (err instanceof GatewayUnavailableError) {
@@ -282,6 +312,14 @@ export class PurchaseCourseUseCase {
     }
 
     // 3) Resultado.
+    if (result.status === 'requires_action') {
+      // El banco pide 3DS: el pago sigue pendiente y el navegador completa la autenticación.
+      await uow.run((tx) => tx.payments.markCharge(paymentId, result.chargeId, true));
+      return {
+        response: this.pendingResponse({ ...reservation.payment, threeDsRequired: true }),
+        charged: true,
+      };
+    }
     if (result.status === 'pending') {
       return { response: this.pendingResponse(reservation.payment), charged: true };
     }
@@ -332,7 +370,11 @@ export class PurchaseCourseUseCase {
   private pendingResponse(payment: PaymentRecord): StoredResponse {
     return {
       status: 202,
-      body: { purchase: toPurchaseView({ ...payment, status: 'PENDING' }), enrollment: null },
+      body: {
+        purchase: toPurchaseView({ ...payment, status: 'PENDING' }),
+        enrollment: null,
+        ...(payment.threeDsRequired ? { action: { type: 'three_ds' as const } } : {}),
+      },
     };
   }
 

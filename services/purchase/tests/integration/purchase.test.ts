@@ -54,6 +54,21 @@ describe('GET /health', () => {
   });
 });
 
+describe('GET /purchases/config', () => {
+  it('con la pasarela falsa informa gateway=fake y sin llave pública', async () => {
+    const s = await h.student();
+    const res = await request(h.app)
+      .get('/purchases/config')
+      .set('Authorization', `Bearer ${s.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ gateway: 'fake', publicKey: null });
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+  it('exige sesión', async () => {
+    expect((await request(h.app).get('/purchases/config')).status).toBe(401);
+  });
+});
+
 describe('POST /purchases', () => {
   it('compra feliz: 201, pago, inscripción y eventos en el stream', async () => {
     const s = await h.student();

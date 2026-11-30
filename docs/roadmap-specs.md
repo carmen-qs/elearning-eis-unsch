@@ -60,7 +60,13 @@ Técnico: reproductor de Cloudflare Stream; SSE para el chat; panel colapsable e
 
 Qué: el docente gestiona sus cursos y ve el avance de sus estudiantes; la Dirección autoriza cursos y cambios, gestiona categorías y cupones, oculta reseñas, ve métricas (usuarios activos, inscripciones, cursos más vistos, preguntas frecuentes al asistente) y consulta eventos de seguridad y sesiones.
 
+### 011 Pago real con Culqi (`services/purchase`, `apps/web`)
+
+Qué: el estudiante paga con tarjeta o Yape mediante el Checkout Custom de Culqi en modo integración; un solo cargo por intento, 3DS cuando el banco lo pide, mensajes de rechazo claros y matrícula inmediata.
+
+Técnico: adaptador de Culqi detrás de `PaymentGateway` (`PAYMENT_GATEWAY=culqi|fake`), idempotencia propia porque Culqi no la ofrece (Redis + índices únicos + token de un solo uso), webhook sin firma que se re-consulta contra la API de Culqi, ADR-020. Spec: `specs/011-pago-real-culqi/`.
+
 ## Fuera de la ejecución autónoma
 
-- 011 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
-- 012 Observabilidad y pruebas de carga a gran escala: depende de 011.
+- 012 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
+- 013 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 012.

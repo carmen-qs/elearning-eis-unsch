@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { AppError, requireRole, requireVerifiedEmail, type AuthContext } from '@eis/shared';
 import type { PurchaseCourseUseCase } from '../../application/use-cases/purchase-course.js';
+import type { ConfirmThreeDsUseCase } from '../../application/use-cases/confirm-3ds.js';
 import type { QuoteUseCase } from '../../application/use-cases/coupons.js';
 import type {
   GetMyPurchaseUseCase,
@@ -8,6 +9,7 @@ import type {
 } from '../../application/use-cases/queries.js';
 import { validate, validated } from '../middleware/validate.js';
 import {
+  confirm3dsBody,
   createPurchaseBody,
   idempotencyHeader,
   idParams,
@@ -21,10 +23,15 @@ export interface PurchaseRouteDeps {
   quote: QuoteUseCase;
   list: ListMyPurchasesUseCase;
   get: GetMyPurchaseUseCase;
+  confirm3ds: ConfirmThreeDsUseCase;
+  /** Datos públicos de la pasarela para el navegador (la llave pública no es secreta). */
+  publicConfig: () => { gateway: 'culqi' | 'fake'; publicKey: string | null };
 }
 
 const userOf = (res: { locals: Record<string, unknown> }) =>
   (res.locals['auth'] as AuthContext).sub;
+const nameOf = (res: { locals: Record<string, unknown> }) =>
+  (res.locals['auth'] as AuthContext).name;
 const requestIdOf = (res: { locals: Record<string, unknown> }) =>
   String(res.locals['requestId'] ?? '');
 
@@ -64,6 +71,8 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
           paymentToken: body.paymentToken,
           email: body.email,
           couponCode: body.couponCode,
+          deviceId: body.deviceId,
+          payerName: nameOf(res),
           idempotencyKey: headers.data['idempotency-key'],
           requestId: requestIdOf(res),
         });
@@ -77,6 +86,11 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
     },
   );
 
+  // Antes de `/purchases/:id` para que "config" no se tome por un id.
+  r.get('/purchases/config', ...student, (_req, res) => {
+    res.json(deps.publicConfig());
+  });
+
   r.post('/purchases/quote', ...student, validate({ body: quoteBody }), async (req, res, next) => {
     try {
       const body = req.body as z.infer<typeof quoteBody>;
@@ -85,6 +99,32 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
       next(err);
     }
   });
+
+  r.post(
+    '/purchases/:id/3ds',
+    ...student,
+    requireVerifiedEmail,
+    validate({ params: idParams, body: confirm3dsBody }),
+    async (req, res, next) => {
+      try {
+        const { id } = validated(res, 'params', idParams);
+        const body = req.body as z.infer<typeof confirm3dsBody>;
+        const out = await deps.confirm3ds.execute({
+          userId: userOf(res),
+          paymentId: id,
+          paymentToken: body.paymentToken,
+          email: body.email,
+          parameters3DS: body.parameters3DS,
+          deviceId: body.deviceId,
+          payerName: nameOf(res),
+          requestId: requestIdOf(res),
+        });
+        res.status(out.status).json(out.body);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   r.get(
     '/purchases/me',

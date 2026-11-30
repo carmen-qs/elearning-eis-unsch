@@ -24,6 +24,8 @@ export interface PurchaseResult {
     expiresAt: string | null;
     hasAccess: boolean;
   } | null;
+  /** Solo en un 202 cuando el banco pide autenticación 3DS. */
+  action?: { type: 'three_ds' };
 }
 export type PurchaseItem = PurchaseResult['purchase'];
 export interface PurchasePage {

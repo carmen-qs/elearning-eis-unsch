@@ -22,10 +22,54 @@ Redis caído ⇒ `503` sin cobrar (falla cerrada).
 - `PAYMENT_GATEWAY=fake` (predeterminado): `FakePaymentGateway` en memoria, solo desarrollo y pruebas.
   Tokens: `tok_ok`, `tok_declined`, `tok_timeout` (cobra pero no responde), `tok_unavailable` (falla
   sin cobrar), `tok_pending`. En producción exige `ALLOW_FAKE_GATEWAY=true`.
-- `PAYMENT_GATEWAY=culqi`: `CulqiGateway` (modo integración) con `CULQI_SECRET_KEY`,
-  `CULQI_API_URL` y `PAYMENT_WEBHOOK_SECRET` en tu `.env` local. **Nunca** se versionan llaves.
-  Pendiente de verificar con llaves de integración reales: el filtro por referencia de la búsqueda
-  de cargos y la autenticación de los avisos (hoy HMAC-SHA256 en `X-Signature`).
+- `PAYMENT_GATEWAY=culqi`: `CulqiGateway` con las llaves en tu `.env` local (**nunca** se versionan):
+  `CULQI_PUBLIC_KEY` (`pk_…`, la usa el navegador) y `CULQI_SECRET_KEY` (`sk_…`, solo el servidor), del
+  mismo entorno (`test` o `live`); `CULQI_API_URL` ya trae `https://api.culqi.com/v2`. Si faltan o no
+  tienen el prefijo correcto el servicio no arranca (el mensaje nombra la variable, nunca su valor), y una
+  llave `live` solo se acepta con `NODE_ENV=production`. Las pruebas automáticas y CI usan `fake`.
+
+### Cómo funciona el pago con Culqi (ADR-020)
+
+1. La web carga `https://js.culqi.com/checkout-js` (Checkout Custom, tarjeta y Yape) con la **llave
+   pública** (`GET /purchases/config`); la tarjeta nunca pasa por nuestros servidores, solo el id del
+   token (`tkn_…`/`ype_…`).
+2. `POST /purchases` crea el cargo (`POST /v2/charges`, monto en céntimos fijado por el servidor, el id del
+   pago en `metadata.payment_id`). **Culqi no tiene idempotencia**: la garantizamos nosotros (Redis +
+   índices únicos + hash del token de un solo uso) y **nunca reintentamos** un cargo.
+3. Respuestas: `201` pagado; `200` con `action_code: REVIEW` ⇒ 3DS (`202` con `action`, la web completa
+   Culqi3DS y llama a `POST /purchases/{id}/3ds`); errores 4xx ⇒ `402` con mensaje en español.
+4. **El webhook no está firmado**: `POST /webhooks/payment` solo toma el id del cargo del aviso y
+   re-consulta `GET /v2/charges/{id}` con la llave secreta; únicamente esa respuesta cambia el pago, y
+   cada `event.id` se procesa una sola vez.
+
+### Probar en local con Culqi (modo integración)
+
+```bash
+# .env: PAYMENT_GATEWAY=culqi, CULQI_PUBLIC_KEY=pk_test_…, CULQI_SECRET_KEY=sk_test_…
+.local-evidencias/dc.sh up -d --build purchase web     # o pnpm infra:apps:up
+cloudflared tunnel --url http://localhost:8080          # túnel temporal (quick tunnel)
+```
+
+El túnel imprime `https://<nombre-aleatorio>.trycloudflare.com`. En el CulqiPanel (entorno de
+**Integración**) → **Desarrollo → Webhooks → Añadir**, registra
+`https://<nombre-aleatorio>.trycloudflare.com/api/purchase/webhooks/payment` para los eventos de cargo
+(`charge.creation.succeeded`, `charge.creation.failed`, …). La URL cambia cada vez que reinicias el túnel.
+Tarjetas de prueba: https://docs.culqi.com/es/documentacion/pagos-online/tarjetas-de-prueba (Yape de
+prueba: celular `900 000 001`, código de 6 dígitos cualquiera; 3DS: correo `review@culqi.com`).
+Los cargos de prueba se ven en el CulqiPanel (entorno de Integración) → **Pagos / Cargos**.
+
+### Pasar a producción
+
+Solo se cambian **llaves y webhook**; no hay cambios de código.
+
+1. En el CulqiPanel de **Producción** obtén `pk_live_…` y `sk_live_…` (Desarrollo → API Keys).
+2. Guárdalas en el gestor de secretos del despliegue (no en el repositorio):
+   `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `PAYMENT_GATEWAY=culqi` y `NODE_ENV=production`
+   (sin `ALLOW_FAKE_GATEWAY`).
+3. Registra en el CulqiPanel de Producción el webhook con el dominio real:
+   `https://<tu-dominio>/api/purchase/webhooks/payment`.
+4. Haz una compra real de monto mínimo y comprueba el cargo, la matrícula y que el aviso llegó.
+5. Renueva las llaves de integración que se usaron en pruebas si se compartieron.
 
 ## Eventos (`purchase:events`)
 
@@ -37,7 +81,8 @@ Redis caído ⇒ `503` sin cobrar (falla cerrada).
 
 Marcadores en la sección `purchase` de [`.env.example`](../../.env.example): `DATABASE_URL`,
 `DIRECT_URL`, `REDIS_URL`, `AUTH_JWKS_URL`, `CATALOG_BASE_URL`, `PAYMENT_GATEWAY`,
-`ALLOW_FAKE_GATEWAY`, `CULQI_SECRET_KEY`, `CULQI_API_URL`, `PAYMENT_WEBHOOK_SECRET`,
+`ALLOW_FAKE_GATEWAY`, `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `CULQI_API_URL`,
+`PAYMENT_WEBHOOK_SECRET` (solo la pasarela falsa: Culqi no firma sus avisos),
 `PURCHASE_RATE_LIMIT` (10 intentos por usuario cada 10 min), `RECONCILE_INTERVAL_MS` (30 000).
 
 ## Pruebas

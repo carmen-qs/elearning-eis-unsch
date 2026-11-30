@@ -22,13 +22,45 @@ export interface ChargeRequest {
   token: string;
   email: string;
   description: string;
+  /** Parámetros devueltos por Culqi3DS al reenviar el cargo tras la autenticación del banco. */
+  authentication3DS?: Record<string, unknown> | undefined;
+  /** Huella del dispositivo (Culqi3DS) para antifraude; opcional. */
+  deviceId?: string | undefined;
+  /** Datos del alumno para el antifraude (Culqi los muestra en el panel); opcionales. */
+  payer?:
+    { firstName: string; lastName?: string | undefined; phone?: string | undefined } | undefined;
 }
 
 export interface ChargeResult {
-  status: 'approved' | 'rejected' | 'pending';
+  /** `requires_action`: el banco pide autenticación 3DS; el pago sigue pendiente (ADR-020). */
+  status: 'approved' | 'rejected' | 'pending' | 'requires_action';
   chargeId: string | null;
   /** Motivo en español cuando `status = rejected`. */
   reason?: string;
+  /** Qué debe completar el navegador cuando `status = requires_action`. */
+  action?: { type: 'three_ds' };
+}
+
+/** Aviso de la pasarela ya contrastado con ella: solo `result` (su respuesta) decide el estado. */
+export interface WebhookResolution {
+  /** Id único del aviso (deduplicación). */
+  eventId: string;
+  /** Id del pago de la plataforma, leído de la respuesta de la pasarela, nunca del aviso. */
+  reference: string;
+  result: ChargeResult;
+}
+
+/** Datos públicos para el navegador (la llave pública no es secreta). */
+export interface LookupHint {
+  chargeId?: string | null | undefined;
+  /** Sin id de cargo, Culqi se consulta por monto y ventana de fechas (no filtra por metadata). */
+  amountCents?: number | undefined;
+  createdAt?: Date | undefined;
+}
+
+export interface PublicGatewayConfig {
+  gateway: 'culqi' | 'fake';
+  publicKey: string | null;
 }
 
 /** La pasarela no respondió o falló de forma transitoria: el resultado del cargo es desconocido. */
@@ -39,7 +71,7 @@ export class GatewayUnavailableError extends Error {
   }
 }
 
-/** El aviso de la pasarela no pudo autenticarse. */
+/** El aviso de la pasarela falsa no pudo autenticarse (Culqi no firma sus avisos). */
 export class WebhookAuthError extends Error {
   constructor() {
     super('Firma del aviso inválida');
@@ -49,15 +81,27 @@ export class WebhookAuthError extends Error {
 
 export interface PaymentGateway {
   readonly name: 'culqi' | 'fake';
+  /** Los tokens de la pasarela se consumen al cobrar (Culqi): un token no puede usarse en dos pagos. */
+  readonly singleUseTokens: boolean;
   /** Lanza `GatewayUnavailableError` si el resultado es desconocido (timeout, 5xx, red). */
   charge(req: ChargeRequest): Promise<ChargeResult>;
-  /** Busca el cargo por su referencia; `null` si la pasarela no tiene ninguno. */
-  lookup(reference: string): Promise<ChargeResult | null>;
-  /** Autentica el aviso y devuelve la referencia afectada; lanza `WebhookAuthError` si no es auténtico. */
-  verifyWebhook(
+  /**
+   * Busca el cargo del pago `reference`; `null` si la pasarela no tiene ninguno. Con `hint.chargeId`
+   * (cuando ya se conoce) se consulta directo por id; Culqi no filtra por referencia.
+   */
+  lookup(reference: string, hint?: LookupHint): Promise<ChargeResult | null>;
+  /**
+   * Convierte un aviso en un resultado verificado. Culqi no firma sus avisos: el adaptador solo toma un
+   * puntero del cuerpo y re-consulta a la pasarela; `null` si el aviso no es utilizable. Lanza
+   * `WebhookAuthError` solo en la pasarela falsa (firma propia de pruebas) y `GatewayUnavailableError`
+   * si no pudo consultar.
+   */
+  resolveWebhook(
     rawBody: Buffer,
     headers: Record<string, string | undefined>,
-  ): { reference: string } | null;
+    opts?: { skip?: (eventId: string) => Promise<boolean> },
+  ): Promise<WebhookResolution | null>;
+  publicConfig(): PublicGatewayConfig;
 }
 
 // ---------------------------------------------------------------- catálogo
@@ -135,6 +179,10 @@ export interface PaymentRecord {
   idempotencyKey: string;
   requestFingerprint: string;
   couponReleased: boolean;
+  /** sha256 del token de pago (solo con pasarelas de token de un solo uso); nunca el token. */
+  tokenHash: string | null;
+  /** El banco exige autenticación 3DS: el pago sigue PENDING hasta completarla. */
+  threeDsRequired: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -162,7 +210,8 @@ export interface CouponRecord {
   createdAt: Date;
 }
 
-export type InsertPaymentResult = 'inserted' | 'idempotency_conflict' | 'pending_exists';
+export type InsertPaymentResult =
+  'inserted' | 'idempotency_conflict' | 'pending_exists' | 'token_reused';
 
 export interface PaymentWriter {
   insert(p: Omit<PaymentRecord, 'couponCode' | 'updatedAt'>): Promise<InsertPaymentResult>;
@@ -180,6 +229,12 @@ export interface PaymentWriter {
     now: Date,
   ): Promise<void>;
   markCouponReleased(id: string): Promise<void>;
+  /** Pago aún PENDING: guarda el id del cargo (si se conoce) y si espera 3DS. */
+  markCharge(id: string, chargeId: string | null, threeDsRequired: boolean): Promise<void>;
+  /** Id del pago PENDING de (usuario, curso) que espera 3DS (aún no se cobró), si existe. */
+  findPendingThreeDs(userId: string, courseId: string): Promise<string | null>;
+  /** Reclama (una sola vez) la confirmación 3DS de un pago: `false` si ya no espera 3DS o ya la reclamó otro. */
+  claimThreeDs(id: string): Promise<boolean>;
   /** Pendientes con más de `olderThan` de antigüedad, arrendados con `SKIP LOCKED`. */
   claimPendingIds(olderThan: Date, limit: number): Promise<string[]>;
 }
@@ -226,6 +281,14 @@ export interface Tx {
   coupons: CouponWriter;
   audit: { record(e: AuditEntry): Promise<void> };
   outbox: { add(events: DomainEvent[]): Promise<void> };
+  /** Avisos de la pasarela ya procesados: `false` si el evento ya estaba registrado. */
+  gatewayEvents: {
+    register(
+      eventId: string,
+      paymentId: string | null,
+      outcome: 'processed' | 'ignored',
+    ): Promise<boolean>;
+  };
 }
 
 export interface UnitOfWork {
@@ -247,6 +310,8 @@ export interface PurchaseReader {
   findEnrollment(userId: string, courseId: string): Promise<EnrollmentRecord | null>;
   listCoupons(page: number, pageSize: number): Promise<Page<CouponRecord>>;
   findCouponByCode(code: string): Promise<CouponRecord | null>;
+  /** ¿Ya se procesó este aviso de la pasarela? (evita consultar de nuevo a la pasarela). */
+  hasProcessedGatewayEvent(eventId: string): Promise<boolean>;
 }
 
 export interface EventPublisher {

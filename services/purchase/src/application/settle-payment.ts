@@ -86,3 +86,5 @@ export interface ResolveDeps {
 }
 
 export const PAYMENT_EXPIRY_MS = 24 * 3_600_000;
+/** Un 3DS que nadie completó en este plazo hace caducar el pago (el token ya no sirve). */
+export const THREE_DS_EXPIRY_MS = 15 * 60_000;

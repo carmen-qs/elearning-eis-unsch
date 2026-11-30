@@ -4,6 +4,7 @@ import {
   PurchaseCourseUseCase,
   type PurchaseInput,
 } from '../../../src/application/use-cases/purchase-course.js';
+import { ConfirmThreeDsUseCase } from '../../../src/application/use-cases/confirm-3ds.js';
 import { ResolvePaymentUseCase } from '../../../src/application/use-cases/resolve-payment.js';
 import { FakePaymentGateway } from '../../../src/infrastructure/gateway/fake-gateway.js';
 import {
@@ -264,5 +265,236 @@ describe('PurchaseCourseUseCase', () => {
     await expect(
       s.resolver.handleWebhook(Buffer.from('{}'), { 'x-signature': 'mala' }),
     ).rejects.toThrow();
+  });
+});
+
+describe('token de un solo uso (Culqi) y conciliación', () => {
+  it('con tokens de un solo uso, repetir el token con otra clave da PAYMENT_TOKEN_REUSED sin cobrar', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    const first = await s.useCase.execute(s.input({ paymentToken: 'tok_declined' }));
+    expect(first.status).toBe(402);
+    expect(
+      await code(
+        s.useCase.execute(
+          s.input({ paymentToken: 'tok_declined', idempotencyKey: 'key-0002-abcd' }),
+        ),
+      ),
+    ).toBe('PAYMENT_TOKEN_REUSED');
+    expect(s.gateway.chargeCalls).toBe(1);
+    expect(s.store.payments.size).toBe(1);
+  });
+
+  it('guarda solo el hash del token, nunca el token', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    await s.useCase.execute(s.input({ paymentToken: 'tok_ok' }));
+    const p = [...s.store.payments.values()][0]!;
+    expect(p.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(p)).not.toContain('tok_ok');
+  });
+
+  it('sin tokens de un solo uso (pasarela falsa) el mismo token se puede repetir', async () => {
+    const s = setup();
+    await s.useCase.execute(s.input({ paymentToken: 'tok_declined' }));
+    const again = await s.useCase.execute(
+      s.input({ paymentToken: 'tok_declined', idempotencyKey: 'key-0002-abcd' }),
+    );
+    expect(again.status).toBe(402);
+    expect(s.gateway.chargeCalls).toBe(2);
+    expect([...s.store.payments.values()].every((p) => p.tokenHash === null)).toBe(true);
+  });
+
+  it('SC-006: un cobro de resultado desconocido se concilia en menos de 2 minutos (≤ 60 s de espera + 30 s de intervalo)', async () => {
+    const s = setup();
+    const out = await s.useCase.execute(s.input({ paymentToken: 'tok_timeout' }));
+    expect(out.status).toBe(202);
+    // Antes del mínimo de edad (60 s) el lote no lo toma.
+    s.clock.advance(59_000);
+    expect((await s.resolver.reconcileBatch(60_000)).checked).toBe(0);
+    // Pasados 60 s y con el siguiente turno del reconciliador (cada 30 s) queda resuelto: 90 s < 2 min.
+    s.clock.advance(31_000);
+    const r = await s.resolver.reconcileBatch(60_000);
+    expect(r).toEqual({ checked: 1, resolved: 1 });
+    expect([...s.store.payments.values()][0]!.status).toBe('PAID');
+    expect(s.gateway.chargeCalls).toBe(1); // jamás se vuelve a cobrar
+  });
+});
+
+describe('3DS (US5): el banco pide autenticación y el mismo token se reenvía con authentication_3DS', () => {
+  const params = { eci: '05', xid: 'x', cavv: 'c', protocolVersion: '2.2.0' };
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  async function pending3ds() {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    const out = await s.useCase.execute(s.input({ paymentToken: 'tok_3ds' }));
+    const payment = [...s.store.payments.values()][0]!;
+    const confirm = new ConfirmThreeDsUseCase({
+      uow: s.store,
+      reader: s.store,
+      gateway: s.gateway,
+      clock: s.clock,
+      logger: silentLogger,
+    });
+    const body = (over: Record<string, unknown> = {}) => ({
+      userId: USER,
+      paymentId: payment.id,
+      paymentToken: 'tok_3ds',
+      email: 'ana@example.com',
+      parameters3DS: params,
+      requestId: 'req-3ds',
+      ...over,
+    });
+    return { s, out, payment, confirm, body };
+  }
+
+  it('el primer cobro con REVIEW deja el pago PENDING con 3DS y devuelve la acción al navegador', async () => {
+    const { s, out, payment } = await pending3ds();
+    expect(out.status).toBe(202);
+    expect(out.body).toMatchObject({
+      purchase: { status: 'PENDING' },
+      enrollment: null,
+      action: { type: 'three_ds' },
+    });
+    expect(payment.threeDsRequired).toBe(true);
+    expect(s.store.enrollments.size).toBe(0);
+    expect(s.gateway.chargeCalls).toBe(1);
+  });
+
+  it('repetir la solicitud original reproduce el 202 con la acción, sin cobrar', async () => {
+    const { s } = await pending3ds();
+    const again = await s.useCase.execute(s.input({ paymentToken: 'tok_3ds' }));
+    expect(again.replayed).toBe(true);
+    expect(again.body).toMatchObject({ action: { type: 'three_ds' } });
+    expect(s.gateway.chargeCalls).toBe(1);
+  });
+
+  it('al completar el 3DS reenvía el mismo token con los parámetros y aprueba: matrícula única', async () => {
+    const { s, confirm, body } = await pending3ds();
+    const out = await confirm.execute(body());
+    expect(out.status).toBe(200);
+    expect(out.body).toMatchObject({ purchase: { status: 'PAID' } });
+    expect(s.gateway.chargeCalls).toBe(2);
+    expect(s.gateway.lastRequest?.token).toBe('tok_3ds');
+    expect(s.gateway.lastRequest?.authentication3DS).toEqual(params);
+    expect(s.store.enrollments.size).toBe(1);
+    expect([...s.store.payments.values()][0]!.threeDsRequired).toBe(false);
+  });
+
+  it('confirmar dos veces (doble clic) cobra una sola vez', async () => {
+    const { s, confirm, body } = await pending3ds();
+    const [a, b] = await Promise.allSettled([confirm.execute(body()), confirm.execute(body())]);
+    const ok = [a, b].filter((r) => r.status === 'fulfilled');
+    expect(ok).toHaveLength(1);
+    expect(s.gateway.chargeCalls).toBe(2); // el original + un solo reenvío
+    expect(s.store.enrollments.size).toBe(1);
+    const failed = [a, b].find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect((failed.reason as DomainError).code).toBe('PURCHASE_NOT_PENDING');
+  });
+
+  it('con otro token distinto del original: PAYMENT_TOKEN_MISMATCH y no se cobra', async () => {
+    const { s, confirm, body } = await pending3ds();
+    expect(await code(confirm.execute(body({ paymentToken: 'tok_otro' })))).toBe(
+      'PAYMENT_TOKEN_MISMATCH',
+    );
+    expect(s.gateway.chargeCalls).toBe(1);
+  });
+
+  it('un pago ajeno no existe para otro usuario; uno que no espera 3DS no se confirma', async () => {
+    const { s, confirm, body } = await pending3ds();
+    expect(await code(confirm.execute(body({ userId: OTHER })))).toBe('NOT_FOUND');
+    // Un pago que ya no espera 3DS (aprobado) no se puede confirmar.
+    await confirm.execute(body());
+    expect(await code(confirm.execute(body()))).toBe('PURCHASE_NOT_PENDING');
+    expect(s.gateway.chargeCalls).toBe(2);
+  });
+
+  it('si el banco rechaza tras el 3DS: 402 y sin matrícula', async () => {
+    const { s, confirm, body } = await pending3ds();
+    s.gateway.rejectNext3ds = true;
+    const out = await confirm.execute(body());
+    expect(out.status).toBe(402);
+    expect([...s.store.payments.values()][0]!.status).toBe('REJECTED');
+    expect(s.store.enrollments.size).toBe(0);
+  });
+
+  it('un nuevo intento reemplaza un 3DS abandonado (no se cobró) sin esperar 15 minutos', async () => {
+    const { s, payment } = await pending3ds();
+    s.store.addCoupon({ code: 'DIEZ', discountPct: 10 });
+    const retry = await s.useCase.execute(
+      s.input({ paymentToken: 'tok_ok', idempotencyKey: 'key-0002-abcd' }),
+    );
+    expect(retry.status).toBe(201);
+    const old = s.store.payments.get(payment.id)!;
+    expect(old.status).toBe('EXPIRED');
+    expect(old.rejectReason).toMatch(/nuevo intento|reemplaz/i);
+    expect(s.store.enrollments.size).toBe(1);
+    expect(s.gateway.chargeCalls).toBe(2);
+  });
+
+  it('un pago pendiente SIN 3DS (resultado desconocido) nunca se reemplaza: sigue siendo PURCHASE_PENDING', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    expect((await s.useCase.execute(s.input({ paymentToken: 'tok_timeout' }))).status).toBe(202);
+    expect(
+      await code(
+        s.useCase.execute(s.input({ paymentToken: 'tok_ok', idempotencyKey: 'key-0002-abcd' })),
+      ),
+    ).toBe('PURCHASE_PENDING');
+    expect(s.gateway.chargeCalls).toBe(1);
+  });
+
+  it('autenticación abandonada: a los 15 minutos el pago expira y se puede volver a intentar', async () => {
+    const { s } = await pending3ds();
+    s.clock.advance(14 * 60_000);
+    expect((await s.resolver.reconcileBatch(0)).resolved).toBe(0);
+    s.clock.advance(2 * 60_000);
+    expect((await s.resolver.reconcileBatch(0)).resolved).toBe(1);
+    const p = [...s.store.payments.values()][0]!;
+    expect(p.status).toBe('EXPIRED');
+    expect(p.rejectReason).toMatch(/banco|verificaci/i);
+  });
+});
+
+describe('datos del alumno para el antifraude', () => {
+  it('la compra pasa el nombre del perfil a la pasarela (partido en nombres y apellidos)', async () => {
+    const s = setup();
+    await s.useCase.execute(s.input({ payerName: 'Luis Alberto Ramos Ccoicca' }));
+    expect(s.gateway.lastRequest?.payer).toEqual({
+      firstName: 'Luis Alberto',
+      lastName: 'Ramos Ccoicca',
+    });
+  });
+
+  it('sin nombre en el token no se envía ningún dato del alumno y la compra sigue', async () => {
+    const s = setup();
+    const out = await s.useCase.execute(s.input());
+    expect(out.status).toBe(201);
+    expect(s.gateway.lastRequest?.payer).toBeUndefined();
+  });
+
+  it('el reenvío tras 3DS también lleva el nombre', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    await s.useCase.execute(s.input({ paymentToken: 'tok_3ds', payerName: 'Ana Quispe' }));
+    const payment = [...s.store.payments.values()][0]!;
+    const confirm = new ConfirmThreeDsUseCase({
+      uow: s.store,
+      reader: s.store,
+      gateway: s.gateway,
+      clock: s.clock,
+      logger: silentLogger,
+    });
+    await confirm.execute({
+      userId: USER,
+      paymentId: payment.id,
+      paymentToken: 'tok_3ds',
+      email: 'ana@example.com',
+      parameters3DS: { eci: '05' },
+      payerName: 'Ana Quispe',
+      requestId: 'r',
+    });
+    expect(s.gateway.lastRequest?.payer).toEqual({ firstName: 'Ana', lastName: 'Quispe' });
   });
 });
