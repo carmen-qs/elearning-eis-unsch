@@ -96,6 +96,16 @@ export class CulqiGateway implements PaymentGateway {
     };
   }
 
+  /** `antifraud_details`: nombre y apellidos del alumno (el CulqiPanel los muestra), teléfono y huella si existen. */
+  private antifraud(req: ChargeRequest): { antifraud_details?: Record<string, string> } {
+    const d: Record<string, string> = {};
+    if (req.payer?.firstName) d['first_name'] = req.payer.firstName;
+    if (req.payer?.lastName) d['last_name'] = req.payer.lastName;
+    if (req.payer?.phone) d['phone_number'] = req.payer.phone;
+    if (req.deviceId) d['device_finger_print_id'] = req.deviceId;
+    return Object.keys(d).length > 0 ? { antifraud_details: d } : {};
+  }
+
   async charge(req: ChargeRequest): Promise<ChargeResult> {
     if (
       !Number.isInteger(req.amountCents) ||
@@ -117,7 +127,7 @@ export class CulqiGateway implements PaymentGateway {
       metadata: { payment_id: req.reference },
       // Tras el 3DS el MISMO token se reenvía con lo que devolvió Culqi3DS (demos oficiales de Culqi).
       ...(req.authentication3DS ? { authentication_3DS: req.authentication3DS } : {}),
-      ...(req.deviceId ? { antifraud_details: { device_finger_print_id: req.deviceId } } : {}),
+      ...this.antifraud(req),
     });
     return this.toResult(status, json);
   }

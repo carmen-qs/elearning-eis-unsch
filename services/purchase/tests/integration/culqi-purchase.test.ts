@@ -68,6 +68,16 @@ const count = async (table: string) =>
   );
 
 describe('POST /purchases con CulqiGateway (Culqi simulado)', () => {
+  it('el cargo lleva el nombre del perfil en antifraud_details (el CulqiPanel muestra el nombre real)', async () => {
+    const s = await h.student('Luis Alberto Ramos Ccoicca');
+    expect((await buy(s.token)).status).toBe(201);
+    const charge = seen.find((c) => c.method === 'POST' && c.url.endsWith('/charges'));
+    expect(charge?.body?.['antifraud_details']).toEqual({
+      first_name: 'Luis Alberto',
+      last_name: 'Ramos Ccoicca',
+    });
+  });
+
   it('pago aprobado: un cargo, un pago PAID y una matrícula', async () => {
     const s = await h.student();
     const res = await buy(s.token);

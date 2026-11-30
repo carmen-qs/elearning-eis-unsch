@@ -30,6 +30,8 @@ export interface PurchaseRouteDeps {
 
 const userOf = (res: { locals: Record<string, unknown> }) =>
   (res.locals['auth'] as AuthContext).sub;
+const nameOf = (res: { locals: Record<string, unknown> }) =>
+  (res.locals['auth'] as AuthContext).name;
 const requestIdOf = (res: { locals: Record<string, unknown> }) =>
   String(res.locals['requestId'] ?? '');
 
@@ -70,6 +72,7 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
           email: body.email,
           couponCode: body.couponCode,
           deviceId: body.deviceId,
+          payerName: nameOf(res),
           idempotencyKey: headers.data['idempotency-key'],
           requestId: requestIdOf(res),
         });
@@ -113,6 +116,7 @@ export function purchaseRoutes(deps: PurchaseRouteDeps, guard: RequestHandler): 
           email: body.email,
           parameters3DS: body.parameters3DS,
           deviceId: body.deviceId,
+          payerName: nameOf(res),
           requestId: requestIdOf(res),
         });
         res.status(out.status).json(out.body);

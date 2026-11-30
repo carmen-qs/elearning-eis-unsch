@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { COUPON_MESSAGES, normalizeCouponCode } from '../../domain/coupon.js';
+import { splitFullName } from '../../domain/payer-name.js';
 import { applyDiscount } from '../../domain/pricing.js';
 import { DomainError } from '../../domain/errors.js';
 import {
@@ -40,6 +41,8 @@ export interface PurchaseInput {
   email: string;
   couponCode?: string | undefined;
   deviceId?: string | undefined;
+  /** Nombre completo del perfil (claim `name` del token); alimenta el antifraude de la pasarela. */
+  payerName?: string | undefined;
   idempotencyKey: string;
   requestId: string;
 }
@@ -298,6 +301,7 @@ export class PurchaseCourseUseCase {
         email: input.email,
         description: `Curso ${course.title}`.slice(0, 80),
         deviceId: input.deviceId,
+        payer: splitFullName(input.payerName) ?? undefined,
       });
     } catch (err) {
       if (err instanceof GatewayUnavailableError) {

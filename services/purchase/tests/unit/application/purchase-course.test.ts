@@ -456,3 +456,45 @@ describe('3DS (US5): el banco pide autenticación y el mismo token se reenvía c
     expect(p.rejectReason).toMatch(/banco|verificaci/i);
   });
 });
+
+describe('datos del alumno para el antifraude', () => {
+  it('la compra pasa el nombre del perfil a la pasarela (partido en nombres y apellidos)', async () => {
+    const s = setup();
+    await s.useCase.execute(s.input({ payerName: 'Luis Alberto Ramos Ccoicca' }));
+    expect(s.gateway.lastRequest?.payer).toEqual({
+      firstName: 'Luis Alberto',
+      lastName: 'Ramos Ccoicca',
+    });
+  });
+
+  it('sin nombre en el token no se envía ningún dato del alumno y la compra sigue', async () => {
+    const s = setup();
+    const out = await s.useCase.execute(s.input());
+    expect(out.status).toBe(201);
+    expect(s.gateway.lastRequest?.payer).toBeUndefined();
+  });
+
+  it('el reenvío tras 3DS también lleva el nombre', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    await s.useCase.execute(s.input({ paymentToken: 'tok_3ds', payerName: 'Ana Quispe' }));
+    const payment = [...s.store.payments.values()][0]!;
+    const confirm = new ConfirmThreeDsUseCase({
+      uow: s.store,
+      reader: s.store,
+      gateway: s.gateway,
+      clock: s.clock,
+      logger: silentLogger,
+    });
+    await confirm.execute({
+      userId: USER,
+      paymentId: payment.id,
+      paymentToken: 'tok_3ds',
+      email: 'ana@example.com',
+      parameters3DS: { eci: '05' },
+      payerName: 'Ana Quispe',
+      requestId: 'r',
+    });
+    expect(s.gateway.lastRequest?.payer).toEqual({ firstName: 'Ana', lastName: 'Quispe' });
+  });
+});

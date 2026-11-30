@@ -397,3 +397,39 @@ describe('CulqiGateway.charge con 3DS', () => {
     expect(body).not.toHaveProperty('antifraud_details');
   });
 });
+
+describe('CulqiGateway.charge: antifraud_details con los datos del alumno', () => {
+  const payer = { firstName: 'Luis Alberto', lastName: 'Ramos Ccoicca' };
+
+  it('envía first_name y last_name (y phone_number si existe) para que el CulqiPanel muestre el nombre real', async () => {
+    const f = fakeFetch(() => json(201, { id: 'chr_x' }));
+    await gateway(f.impl).charge({ ...req, payer: { ...payer, phone: '987654321' } });
+    expect(JSON.parse(f.calls[0]!.body!).antifraud_details).toEqual({
+      first_name: 'Luis Alberto',
+      last_name: 'Ramos Ccoicca',
+      phone_number: '987654321',
+    });
+  });
+
+  it('sin teléfono no envía phone_number; se combina con la huella del dispositivo', async () => {
+    const f = fakeFetch(() => json(201, { id: 'chr_x' }));
+    await gateway(f.impl).charge({ ...req, payer, deviceId: 'dev_1' });
+    expect(JSON.parse(f.calls[0]!.body!).antifraud_details).toEqual({
+      first_name: 'Luis Alberto',
+      last_name: 'Ramos Ccoicca',
+      device_finger_print_id: 'dev_1',
+    });
+  });
+
+  it('con un solo nombre envía solo first_name', async () => {
+    const f = fakeFetch(() => json(201, { id: 'chr_x' }));
+    await gateway(f.impl).charge({ ...req, payer: { firstName: 'Madonna' } });
+    expect(JSON.parse(f.calls[0]!.body!).antifraud_details).toEqual({ first_name: 'Madonna' });
+  });
+
+  it('sin datos del alumno no envía antifraud_details', async () => {
+    const f = fakeFetch(() => json(201, { id: 'chr_x' }));
+    await gateway(f.impl).charge(req);
+    expect(JSON.parse(f.calls[0]!.body!)).not.toHaveProperty('antifraud_details');
+  });
+});

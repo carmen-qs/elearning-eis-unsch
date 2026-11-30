@@ -26,6 +26,9 @@ export interface ChargeRequest {
   authentication3DS?: Record<string, unknown> | undefined;
   /** Huella del dispositivo (Culqi3DS) para antifraude; opcional. */
   deviceId?: string | undefined;
+  /** Datos del alumno para el antifraude (Culqi los muestra en el panel); opcionales. */
+  payer?:
+    { firstName: string; lastName?: string | undefined; phone?: string | undefined } | undefined;
 }
 
 export interface ChargeResult {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { splitFullName } from '../../domain/payer-name.js';
 import { DomainError } from '../../domain/errors.js';
 import {
   GatewayUnavailableError,
@@ -33,6 +34,7 @@ export interface ConfirmThreeDsInput {
   /** Lo que devolvió Culqi3DS en el navegador; se reenvía sin tocar. */
   parameters3DS: Record<string, unknown>;
   deviceId?: string | undefined;
+  payerName?: string | undefined;
   requestId: string;
 }
 
@@ -77,6 +79,7 @@ export class ConfirmThreeDsUseCase {
         description: `Curso ${payment.courseSlug}`.slice(0, 80),
         authentication3DS: i.parameters3DS,
         deviceId: i.deviceId,
+        payer: splitFullName(i.payerName) ?? undefined,
       });
     } catch (err) {
       if (err instanceof GatewayUnavailableError) {
