@@ -80,3 +80,29 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report
           retention-days: 7
+
+  images:
+    # Construye la imagen de producción de cada servicio (`pnpm deploy --prod`), arranca el contenedor
+    # con postgres, pgbouncer y redis, y comprueba que responde GET /health (la web, /ingresar).
+    # Detecta antes de desplegar dependencias de ejecución declaradas solo en devDependencies.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - auth
+          - catalog
+          - purchase
+          - progress
+          - certificate
+          - ai-assistant
+          - notification-worker
+          - web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Construir, arrancar y comprobar /health
+        run: infra/scripts/smoke-image.sh ${{ matrix.service }}

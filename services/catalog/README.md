@@ -57,7 +57,7 @@ repositorio.
 | `EDGE_MAX_AGE` / `EDGE_S_MAXAGE` / `EDGE_SWR`   | `30` / `60` / `120`      | `Cache-Control` de las rutas públicas (el tope de obsolescencia en el borde es `s-maxage + swr`) |
 | `CDN_PURGER`                                    | `log`                    | `log` (registra) o `noop`; el adaptador de Cloudflare queda fuera de esta versión                |
 | `CDN_PURGE_MODE`                                | `url`                    | `url` (plan gratuito) o `tag` (purga por `Cache-Tag`)                                            |
-| `ENROLLMENT_CHECKER` / `ALLOW_FAKE_ENROLLMENTS` | `redis` / `false`        | Inscripciones: Redis de desarrollo o memoria (en producción exige `ALLOW_FAKE_ENROLLMENTS=true`) |
+| `ENROLLMENT_CHECKER` / `ALLOW_FAKE_ENROLLMENTS` | `redis` / `false`        | Inscripciones: `projected` (valor normal, con purchase en marcha), `redis` (desarrollo sin purchase) o `fake` (pruebas; en producción exige `ALLOW_FAKE_ENROLLMENTS=true`). Compose y `.env.example` usan `projected` |
 
 ## Borde (Cloudflare): URLs canónicas y purga
 
