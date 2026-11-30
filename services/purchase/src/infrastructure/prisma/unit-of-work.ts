@@ -169,6 +169,13 @@ function paymentWriter(tx: Client): PaymentWriter {
                three_ds_required = ${threeDsRequired}, updated_at = now()
          WHERE id = ${id}::uuid AND status = 'PENDING'`;
     },
+    async findPendingThreeDs(userId, courseId) {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM purchase.payments
+         WHERE user_id = ${userId}::uuid AND course_id = ${courseId}::uuid
+           AND status = 'PENDING' AND three_ds_required = true`;
+      return rows[0]?.id ?? null;
+    },
     async claimThreeDs(id) {
       const n = await tx.$executeRaw`
         UPDATE purchase.payments SET three_ds_required = false, updated_at = now()

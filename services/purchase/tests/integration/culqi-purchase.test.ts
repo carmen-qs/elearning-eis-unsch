@@ -456,6 +456,25 @@ describe('3DS (US5) con Culqi simulado', () => {
     expect(await count('enrollments')).toBe(0);
   });
 
+  it('un 3DS abandonado no bloquea: un nuevo intento con otro token reemplaza al anterior', async () => {
+    chargeResponse = review;
+    const s = await h.student();
+    const first = await buy(s.token, randomUUID(), 'tkn_test_3ds');
+    expect(first.status).toBe(202);
+    chargeResponse = okCharge;
+    const retry = await buy(s.token, randomUUID(), 'tkn_test_nueva');
+    expect(retry.status).toBe(201);
+    const rows = await h.db.$queryRawUnsafe<Array<{ status: string }>>(
+      'SELECT status FROM purchase.payments ORDER BY created_at',
+    );
+    expect(rows.map((r) => r.status)).toEqual(['EXPIRED', 'PAID']);
+    expect(await count('enrollments')).toBe(1);
+    // El 3DS viejo ya no puede completarse ni cobrar.
+    const late = await confirm(s.token, first.body.purchase.id);
+    expect(late.status).toBe(409);
+    expect(chargePosts()).toHaveLength(2);
+  });
+
   it('un token de Yape no usa 3DS: se aprueba directo', async () => {
     const s = await h.student();
     expect((await buy(s.token, randomUUID(), 'ype_test_1')).status).toBe(201);

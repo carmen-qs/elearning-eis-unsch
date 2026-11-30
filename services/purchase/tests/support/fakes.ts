@@ -112,6 +112,14 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
             p.threeDsRequired = threeDs;
           }
         },
+        findPendingThreeDs: async (userId, courseId) =>
+          [...this.payments.values()].find(
+            (x) =>
+              x.userId === userId &&
+              x.courseId === courseId &&
+              x.status === 'PENDING' &&
+              x.threeDsRequired,
+          )?.id ?? null,
         claimThreeDs: async (id) => {
           const p = this.payments.get(id);
           if (!p || p.status !== 'PENDING' || !p.threeDsRequired) return false;

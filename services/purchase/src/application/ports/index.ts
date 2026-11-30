@@ -228,6 +228,8 @@ export interface PaymentWriter {
   markCouponReleased(id: string): Promise<void>;
   /** Pago aún PENDING: guarda el id del cargo (si se conoce) y si espera 3DS. */
   markCharge(id: string, chargeId: string | null, threeDsRequired: boolean): Promise<void>;
+  /** Id del pago PENDING de (usuario, curso) que espera 3DS (aún no se cobró), si existe. */
+  findPendingThreeDs(userId: string, courseId: string): Promise<string | null>;
   /** Reclama (una sola vez) la confirmación 3DS de un pago: `false` si ya no espera 3DS o ya la reclamó otro. */
   claimThreeDs(id: string): Promise<boolean>;
   /** Pendientes con más de `olderThan` de antigüedad, arrendados con `SKIP LOCKED`. */

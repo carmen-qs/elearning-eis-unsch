@@ -275,6 +275,57 @@ describe('CulqiGateway.resolveWebhook (aviso sin firma: se re-consulta)', () => 
     expect(f.calls[0]!.headers['Authorization']).toBe(`Bearer ${SK}`);
   });
 
+  it('un cargo denegado tal como lo devuelve Culqi (operacion_denegada + outcome.decline_code) se rechaza con mensaje en español', async () => {
+    const f = fakeFetch(() =>
+      json(200, {
+        object: 'charge',
+        id: 'chr_test_1',
+        paid: false,
+        outcome: {
+          type: 'operacion_denegada',
+          code: 'DNGE0015',
+          decline_code: 'insufficient_funds',
+          user_message: 'Su tarjeta no tiene fondos suficientes (texto de Culqi)',
+        },
+        metadata: { payment_id: req.reference },
+      }),
+    );
+    const r = await gateway(f.impl).resolveWebhook(event({ type: 'charge.creation.failed' }), {});
+    expect(r?.result.status).toBe('rejected');
+    expect(r?.result.reason).toMatch(/fondos/i);
+    expect(r?.result.reason).not.toMatch(/texto de Culqi/);
+  });
+
+  it('charge.creation.failed (forma real): el puntero llega como data.chargeId', async () => {
+    const f = fakeFetch(() =>
+      json(200, {
+        ...real,
+        outcome: { type: 'operacion_denegada', decline_code: 'insufficient_funds' },
+      }),
+    );
+    const body = event({
+      type: 'charge.creation.failed',
+      data: JSON.stringify({
+        object: 'error',
+        type: 'card_error',
+        chargeId: 'chr_test_1',
+        code: 'card_declined',
+        declineCode: 'insufficient_funds',
+        merchantMessage: 'detalle interno',
+        userMessage: 'texto de Culqi',
+      }),
+    });
+    const r = await gateway(f.impl).resolveWebhook(body, {});
+    expect(r?.reference).toBe(req.reference);
+    expect(r?.result.status).toBe('rejected');
+    expect(f.calls[0]!.url).toBe('https://api.culqi.test/v2/charges/chr_test_1');
+  });
+
+  it('un cargo exitoso con paid:false (capture nulo) sigue siendo aprobado: manda outcome.type', async () => {
+    const f = fakeFetch(() => json(200, { ...real, paid: false, capture: null }));
+    expect((await gateway(f.impl).resolveWebhook(event(), {}))?.result.status).toBe('approved');
+  });
+
   it('el estado sale de Culqi aunque el aviso diga "exitoso"', async () => {
     const rejected = fakeFetch(() =>
       json(200, { ...real, outcome: { type: 'rechazada' }, decline_code: 'insufficient_funds' }),

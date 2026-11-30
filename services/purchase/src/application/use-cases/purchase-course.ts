@@ -181,6 +181,18 @@ export class PurchaseCourseUseCase {
       const prior = await tx.payments.findByKey(input.userId, input.idempotencyKey);
       if (prior) return { kind: 'prior' as const, payment: prior };
 
+      // Un 3DS abandonado (el banco aún no cobró nada) no debe bloquear un nuevo intento: se reemplaza.
+      const stale = await tx.payments.findPendingThreeDs(input.userId, course.id);
+      if (stale) {
+        await settleRejectedInTx(
+          tx,
+          stale,
+          'EXPIRED',
+          'Se reemplazó por un nuevo intento de pago.',
+          now,
+        );
+      }
+
       let couponId: string | null = null;
       let amount = original;
       if (couponCode) {

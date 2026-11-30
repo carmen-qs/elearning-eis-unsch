@@ -419,6 +419,32 @@ describe('3DS (US5): el banco pide autenticación y el mismo token se reenvía c
     expect(s.store.enrollments.size).toBe(0);
   });
 
+  it('un nuevo intento reemplaza un 3DS abandonado (no se cobró) sin esperar 15 minutos', async () => {
+    const { s, payment } = await pending3ds();
+    s.store.addCoupon({ code: 'DIEZ', discountPct: 10 });
+    const retry = await s.useCase.execute(
+      s.input({ paymentToken: 'tok_ok', idempotencyKey: 'key-0002-abcd' }),
+    );
+    expect(retry.status).toBe(201);
+    const old = s.store.payments.get(payment.id)!;
+    expect(old.status).toBe('EXPIRED');
+    expect(old.rejectReason).toMatch(/nuevo intento|reemplaz/i);
+    expect(s.store.enrollments.size).toBe(1);
+    expect(s.gateway.chargeCalls).toBe(2);
+  });
+
+  it('un pago pendiente SIN 3DS (resultado desconocido) nunca se reemplaza: sigue siendo PURCHASE_PENDING', async () => {
+    const s = setup();
+    s.gateway.singleUseTokens = true;
+    expect((await s.useCase.execute(s.input({ paymentToken: 'tok_timeout' }))).status).toBe(202);
+    expect(
+      await code(
+        s.useCase.execute(s.input({ paymentToken: 'tok_ok', idempotencyKey: 'key-0002-abcd' })),
+      ),
+    ).toBe('PURCHASE_PENDING');
+    expect(s.gateway.chargeCalls).toBe(1);
+  });
+
   it('autenticación abandonada: a los 15 minutos el pago expira y se puede volver a intentar', async () => {
     const { s } = await pending3ds();
     s.clock.advance(14 * 60_000);

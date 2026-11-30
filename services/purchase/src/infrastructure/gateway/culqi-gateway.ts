@@ -84,7 +84,7 @@ export class CulqiGateway implements PaymentGateway {
       // Un cargo consultado trae su desenlace en `outcome.type`: solo la venta exitosa aprueba; un
       // desenlace desconocido no aprueba ni rechaza (se sigue esperando).
       const outcome = c.outcome?.type;
-      if (outcome === 'rechazada')
+      if (outcome === 'rechazada' || outcome === 'operacion_denegada')
         return { status: 'rejected', chargeId: c.id, reason: rejectionMessage(c) };
       if (outcome && outcome !== 'venta_exitosa') return { status: 'pending', chargeId: c.id };
       return { status: 'approved', chargeId: c.id };
@@ -178,7 +178,9 @@ export class CulqiGateway implements PaymentGateway {
         return null;
       }
     }
-    const chargeId = (data as { id?: unknown } | null)?.id;
+    // El cargo viene en `data.id` (cargo) o en `data.chargeId` (error de cargo denegado).
+    const d = data as { id?: unknown; chargeId?: unknown } | null;
+    const chargeId = d?.id ?? d?.chargeId;
     if (typeof chargeId !== 'string' || !/^chr_[A-Za-z0-9_]+$/.test(chargeId)) return null;
     if (await opts?.skip?.(evt.id)) return null;
 

@@ -38,7 +38,26 @@ export function createApp({
         const headers: Record<string, string | undefined> = {};
         for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v[0] : v;
         const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        await deps.resolve.handleWebhook(raw, headers);
+        const outcome = await deps.resolve.handleWebhook(raw, headers);
+        // Diagnóstico sin datos del cliente: solo el tipo y el id del aviso, y qué se hizo con él.
+        let meta: { type?: unknown; id?: unknown; dataKeys?: string[] } = {};
+        try {
+          const b = JSON.parse(raw.toString('utf8')) as {
+            type?: unknown;
+            id?: unknown;
+            data?: unknown;
+          };
+          let d: unknown = b.data;
+          if (typeof d === 'string') d = JSON.parse(d);
+          meta = {
+            type: b.type,
+            id: b.id,
+            dataKeys: d && typeof d === 'object' ? Object.keys(d as object).slice(0, 12) : [],
+          };
+        } catch {
+          /* cuerpo ilegible */
+        }
+        logger.info({ outcome, ...meta }, 'webhook: aviso recibido');
         res.json({ received: true });
       } catch (err) {
         if (err instanceof GatewayUnavailableError) {

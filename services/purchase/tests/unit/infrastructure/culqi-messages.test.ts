@@ -25,6 +25,7 @@ describe('rejectionMessage', () => {
     );
     expect(rejectionMessage({ code: 'expired_card' })).toMatch(/vencid/i);
     expect(rejectionMessage({ outcome: { code: 'incorrect_cvv' } })).toMatch(/seguridad|CVV/i);
+    expect(rejectionMessage({ outcome: { decline_code: 'expired_card' } })).toMatch(/vencid/i);
   });
 
   it('un código desconocido o ausente da un mensaje genérico sin detalles internos', () => {

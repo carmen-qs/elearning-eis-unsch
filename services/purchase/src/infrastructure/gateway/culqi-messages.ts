@@ -1,5 +1,5 @@
 /**
- * Mensajes en español para los rechazos de Culqi, por código. Se usa el código (`decline_code`, luego
+ * Mensajes en español para los rechazos de Culqi, por código. Se usa el código (`decline_code`, `outcome.decline_code`,
  * `code` y `outcome.code`) y no el texto de Culqi: ese texto puede venir en otro idioma o con detalles
  * internos (`merchant_message`) que no deben llegar a la persona que paga.
  */
@@ -23,14 +23,14 @@ const MESSAGES: Record<string, string> = {
 export interface CulqiErrorBody {
   decline_code?: string;
   code?: string;
-  outcome?: { code?: string; type?: string };
+  outcome?: { code?: string; type?: string; decline_code?: string };
   // Se aceptan pero nunca se muestran.
   user_message?: string;
   merchant_message?: string;
 }
 
 export function rejectionMessage(e: CulqiErrorBody): string {
-  for (const code of [e.decline_code, e.code, e.outcome?.code]) {
+  for (const code of [e.decline_code, e.outcome?.decline_code, e.code, e.outcome?.code]) {
     if (code && MESSAGES[code]) return MESSAGES[code];
   }
   return GENERIC_REJECTION;
