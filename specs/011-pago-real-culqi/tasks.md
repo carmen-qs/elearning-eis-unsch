@@ -1,5 +1,5 @@
 ---
-description: "Tareas de la feature Pago real con Culqi"
+description: 'Tareas de la feature Pago real con Culqi'
 ---
 
 # Tasks: Pago real con Culqi
@@ -90,21 +90,21 @@ Rutas relativas a la raíz. `purchase` = `services/purchase`.
 
 **Independent Test**: arrancar con cada valor; con `culqi` sin llaves falla sin imprimir valores.
 
-- [ ] T034 [P] [US7] Prueba e2e/humo en modo fake: ninguna llamada a `api.culqi.com` durante `pnpm --filter @eis/purchase test` y `pnpm --filter web test:e2e` (`purchase/tests/integration/helpers/harness.ts`, `apps/web/e2e/`).
+- [x] T034 [P] [US7] Prueba e2e/humo en modo fake: ninguna llamada a `api.culqi.com` durante `pnpm --filter @eis/purchase test` y `pnpm --filter web test:e2e` (`purchase/tests/integration/helpers/harness.ts`, `apps/web/e2e/`).
 - [x] T035 [P] [US7] ADR en `docs/adr/ADR-020-pago-real-culqi-sin-idempotencia-ni-firma.md`: sin idempotencia nativa y webhook sin firma ⇒ idempotencia propia y re-consulta; citar repo y archivo de las demos usadas para 3DS; añadir a ADR-017 una nota "ampliado por ADR-020".
 - [x] T036 [P] [US7] `purchase/README.md`: variables, uso con `cloudflared`, URL del webhook y paso a producción (solo cambiar llaves `pk_live_`/`sk_live_`, `NODE_ENV=production` y registrar el webhook con el dominio real); actualizar `infra/README.md` si aplica.
 
 ## Phase 10: Prueba real en sandbox y evidencias
 
-- [ ] T037 Reconstruir y levantar `purchase` y `web` con `PAYMENT_GATEWAY=culqi` (`.local-evidencias/dc.sh up -d --build purchase web`), comprobar `/health` y `GET /purchases/config`.
-- [ ] T038 Abrir el túnel (`cloudflared tunnel --url http://localhost:8080`) y dar al usuario la URL exacta para registrar en CulqiPanel → Desarrollo → Webhooks (`…/api/purchase/webhooks/payment`); esperar a que el usuario la registre.
-- [ ] T039 Ejecutar `quickstart.md` pasos 2–7 (aprobado, rechazado, Yape, 3DS, doble clic, webhook) con el navegador; guardar capturas (checkout, 3DS si aparece, éxito, curso matriculado) en `.local-evidencias/` (nunca en git).
-- [ ] T040 Validar en sandbox el listado de cargos de `lookup` (T022) y corregir `research.md` R4 con el resultado real.
+- [x] T037 Reconstruir y levantar `purchase` y `web` con `PAYMENT_GATEWAY=culqi` (`.local-evidencias/dc.sh up -d --build purchase web`), comprobar `/health` y `GET /purchases/config`.
+- [x] T038 Abrir el túnel (`cloudflared tunnel --url http://localhost:8080`) y dar al usuario la URL exacta para registrar en CulqiPanel → Desarrollo → Webhooks (`…/api/purchase/webhooks/payment`); esperar a que el usuario la registre.
+- [x] T039 Ejecutar `quickstart.md` pasos 2–7 (aprobado, rechazado, Yape, 3DS, doble clic, webhook) con el navegador; guardar capturas (checkout, 3DS si aparece, éxito, curso matriculado) en `.local-evidencias/` (nunca en git).
+- [x] T040 Validar en sandbox el listado de cargos de `lookup` (T022) y corregir `research.md` R4 con el resultado real.
 
 ## Phase 11: Polish
 
 - [x] T041 [P] `pnpm lint`, `pnpm typecheck`, `pnpm build` y cobertura ≥ 70 % en `application`/`domain` de `purchase`.
-- [ ] T042 Revisión de seguridad: ni llaves ni tokens en logs, respuestas ni commits (`git grep -nE "sk_(test|live)_|pk_(test|live)_"` debe salir vacío).
+- [x] T042 Revisión de seguridad: ni llaves ni tokens en logs, respuestas ni commits (`git grep -nE "sk_(test|live)_|pk_(test|live)_"` debe salir vacío).
 - [ ] T043 Commits en inglés con Conventional Commits (`feat(purchase): …`, `feat(web): …`, `docs: …`); sin push ni PR hasta que el usuario lo autorice.
 
 ## Dependencies & Execution Order

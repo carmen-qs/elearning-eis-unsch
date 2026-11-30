@@ -66,11 +66,16 @@ pruebas automáticas (ninguna llama a Culqi).
 - Un aviso falsificado no puede cambiar un pago: como mucho provoca una consulta a Culqi. Riesgo residual:
   inundar el endpoint con avisos falsos genera consultas; se mitiga en el despliegue (limitación de peticiones
   del borde, spec 012).
-- Abandonar el 3DS bloquea un nuevo intento del mismo curso durante hasta 15 minutos (un solo pago pendiente
-  por estudiante y curso).
-- **Por validar en el sandbox**: filtros exactos del listado de cargos, valores de `outcome.type` de un cargo
-  consultado, unidad de `totalAmount` de Culqi3DS y los códigos de rechazo reales (los mensajes caen en uno
-  genérico si el código no se conoce).
+- Un 3DS abandonado (el banco aún no cobró nada) se reemplaza al empezar un nuevo intento del mismo curso; un
+  pago pendiente sin 3DS (resultado desconocido) nunca se reemplaza: sigue bloqueando hasta que se concilie.
+- **Validado en el sandbox de integración (2026-11-30)**: el listado `GET /charges` acepta `amount`,
+  `creation_date_from`, `creation_date_to` y `limit` y devuelve `metadata.payment_id`; un cargo consultado trae
+  `outcome.type` (`venta_exitosa` aprueba; `operacion_denegada` rechaza, con `outcome.decline_code`); `paid` es
+  `false` aun en ventas exitosas (no se usa); `charge.creation.failed` entrega el cargo como `data.chargeId`
+  (no `data.id`); `Culqi3DS.settings.charge.totalAmount` funciona en céntimos; tarjetas 3DS de la documentación
+  (`4456 5300 0000 1005` sin challenge, `…1013` fallo de autenticación) con el correo `review@culqi.com`.
+  Los códigos de rechazo con mensaje propio son los de la documentación de tarjetas de prueba (`insufficient_funds`
+  se comprobó con Culqi real); cualquier otro cae en un mensaje genérico.
 
 ## Alternativas descartadas
 

@@ -38,18 +38,18 @@ Se reemplaza el adaptador parcial de Culqi (`culqi-gateway.ts`) por uno completo
 
 ## Constitution Check
 
-| Principio | Cumple | Nota |
-|---|---|---|
-| I Sin estado | ✅ | Todo estado en Postgres/Redis; el token y los eventos se registran en BD. |
-| II Hexagonal | ✅ | Culqi vive en `infrastructure/gateway`; el puerto crece sin filtrar tipos de Culqi al dominio; sigue el adaptador `fake`. |
-| III Spec primero | ✅ | Spec → plan → tareas → aprobación explícita del plan **antes de implementar**. |
-| IV Prueba primero | ✅ | Cada tarea de código parte de una prueba que falla; cobertura ≥ 70 % en application/domain. |
-| V Contratos primero | ✅ | `openapi.yaml` se actualiza antes del código (ver `contracts/`). |
-| VI Datos | ✅ | Migración versionada; acceso por PgBouncer; esquema propio. |
-| VII Seguridad | ✅ | Llaves por entorno, validadas al arrancar sin imprimir valores; webhook no confiable. |
-| VIII UX | ✅ | Textos en español, estados con `aria-live`, foco gestionado en el modal. |
-| IX Observabilidad | ✅ | Logs JSON con `requestId`/`paymentId`; nunca token ni llaves. |
-| X Simplicidad | ✅ | Sin SDK; sin órdenes; sin tablas de intentos. |
+| Principio           | Cumple | Nota                                                                                                                      |
+| ------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| I Sin estado        | ✅     | Todo estado en Postgres/Redis; el token y los eventos se registran en BD.                                                 |
+| II Hexagonal        | ✅     | Culqi vive en `infrastructure/gateway`; el puerto crece sin filtrar tipos de Culqi al dominio; sigue el adaptador `fake`. |
+| III Spec primero    | ✅     | Spec → plan → tareas → aprobación explícita del plan **antes de implementar**.                                            |
+| IV Prueba primero   | ✅     | Cada tarea de código parte de una prueba que falla; cobertura ≥ 70 % en application/domain.                               |
+| V Contratos primero | ✅     | `openapi.yaml` se actualiza antes del código (ver `contracts/`).                                                          |
+| VI Datos            | ✅     | Migración versionada; acceso por PgBouncer; esquema propio.                                                               |
+| VII Seguridad       | ✅     | Llaves por entorno, validadas al arrancar sin imprimir valores; webhook no confiable.                                     |
+| VIII UX             | ✅     | Textos en español, estados con `aria-live`, foco gestionado en el modal.                                                  |
+| IX Observabilidad   | ✅     | Logs JSON con `requestId`/`paymentId`; nunca token ni llaves.                                                             |
+| X Simplicidad       | ✅     | Sin SDK; sin órdenes; sin tablas de intentos.                                                                             |
 
 Sin violaciones; la sección de complejidad queda vacía. Re-evaluado tras el diseño: sin cambios.
 
@@ -109,12 +109,12 @@ infra/docker-compose.yml, .env.example             # CULQI_PUBLIC_KEY, ENV de la
 
 ## Riesgos y cómo se cubren
 
-| Riesgo | Mitigación |
-|---|---|
+| Riesgo                                      | Mitigación                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Listado de cargos sin filtro por referencia | Guardar `chr_` en cuanto se conoce; listado acotado; validar en sandbox; alarma si hay pendientes > 10 min. |
-| Detalle exacto de 3DS | Historia 5 aislada (P2); se confirma contra la documentación y el sandbox antes de implementarla. |
-| Avisos falsos o duplicados | Re-consulta obligatoria + deduplicación por `event.id`; pruebas con aviso inventado. |
-| Llave live por error | Validación de arranque; solo llaves `test` en esta fase. |
+| Detalle exacto de 3DS                       | Historia 5 aislada (P2); se confirma contra la documentación y el sandbox antes de implementarla.           |
+| Avisos falsos o duplicados                  | Re-consulta obligatoria + deduplicación por `event.id`; pruebas con aviso inventado.                        |
+| Llave live por error                        | Validación de arranque; solo llaves `test` en esta fase.                                                    |
 
 ## Complexity Tracking
 
