@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useReducer, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -55,6 +55,8 @@ export function Checkout({ course }: { course: CourseSummary }) {
     null,
   );
   const [gwError, setGwError] = useState('');
+  // Evita abrir dos formularios de Culqi con clics casi simultáneos (la carga del script es asíncrona).
+  const opening = useRef(false);
 
   useEffect(() => {
     if (user?.email) setEmail((e) => e || user.email);
@@ -193,20 +195,27 @@ export function Checkout({ course }: { course: CourseSummary }) {
     e.preventDefault();
     if (state.phase !== 'idle' && state.phase !== 'error') return; // doble clic: se ignora
     if (!gw?.publicKey || !validEmail()) return;
+    if (opening.current) return; // ya se está abriendo el formulario (clics casi simultáneos)
+    opening.current = true;
     setGwError('');
     try {
       await loadCulqiScript();
     } catch (err) {
+      opening.current = false;
       return setGwError(
         err instanceof Error ? err.message : 'No pudimos cargar el formulario de pago.',
       );
     }
-    const out = await openCulqiCheckout({
+    const result = openCulqiCheckout({
       publicKey: gw.publicKey,
       amountCents: quote?.amountCents ?? course.priceCents ?? 0,
       email,
       title: course.title.slice(0, 40),
     });
+    // El formulario ya se abrió (de forma síncrona): desde aquí lo cubre la página; si se cierra sin pagar
+    // se puede volver a abrir.
+    opening.current = false;
+    const out = await result;
     if (out.kind === 'error') return setGwError(out.message);
     // Un token nuevo es un intento nuevo: clave nueva (la base de datos impide cobrar dos veces).
     await submitToken(out.token, newKey());

@@ -114,6 +114,15 @@ describe('openCulqiCheckout', () => {
     expect((r as { message: string }).message).toMatch(/pago|tarjeta/i);
   });
 
+  it('si ya hay un formulario abierto, abrir otro cierra el anterior (nunca quedan dos apilados)', async () => {
+    const f = fakeCulqi(() => undefined); // nadie paga: queda abierto
+    void openCulqiCheckout({ ...base, ctor: f.ctor });
+    void openCulqiCheckout({ ...base, ctor: f.ctor });
+    expect(f.created).toHaveLength(2);
+    expect(f.created[0]!.close).toHaveBeenCalledOnce();
+    expect(f.created[1]!.close).not.toHaveBeenCalled();
+  });
+
   it('un callback sin token ni error (p. ej. una orden) se ignora y espera el siguiente', async () => {
     const f = fakeCulqi((i) => {
       i.culqi?.(); // evento sin token

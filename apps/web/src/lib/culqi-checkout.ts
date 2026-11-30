@@ -75,6 +75,9 @@ export interface OpenCheckoutInput {
   ctor?: CulqiCheckoutCtor | undefined;
 }
 
+/** Formulario abierto ahora mismo: se cierra antes de abrir otro (dos clics seguidos no apilan formularios). */
+let openInstance: CulqiCheckoutInstance | null = null;
+
 /**
  * Abre el formulario de Culqi (tarjeta y Yape) y resuelve con el id del token o con un error en
  * español. Si la persona cierra el formulario sin pagar no se resuelve nada: no hay estado colgado
@@ -101,6 +104,12 @@ export function openCulqiCheckout(input: OpenCheckoutInput): Promise<CulqiOutcom
         },
       },
     });
+    try {
+      openInstance?.close();
+    } catch {
+      /* ya estaba cerrado */
+    }
+    openInstance = checkout;
     checkout.culqi = () => {
       const id = checkout.token?.id;
       if (id) {
