@@ -64,3 +64,12 @@ real_ip_recursive off;
 ## purchase
 
 El gateway enruta `/api/purchase/` al servicio `purchase` (puerto 3003) con conexiones persistentes, igual que auth y catalog. Con el perfil `apps`, `PAYMENT_GATEWAY=fake` y `ALLOW_FAKE_GATEWAY=true` son los valores de desarrollo; para Culqi en modo integración define las llaves solo en tu `.env` local.
+
+## Prueba de humo de las imágenes
+
+`infra/scripts/smoke-image.sh <servicio>` construye la imagen de producción del servicio, la arranca
+con postgres, pgbouncer y redis, y comprueba que responde `GET /health` (la web, `/ingresar`). Usa un
+proyecto Compose propio (`eis-smoke-<servicio>`) y un entorno desechable, así que no toca los datos de
+desarrollo; apaga `pnpm infra:up` antes si chocan los puertos. En CI corre como el job `images`
+(uno por servicio) y detecta dependencias de ejecución declaradas solo en `devDependencies`, que la
+imagen (`pnpm deploy --prod`) no incluye.
