@@ -21,13 +21,16 @@ export class PrismaChunkRepository implements ChunkRepository {
 
   async transcriptOf(lessonId: string) {
     const r = await this.db.lessonTranscript.findUnique({ where: { lessonId } });
-    return r ? { courseId: r.courseId, sourceHash: r.sourceHash } : null;
+    return r
+      ? { courseId: r.courseId, sourceHash: r.sourceHash, embeddingModel: r.embeddingModel }
+      : null;
   }
 
   async replaceLesson(i: {
     lessonId: string;
     courseId: string;
     sourceHash: string;
+    embeddingModel: string;
     chunks: StoredChunk[];
     at: Date;
   }) {
@@ -41,11 +44,13 @@ export class PrismaChunkRepository implements ChunkRepository {
                     ${c.endSeconds}, ${c.text}, ${toVectorLiteral(c.embedding)}::vector)`;
         }
         await tx.$executeRaw`
-          INSERT INTO ai.lesson_transcripts (lesson_id, course_id, source_hash, chunk_count, ingested_at)
-          VALUES (${i.lessonId}::uuid, ${i.courseId}::uuid, ${i.sourceHash}, ${i.chunks.length}, ${i.at}::timestamptz)
+          INSERT INTO ai.lesson_transcripts (lesson_id, course_id, source_hash, chunk_count, ingested_at, embedding_model)
+          VALUES (${i.lessonId}::uuid, ${i.courseId}::uuid, ${i.sourceHash}, ${i.chunks.length}, ${i.at}::timestamptz,
+                  ${i.embeddingModel})
           ON CONFLICT (lesson_id) DO UPDATE
             SET course_id = EXCLUDED.course_id, source_hash = EXCLUDED.source_hash,
-                chunk_count = EXCLUDED.chunk_count, ingested_at = EXCLUDED.ingested_at`;
+                chunk_count = EXCLUDED.chunk_count, ingested_at = EXCLUDED.ingested_at,
+                embedding_model = EXCLUDED.embedding_model`;
       },
       { timeout: 60_000, maxWait: 10_000 },
     );

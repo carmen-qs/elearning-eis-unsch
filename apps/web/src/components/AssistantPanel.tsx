@@ -31,10 +31,18 @@ const useIsDesktop = () => {
 };
 
 /** Texto de una respuesta con las citas [mm:ss] convertidas en botones que mueven el video. */
-function Answer({ text, onSeek }: { text: string; onSeek: (s: number) => void }) {
+function Answer({
+  text,
+  onSeek,
+  allowed,
+}: {
+  text: string;
+  onSeek: (s: number) => void;
+  allowed?: number[];
+}) {
   return (
     <p className="whitespace-pre-line">
-      {splitCitations(text).map((seg, i) =>
+      {splitCitations(text, allowed).map((seg, i) =>
         seg.type === 'text' ? (
           <span key={i}>{seg.value}</span>
         ) : (
@@ -225,7 +233,13 @@ export function AssistantPanel({
               <div className="rounded-lg border border-[var(--line)] p-2">
                 <span className="sr-only">Asistente: </span>
                 {m.answer ? (
-                  <Answer text={m.answer} onSeek={onSeek} />
+                  <Answer
+                    text={m.answer}
+                    onSeek={onSeek}
+                    {...(m.status === 'done'
+                      ? { allowed: m.citations.map((c) => c.startSeconds) }
+                      : {})}
+                  />
                 ) : m.status === 'streaming' ? (
                   <p className="text-[var(--muted)]">Escribiendo…</p>
                 ) : null}

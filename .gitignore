@@ -16,3 +16,5 @@ services/catalog/src/infrastructure/prisma/generated/
 # Web: informes y resultados de Playwright
 apps/web/playwright-report/
 apps/web/test-results/
+
+*.tsbuildinfo

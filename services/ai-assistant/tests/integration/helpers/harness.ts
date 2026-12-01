@@ -43,6 +43,7 @@ export interface Harness {
   app: Express;
   config: Config;
   container: Container;
+  clock: { offsetMs: number; now(): Date };
   llm: FakeLlmProvider;
   captions: FakeCaptionsClient;
   videos: Map<string, { lessonId: string; courseId: string }>;
@@ -193,7 +194,10 @@ export async function startHarness(
   const captions = new FakeCaptionsClient();
   const videos = new Map<string, { lessonId: string; courseId: string }>();
   const owners = new Map<string, string>();
+  // Reloj del servicio con desfase controlable: las pruebas de vencimiento lo adelantan en vez de esperar.
+  const clock = { offsetMs: 0, now: () => new Date(Date.now() + clock.offsetMs) };
   const container = buildContainer(config, {
+    clock,
     jwks: createLocalJWKSet({ keys: [publicJwk] }),
     llm,
     captions,
@@ -227,6 +231,7 @@ export async function startHarness(
 
   return {
     app: createApp(container),
+    clock,
     config,
     container,
     llm,
