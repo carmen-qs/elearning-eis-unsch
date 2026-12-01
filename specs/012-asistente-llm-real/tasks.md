@@ -83,7 +83,7 @@ description: "Tareas de la feature Asistente IA con LLM real y embeddings reales
 - [x] T033 [P] `ai/README.md` e `infra/README.md`: variables, modos de LLM (real/simulador/falso), cómo re-ingestar, volumen del modelo, límites de Groq (429) y cómo comprobar la llave sin imprimirla.
 - [x] T034 [P] `pnpm lint`, `pnpm typecheck`, `pnpm build` y cobertura ≥ 70 % en `application`/`domain` de `ai`.
 - [x] T035 Revisión de seguridad: `git grep` de patrones de llave (`gsk_`) sin imprimir coincidencias; ni llaves, ni preguntas, ni datos de `.local-evidencias/` en el commit.
-- [ ] T036 Commits en inglés con Conventional Commits (`feat(ai-assistant): …`, `chore(infra): …`, `docs: …`); sin push ni PR hasta que el usuario lo autorice.
+- [x] T036 Commits en inglés con Conventional Commits (`feat(ai-assistant): …`, `chore(infra): …`, `docs: …`); sin push ni PR hasta que el usuario lo autorice.
 
 ## Dependencies & Execution Order
 
