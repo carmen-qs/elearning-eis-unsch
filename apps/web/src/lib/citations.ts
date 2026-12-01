@@ -1,7 +1,7 @@
 export type Segment =
   { type: 'text'; value: string } | { type: 'cite'; label: string; seconds: number };
 
-const CITE = /\[(\d{1,3}):([0-5]\d)\]/g;
+const CITE = /[[【](\d{1,3}):([0-5]\d)[\]】]/g;
 
 /** Parte la respuesta del asistente en texto y citas `[mm:ss]` (clicables). */
 export function splitCitations(text: string, allowed?: number[]): Segment[] {

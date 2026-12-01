@@ -5,8 +5,8 @@ export interface VerifiedCitation {
   label: string;
 }
 
-/** `[mm:ss]` con minutos de 1 a 3 cifras y segundos 00-59 (igual que la interfaz). */
-const CITE = /\[(\d{1,3}):([0-5]\d)\]/g;
+/** `[mm:ss]` (o `【mm:ss】`, que usan algunos modelos) con minutos de 1 a 3 cifras y segundos 00-59 (igual que la interfaz). */
+const CITE = /[[【](\d{1,3}):([0-5]\d)[\]】]/g;
 
 /** Segundos de las referencias `[mm:ss]` de un texto, sin duplicados y en orden de aparición. */
 export function citedSeconds(text: string): number[] {

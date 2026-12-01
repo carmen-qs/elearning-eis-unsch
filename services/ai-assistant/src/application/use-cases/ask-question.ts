@@ -4,6 +4,7 @@ import { DomainError } from '../../domain/errors.js';
 import {
   MAX_QUESTION_CHARS,
   NOT_COVERED_MESSAGE,
+  isNotCovered,
   UNAVAILABLE_MESSAGE,
   buildPrompt,
   normalizeQuestion,
@@ -212,7 +213,8 @@ export class AskQuestionUseCase {
       // Si el cliente se desconectó (o ya terminó), se corta la llamada al proveedor.
       controller.abort();
     }
-    const citations = verifiedCitations(answer, relevant);
+    // Un «no se trató» no cita nada, aunque se hayan recuperado fragmentos poco relacionados.
+    const citations = isNotCovered(answer) ? [] : verifiedCitations(answer, relevant);
     const chunkIds = relevant.map((c) => c.id);
     await cache.set(key, { answer, citations, chunkIds }).catch(() => undefined);
     await save(answer, chunkIds, false);

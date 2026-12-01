@@ -92,6 +92,29 @@ describe('AskQuestionUseCase', () => {
     expect(done.citations.map((c) => c.startSeconds)).toEqual([65]);
   });
 
+  it('si el LLM responde «no se trató», la respuesta no lleva citas (aunque se recuperaron fragmentos)', async () => {
+    const s = await askSetup();
+    s.llm.reply = NOT_COVERED_MESSAGE;
+    const events = await collect(
+      await s.ask.prepare({
+        userId: s.userId,
+        lessonId: s.lessonId,
+        question: '¿Cómo funciona quicksort con el pivote?',
+      }),
+    );
+    expect(text(events)).toBe(NOT_COVERED_MESSAGE);
+    expect(events.at(-1)).toMatchObject({ type: 'done', citations: [], cached: false });
+    // La respuesta guardada para la caché tampoco trae citas.
+    const again = await collect(
+      await s.ask.prepare({
+        userId: s.userId,
+        lessonId: s.lessonId,
+        question: '¿Cómo funciona quicksort con el pivote?',
+      }),
+    );
+    expect(again.at(-1)).toMatchObject({ citations: [], cached: true });
+  });
+
   it('la clave de caché incluye el modelo de lenguaje y el de embeddings: otro modelo no reutiliza respuestas', async () => {
     const s = await askSetup();
     const ask = (uc: AskQuestionUseCase) =>

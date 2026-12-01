@@ -77,6 +77,13 @@ describe('splitCitations', () => {
     // lista vacía: ninguna es válida
     expect(splitCitations('[02:05]', [])).toEqual([{ type: 'text', value: '[02:05]' }]);
   });
+  it('también reconoce 【mm:ss】, los corchetes que usan algunos modelos', () => {
+    expect(splitCitations('Según la clase【02:05】.')).toEqual([
+      { type: 'text', value: 'Según la clase' },
+      { type: 'cite', label: '02:05', seconds: 125 },
+      { type: 'text', value: '.' },
+    ]);
+  });
   it('minutos largos, sin citas y falsos positivos', () => {
     expect(splitCitations('[62:05]')).toEqual([{ type: 'cite', label: '62:05', seconds: 3725 }]);
     expect(splitCitations('sin citas')).toEqual([{ type: 'text', value: 'sin citas' }]);
