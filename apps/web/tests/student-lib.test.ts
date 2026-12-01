@@ -66,6 +66,17 @@ describe('splitCitations', () => {
       { type: 'text', value: '.' },
     ]);
   });
+  it('con una lista de minutos válidos, solo esos se enlazan; el resto queda como texto', () => {
+    expect(splitCitations('Dice [02:05] y también [59:59].', [125])).toEqual([
+      { type: 'text', value: 'Dice ' },
+      { type: 'cite', label: '02:05', seconds: 125 },
+      { type: 'text', value: ' y también [59:59].' },
+    ]);
+    // sin lista (la respuesta aún llega) se enlazan todas
+    expect(splitCitations('[59:59]')).toEqual([{ type: 'cite', label: '59:59', seconds: 3599 }]);
+    // lista vacía: ninguna es válida
+    expect(splitCitations('[02:05]', [])).toEqual([{ type: 'text', value: '[02:05]' }]);
+  });
   it('minutos largos, sin citas y falsos positivos', () => {
     expect(splitCitations('[62:05]')).toEqual([{ type: 'cite', label: '62:05', seconds: 3725 }]);
     expect(splitCitations('sin citas')).toEqual([{ type: 'text', value: 'sin citas' }]);
