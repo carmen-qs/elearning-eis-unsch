@@ -39,3 +39,15 @@ pnpm --filter @eis/ai-assistant test              # unitarias (domain y applicat
 pnpm --filter @eis/ai-assistant test:coverage
 pnpm --filter @eis/ai-assistant test:integration  # Testcontainers: PostgreSQL con pgvector y Redis reales
 ```
+
+## Modos de LLM y operación
+
+- **Real**: `LLM_PROVIDER=openai` con `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY` (p. ej. Groq). Exige base y modelo.
+  Un 404 del proveedor suele indicar un modelo retirado: consulta `GET {LLM_BASE_URL}/models`.
+- **Simulador**: `docker compose --profile apps --profile llm-stub up -d` con `LLM_BASE_URL=http://llm-stub:4010`.
+- **Falso**: `LLM_PROVIDER=fake` (pruebas).
+- **Re-ingesta**: al cambiar `EMBEDDING_MODEL` (o el proveedor de embeddings) la siguiente ingesta recalcula la
+  clase; repetirla sin cambios devuelve `unchanged`.
+- **Modelo de embeddings**: volumen `models` en `/models` (`EMBEDDING_CACHE_DIR`); no se descarga al recrear.
+- **Límites**: Groq responde 429 al exceder su cuota; el chat muestra el mensaje de indisponibilidad.
+- **Verificar la llave sin imprimirla**: dentro del contenedor, mostrar solo prefijo y longitud de `LLM_API_KEY`.

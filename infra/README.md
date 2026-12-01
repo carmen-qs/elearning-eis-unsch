@@ -73,3 +73,8 @@ proyecto Compose propio (`eis-smoke-<servicio>`) y un entorno desechable, así q
 desarrollo; apaga `pnpm infra:up` antes si chocan los puertos. En CI corre como el job `images`
 (uno por servicio) y detecta dependencias de ejecución declaradas solo en `devDependencies`, que la
 imagen (`pnpm deploy --prod`) no incluye.
+
+## Asistente IA: LLM simulado y modelo persistente
+
+`llm-stub` (perfil opcional) es un LLM simulado compatible con OpenAI para pruebas locales; no se inicia con
+un LLM real. El volumen `models` conserva el modelo de embeddings (`/models`) al recrear `ai-assistant`.

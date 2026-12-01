@@ -243,7 +243,8 @@ services:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-Xenova/multilingual-e5-small}
-      EMBEDDING_CACHE_DIR: ${EMBEDDING_CACHE_DIR:-/tmp/models}
+      # Caché del modelo de embeddings: volumen `models` (no se vuelve a descargar al recrear el contenedor)
+      EMBEDDING_CACHE_DIR: ${EMBEDDING_CACHE_DIR:-/models}
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -253,6 +254,8 @@ services:
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_WEBHOOK_SECRET: ${CLOUDFLARE_WEBHOOK_SECRET:-}
       ALLOW_FAKE_AI: ${ALLOW_FAKE_AI:-true}
+    volumes:
+      - models:/models
     healthcheck:
       test:
         - CMD
@@ -263,6 +266,18 @@ services:
       timeout: 3s
       retries: 6
       start_period: 30s
+
+  # LLM simulado compatible con OpenAI: SOLO bajo petición (`--profile llm-stub`). Con un LLM real
+  # (LLM_PROVIDER=openai y LLM_BASE_URL de un proveedor) no se inicia. Para usarlo:
+  #   LLM_PROVIDER=openai LLM_BASE_URL=http://llm-stub:4010 LLM_MODEL=demo-es docker compose --profile apps --profile llm-stub up -d
+  llm-stub:
+    image: node:22-slim
+    profiles: [llm-stub]
+    command: ['node', '/stub/server.mjs']
+    volumes:
+      - ./llm-stub/server.mjs:/stub/server.mjs:ro
+    mem_limit: 64m
+    restart: unless-stopped
 
   notification-worker:
     <<: *app
@@ -302,3 +317,4 @@ services:
 
 volumes:
   pgdata:
+  models:
