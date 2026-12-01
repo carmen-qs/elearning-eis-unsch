@@ -66,7 +66,13 @@ Qué: el estudiante paga con tarjeta o Yape mediante el Checkout Custom de Culqi
 
 Técnico: adaptador de Culqi detrás de `PaymentGateway` (`PAYMENT_GATEWAY=culqi|fake`), idempotencia propia porque Culqi no la ofrece (Redis + índices únicos + token de un solo uso), webhook sin firma que se re-consulta contra la API de Culqi, ADR-020. Spec: `specs/011-pago-real-culqi/`.
 
+### 012 Asistente IA con LLM real y embeddings reales (`services/ai-assistant`)
+
+Qué: el chat lateral responde con un LLM real (Groq, API compatible con OpenAI) y embeddings locales reales (`multilingual-e5-small`): fiel a lo dicho en la clase con cita del minuto, honesto cuando el tema no se trató o es ajeno al curso, y sin romperse cuando el proveedor limita (429).
+
+Técnico: modelo de embeddings registrado por clase para re-ingestar al cambiarlo, caché de respuestas ligada a los modelos, citas verificadas, simulador de LLM solo como perfil opcional de compose, volumen para la caché del modelo, ADR-021. Spec: `specs/012-asistente-llm-real/`.
+
 ## Fuera de la ejecución autónoma
 
-- 012 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
-- 013 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 012.
+- 013 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
+- 014 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 013.
