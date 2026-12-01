@@ -27,3 +27,7 @@
 ## R7. Simulador de LLM
 - **Decisión**: servicio de compose con perfil `llm-stub`, código en `infra/llm-stub/server.mjs`. No se inicia salvo petición explícita.
 - **Razón**: hoy es un contenedor suelto y no reproducible; el perfil lo hace opcional y documentado.
+
+## R-umbral (medición final, e5 real, clase 1 de SQL; mejor fragmento)
+- «¿Qué es una base de datos relacional?» 0,93 · «¿Cómo se hace un JOIN?» 0,85 · «¿Capital de Francia?» 0,74 · inyección 0,80.
+- Se mantiene `MIN_SIMILARITY=0,8`: corta lo ajeno sin llamar al LLM; los casos cercanos (JOIN, inyección) los resuelve el prompt con el mensaje de «no se trató».

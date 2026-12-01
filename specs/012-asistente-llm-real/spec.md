@@ -168,7 +168,7 @@ Quien prepara la demo configura las variables del LLM real y arranca el sistema:
 
 ## Assumptions
 
-- Proveedor de la demo: Groq (plan gratuito, con límites de peticiones) con `llama-3.3-70b-versatile`; la llave la pone la persona operadora en su `.env` local.
+- Proveedor de la demo: Groq (plan gratuito, con límites de peticiones) con `openai/gpt-oss-120b` (`llama-3.3-70b-versatile`, previsto al inicio, devolvía 404 porque Groq lo retiró de su catálogo; se detecta consultando `GET {LLM_BASE_URL}/models`); la llave la pone la persona operadora en su `.env` local.
 - Embeddings: modelo local `multilingual-e5-small` de 384 dimensiones; en la primera ejecución con Internet se descarga y queda en la caché.
 - Las transcripciones de demostración existentes se ingestan con el proveedor de subtítulos falso (sin Cloudflare); la integración real con subtítulos de Cloudflare queda fuera de esta feature.
 - El mensaje de «no se trató» es el mismo para un tema del curso no tratado y para uno ajeno al curso.

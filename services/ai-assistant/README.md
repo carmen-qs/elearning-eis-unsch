@@ -44,6 +44,8 @@ pnpm --filter @eis/ai-assistant test:integration  # Testcontainers: PostgreSQL c
 
 - **Real**: `LLM_PROVIDER=openai` con `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY` (p. ej. Groq). Exige base y modelo.
   Un 404 del proveedor suele indicar un modelo retirado: consulta `GET {LLM_BASE_URL}/models`.
+  Ejemplo: `llama-3.3-70b-versatile` dejó de responder (404) porque Groq lo retiró de su catálogo; la demo usa
+  `openai/gpt-oss-120b`.
 - **Simulador**: `docker compose --profile apps --profile llm-stub up -d` con `LLM_BASE_URL=http://llm-stub:4010`.
 - **Falso**: `LLM_PROVIDER=fake` (pruebas).
 - **Re-ingesta**: al cambiar `EMBEDDING_MODEL` (o el proveedor de embeddings) la siguiente ingesta recalcula la
