@@ -362,6 +362,22 @@ describe('límite y resiliencia (US2)', () => {
     expect(parseSse((await chat(s, lessonId, 'quicksort pivote')).text).at(-1)?.event).toBe('done');
   });
 
+  it('T015: con el proveedor limitando (429) el chat responde 200 con el aviso y, al recuperarse, funciona', async () => {
+    const { lessonId, courseId } = await lesson();
+    const s = await h.student();
+    await enroll(s, courseId);
+    h.llm.mode = 'rate-limit';
+    const res = await chat(s, lessonId, 'quicksort pivote');
+    expect(res.status).toBe(200);
+    expect(parseSse(res.text).at(-1)).toMatchObject({
+      event: 'error',
+      data: { code: 'ASSISTANT_UNAVAILABLE' },
+    });
+    expect((await request(h.app).get('/health')).status).toBe(200);
+    h.llm.mode = 'ok';
+    expect(parseSse((await chat(s, lessonId, 'quicksort pivote')).text).at(-1)?.event).toBe('done');
+  });
+
   it('un LLM que no responde se corta por tiempo agotado', async () => {
     const { lessonId, courseId } = await lesson();
     const s = await h.student();

@@ -182,7 +182,14 @@ describe('AskQuestionUseCase', () => {
   });
 
   it('el fallo, la respuesta vacía o el tiempo agotado del LLM salen como evento de error y no se cachean', async () => {
-    for (const mode of ['fail', 'empty', 'hang', 'fail-midway'] as const) {
+    for (const mode of [
+      'fail',
+      'empty',
+      'hang',
+      'fail-midway',
+      'rate-limit',
+      'server-error',
+    ] as const) {
       const s = await askSetup();
       s.llm.mode = mode;
       const events = await collect(

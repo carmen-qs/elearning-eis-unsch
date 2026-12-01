@@ -10,7 +10,10 @@ import {
   EMBEDDING_DIMENSIONS,
   FakeEmbeddingProvider,
 } from '../../../src/infrastructure/ai/fake-embeddings.js';
-import { OpenAiCompatibleProvider } from '../../../src/infrastructure/ai/openai-compatible-llm.js';
+import {
+  LlmProviderError,
+  OpenAiCompatibleProvider,
+} from '../../../src/infrastructure/ai/openai-compatible-llm.js';
 import { loadConfig } from '../../../src/infrastructure/config.js';
 import { toVectorLiteral } from '../../../src/infrastructure/prisma/repositories.js';
 
@@ -40,7 +43,7 @@ describe('FakeEmbeddingProvider', () => {
 describe('OpenAiCompatibleProvider y Cloudflare (servidores HTTP simulados, sin credenciales reales)', () => {
   let server: Server;
   let base: string;
-  let mode: 'ok' | 'error' | 'hang' | 'captions' | 'nocaptions' | 'cferror' = 'ok';
+  let mode: 'ok' | 'error' | 'rate' | 'hang' | 'captions' | 'nocaptions' | 'cferror' = 'ok';
   let lastAuth = '';
   let lastBody: Record<string, unknown> = {};
 
@@ -59,6 +62,8 @@ describe('OpenAiCompatibleProvider y Cloudflare (servidores HTTP simulados, sin 
         }
         lastBody = JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown>;
         if (mode === 'error') return void res.writeHead(503).end();
+        if (mode === 'rate')
+          return void res.writeHead(429).end('{"error":"cuota agotada para clave-de-prueba"}');
         if (mode === 'hang') return;
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         const send = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
@@ -105,6 +110,21 @@ describe('OpenAiCompatibleProvider y Cloudflare (servidores HTTP simulados, sin 
     await expect(
       collect(llm().stream({ system: 'S', user: 'U', signal: AbortSignal.timeout(150) })),
     ).rejects.toThrow();
+  });
+  it('un 429 o un 5xx lanzan LlmProviderError con el código de estado y sin filtrar cuerpo ni llave', async () => {
+    for (const [m, status] of [
+      ['rate', 429],
+      ['error', 503],
+    ] as const) {
+      mode = m;
+      const err = await collect(
+        llm().stream({ system: 'S', user: 'U', signal: AbortSignal.timeout(2000) }),
+      ).catch((e: unknown) => e);
+      expect(err, m).toBeInstanceOf(LlmProviderError);
+      expect((err as LlmProviderError).status).toBe(status);
+      expect((err as Error).message).not.toContain('clave-de-prueba');
+      expect((err as Error).message).not.toContain('cuota');
+    }
   });
   it('Cloudflare: VTT, 404 = pendiente, error = lanza', async () => {
     const cf = new CloudflareCaptionsClient({

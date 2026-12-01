@@ -7,6 +7,14 @@ export interface OpenAiCompatibleOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** Fallo del proveedor de IA: solo el código de estado; nunca el cuerpo ni la llave. */
+export class LlmProviderError extends Error {
+  constructor(readonly status: number) {
+    super(`El proveedor de IA respondió ${status}`);
+    this.name = 'LlmProviderError';
+  }
+}
+
 /**
  * Cualquier proveedor con la API de chat compatible con OpenAI (`POST {base}/chat/completions` con
  * `stream: true`): servicios gratuitos o locales sin cambiar código. La llave viene de variables de
@@ -38,7 +46,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       }),
       signal: req.signal,
     });
-    if (!res.ok || !res.body) throw new Error(`El proveedor de IA respondió ${res.status}`);
+    if (!res.ok || !res.body) throw new LlmProviderError(res.status);
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

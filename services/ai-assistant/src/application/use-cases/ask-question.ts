@@ -203,7 +203,7 @@ export class AskQuestionUseCase {
     } catch (err) {
       this.d.breaker.failure();
       this.d.logger.warn(
-        { err: controller.signal.aborted ? 'tiempo agotado' : String(err) },
+        { err: controller.signal.aborted ? 'tiempo agotado' : String(err), model: this.d.modelTag },
         'asistente: falló el LLM',
       );
       yield unavailable();
