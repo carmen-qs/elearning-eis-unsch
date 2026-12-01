@@ -6,6 +6,8 @@ import type { LlmProvider, LlmRequest } from '../../application/ports/index.js';
  */
 export class FakeLlmProvider implements LlmProvider {
   mode: 'ok' | 'fail' | 'empty' | 'hang' | 'fail-midway' = 'ok';
+  /** Pruebas: si se define, es la respuesta que se emite palabra por palabra. */
+  reply: string | undefined;
   calls = 0;
   lastRequest: LlmRequest | undefined;
 
@@ -20,9 +22,11 @@ export class FakeLlmProvider implements LlmProvider {
     }
     if (this.mode === 'empty') return;
     const first = /\[(\d{2,}:\d{2})-[^\]]+\] ([^\n]*)/.exec(req.user);
-    const answer = first
-      ? `Según la clase, ${first[2]?.slice(0, 120)} [${first[1]}].`
-      : 'Sin contexto.';
+    const answer = this.reply
+      ? this.reply
+      : first
+        ? `Según la clase, ${first[2]?.slice(0, 120)} [${first[1]}].`
+        : 'Sin contexto.';
     for (const word of answer.split(/(?<=\s)/)) {
       yield word;
       if (this.mode === 'fail-midway' && word.length > 3)

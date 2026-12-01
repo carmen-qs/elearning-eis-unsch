@@ -52,7 +52,12 @@ export class IngestTranscriptUseCase {
     if (vtt === null) return 'pending';
     const sourceHash = createHash('sha256').update(vtt).digest('hex');
     const existing = await this.d.chunks.transcriptOf(input.lessonId);
-    if (existing?.sourceHash === sourceHash && existing.courseId === input.courseId)
+    // `unchanged` solo si no cambió el texto, el curso NI el modelo de embeddings (spec 012, FR-007).
+    if (
+      existing?.sourceHash === sourceHash &&
+      existing.courseId === input.courseId &&
+      existing.embeddingModel === this.d.embeddings.modelId
+    )
       return 'unchanged';
 
     const chunks = chunkCues(parseVtt(vtt));
@@ -72,6 +77,7 @@ export class IngestTranscriptUseCase {
       lessonId: input.lessonId,
       courseId: input.courseId,
       sourceHash,
+      embeddingModel: this.d.embeddings.modelId,
       chunks: stored,
       at: this.d.clock.now(),
     });

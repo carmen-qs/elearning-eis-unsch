@@ -45,6 +45,39 @@ const answerOf = (events: Sse[]) =>
     .map((e) => e.data['text'])
     .join('');
 
+describe('registro del modelo de embeddings (spec 012)', () => {
+  const ingest = async (uid: string) =>
+    (
+      await request(h.app)
+        .post('/internal/ingest')
+        .set('X-Internal-Token', TOKEN)
+        .send({ videoUid: uid })
+    ).body.status as string;
+  const modelOf = async (lessonId: string) =>
+    (
+      await h.db.$queryRawUnsafe<Array<{ embedding_model: string | null }>>(
+        `SELECT embedding_model FROM ai.lesson_transcripts WHERE lesson_id = '${lessonId}'::uuid`,
+      )
+    )[0]?.embedding_model;
+
+  it('guarda el modelo, no recalcula con el mismo y sí recalcula si cambia o falta', async () => {
+    const { lessonId, uid } = await lesson();
+    expect(await modelOf(lessonId)).toBe('fake-fnv-384');
+    expect(await ingest(uid)).toBe('unchanged');
+    await h.db.$executeRawUnsafe(
+      `UPDATE ai.lesson_transcripts SET embedding_model = 'modelo-anterior' WHERE lesson_id = '${lessonId}'::uuid`,
+    );
+    expect(await ingest(uid)).toBe('ingested');
+    expect(await modelOf(lessonId)).toBe('fake-fnv-384');
+    await h.db.$executeRawUnsafe(
+      `UPDATE ai.lesson_transcripts SET embedding_model = NULL WHERE lesson_id = '${lessonId}'::uuid`,
+    );
+    expect(await ingest(uid)).toBe('ingested');
+    expect(await modelOf(lessonId)).toBe('fake-fnv-384');
+    expect(await ingest(uid)).toBe('unchanged');
+  });
+});
+
 /** Ingiere una clase por el endpoint interno y devuelve sus ids. */
 async function lesson(vtt = VTT) {
   const lessonId = randomUUID();

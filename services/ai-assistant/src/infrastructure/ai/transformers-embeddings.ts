@@ -20,7 +20,12 @@ export interface TransformersOptions {
 export class TransformersEmbeddingProvider implements EmbeddingProvider {
   private extractor: Promise<Extractor> | undefined;
 
-  constructor(private readonly o: TransformersOptions) {}
+  /** Incluye la cuantización: cambiarla cambia los vectores y exige re-ingestar. */
+  readonly modelId: string;
+
+  constructor(private readonly o: TransformersOptions) {
+    this.modelId = `${o.model}:q8`;
+  }
 
   private load(): Promise<Extractor> {
     this.extractor ??= (async () => {

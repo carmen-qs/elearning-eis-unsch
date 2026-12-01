@@ -7,6 +7,7 @@ import {
 } from '../../../src/domain/prompt.js';
 import { formatMmSs } from '../../../src/domain/time.js';
 import { chunkCues, parseVtt } from '../../../src/domain/transcript.js';
+import { citedSeconds, verifiedCitations } from '../../../src/domain/citations.js';
 import { hasAccess } from '../../../src/domain/access.js';
 import { VTT } from '../../support/fakes.js';
 
@@ -108,5 +109,46 @@ describe('hasAccess', () => {
     expect(hasAccess(null, now)).toBe(true);
     expect(hasAccess(new Date('2026-12-02T00:00:00Z'), now)).toBe(true);
     expect(hasAccess(now, now)).toBe(false);
+  });
+});
+
+describe('citas [mm:ss] verificadas contra los fragmentos usados (FR-003)', () => {
+  const chunks = [{ startSeconds: 0 }, { startSeconds: 125 }, { startSeconds: 3725 }];
+
+  it('extrae las referencias mm:ss (minutos de hasta tres cifras), sin duplicados y en orden', () => {
+    expect(citedSeconds('Según [02:05] y luego [00:00]; otra vez [02:05] y [62:05].')).toEqual([
+      125, 0, 3725,
+    ]);
+  });
+
+  it.each(['[2:5]', '[02:60]', '[ab:cd]', '02:05', '(02:05)', '[02:05', '[1234:00]'])(
+    'ignora formatos inválidos (%s)',
+    (t) => {
+      expect(citedSeconds(`texto ${t} fin`)).toEqual([]);
+    },
+  );
+
+  it('devuelve solo los fragmentos usados cuyo inicio aparece citado, con su etiqueta', () => {
+    expect(verifiedCitations('Dice [02:05] y también [00:00].', chunks)).toEqual([
+      { startSeconds: 125, label: '02:05' },
+      { startSeconds: 0, label: '00:00' },
+    ]);
+  });
+
+  it('descarta un minuto inventado que no es de ningún fragmento usado', () => {
+    expect(verifiedCitations('Dice [02:05] y [09:99] y [07:00].', chunks)).toEqual([
+      { startSeconds: 125, label: '02:05' },
+    ]);
+  });
+
+  it('si el modelo no citó ningún minuto válido, devuelve los fragmentos usados (sin duplicar)', () => {
+    expect(verifiedCitations('Respuesta sin citas.', chunks)).toEqual([
+      { startSeconds: 0, label: '00:00' },
+      { startSeconds: 125, label: '02:05' },
+      { startSeconds: 3725, label: '62:05' },
+    ]);
+    expect(verifiedCitations('Solo [09:99].', [{ startSeconds: 0 }, { startSeconds: 0 }])).toEqual([
+      { startSeconds: 0, label: '00:00' },
+    ]);
   });
 });

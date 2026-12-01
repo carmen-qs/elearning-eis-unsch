@@ -3,6 +3,7 @@ import { CircuitBreaker } from '../../../src/application/circuit-breaker.js';
 import { DomainError } from '../../../src/domain/errors.js';
 import { NOT_COVERED_MESSAGE, UNAVAILABLE_MESSAGE } from '../../../src/domain/prompt.js';
 import type { AskEvent } from '../../../src/application/use-cases/ask-question.js';
+import { AskQuestionUseCase } from '../../../src/application/use-cases/ask-question.js';
 import { IngestTranscriptUseCase } from '../../../src/application/use-cases/ingest-transcript.js';
 import { FakeCaptionsClient } from '../../../src/infrastructure/captions/captions.js';
 import { FakeEmbeddingProvider } from '../../../src/infrastructure/ai/fake-embeddings.js';
@@ -74,6 +75,46 @@ describe('AskQuestionUseCase', () => {
     expect((events.at(-1) as { cached: boolean }).cached).toBe(true);
     expect(s.llm.calls).toBe(1);
     expect(s.messages.saved.map((m) => m.cached)).toEqual([false, true]);
+  });
+
+  it('done.citations solo trae minutos reales citados en la respuesta (nunca uno inventado)', async () => {
+    const s = await askSetup();
+    s.llm.reply = 'Se usa el pivote [01:05] y además [59:59] según la clase.';
+    const events = await collect(
+      await s.ask.prepare({
+        userId: s.userId,
+        lessonId: s.lessonId,
+        question: '¿Cómo funciona quicksort con el pivote?',
+      }),
+    );
+    const done = events.at(-1) as { type: string; citations: Array<{ startSeconds: number }> };
+    expect(done.type).toBe('done');
+    expect(done.citations.map((c) => c.startSeconds)).toEqual([65]);
+  });
+
+  it('la clave de caché incluye el modelo de lenguaje y el de embeddings: otro modelo no reutiliza respuestas', async () => {
+    const s = await askSetup();
+    const ask = (uc: AskQuestionUseCase) =>
+      uc.prepare({
+        userId: s.userId,
+        lessonId: s.lessonId,
+        question: '¿Cómo funciona quicksort con el pivote?',
+      });
+    await collect(await ask(s.ask));
+    expect(s.llm.calls).toBe(1);
+    // Otro modelo de lenguaje: no hay acierto de caché, se vuelve a preguntar al proveedor.
+    const otroLlm = new AskQuestionUseCase({ ...s.deps, modelTag: 'otro-llm|fake-fnv-384' });
+    const e1 = await collect(await ask(otroLlm));
+    expect((e1.at(-1) as { cached: boolean }).cached).toBe(false);
+    expect(s.llm.calls).toBe(2);
+    // Otro modelo de embeddings: tampoco.
+    const otroEmb = new AskQuestionUseCase({ ...s.deps, modelTag: 'fake-llm|otro-embeddings' });
+    expect((await collect(await ask(otroEmb))).at(-1)).toMatchObject({ cached: false });
+    expect(s.llm.calls).toBe(3);
+    // Los mismos modelos sí reutilizan la respuesta guardada.
+    const e2 = await collect(await ask(new AskQuestionUseCase({ ...s.deps })));
+    expect((e2.at(-1) as { cached: boolean }).cached).toBe(true);
+    expect(s.llm.calls).toBe(3);
   });
 
   it('un tema no tratado se responde sin llamar al LLM', async () => {
@@ -241,6 +282,77 @@ describe('IngestTranscriptUseCase', () => {
     expect(await s.ingest.executeByVideo('video12345678')).toBe('ingested');
     expect(s.chunks.replaced).toBe(2);
   });
+  describe('re-ingesta al cambiar el modelo de embeddings (FR-006, FR-007)', () => {
+    const uid = 'video12345678';
+    const build = (modelId?: string) => {
+      const s = setup();
+      s.captions.vtts.set(uid, VTT);
+      const embeddings = new FakeEmbeddingProvider(modelId);
+      const embedCalls = { n: 0 };
+      const orig = embeddings.embedPassages.bind(embeddings);
+      embeddings.embedPassages = async (t: string[]) => {
+        embedCalls.n++;
+        return orig(t);
+      };
+      const ingest = new IngestTranscriptUseCase({
+        captions: s.captions,
+        lessons: { byVideo: async () => ({ lessonId: 'L1', courseId: 'C1' }) },
+        chunks: s.chunks,
+        embeddings,
+        clock: new FakeClock(),
+        logger: silentLogger,
+      });
+      return { ...s, ingest, embedCalls };
+    };
+
+    it('registra con qué modelo se calcularon los fragmentos', async () => {
+      const s = build();
+      await s.ingest.executeByVideo(uid);
+      expect(s.chunks.transcripts.get('L1')?.embeddingModel).toBe('fake-fnv-384');
+    });
+
+    it('el mismo texto y el mismo modelo no recalculan nada', async () => {
+      const s = build();
+      expect(await s.ingest.executeByVideo(uid)).toBe('ingested');
+      const calls = s.embedCalls.n;
+      expect(await s.ingest.executeByVideo(uid)).toBe('unchanged');
+      expect(s.embedCalls.n).toBe(calls);
+      expect(s.chunks.replaced).toBe(1);
+    });
+
+    it('el mismo texto con OTRO modelo recalcula todos los fragmentos y lo registra', async () => {
+      const first = build('modelo-viejo');
+      await first.ingest.executeByVideo(uid);
+      // Mismo almacenamiento, proveedor nuevo.
+      const ingest2 = new IngestTranscriptUseCase({
+        captions: first.captions,
+        lessons: { byVideo: async () => ({ lessonId: 'L1', courseId: 'C1' }) },
+        chunks: first.chunks,
+        embeddings: new FakeEmbeddingProvider('modelo-nuevo'),
+        clock: new FakeClock(),
+        logger: silentLogger,
+      });
+      expect(await ingest2.executeByVideo(uid)).toBe('ingested');
+      expect(first.chunks.replaced).toBe(2);
+      expect(first.chunks.transcripts.get('L1')?.embeddingModel).toBe('modelo-nuevo');
+      expect(await ingest2.executeByVideo(uid)).toBe('unchanged');
+    });
+
+    it('una clase ingestada antes de registrar el modelo (null) se re-ingesta', async () => {
+      const s = build();
+      await s.ingest.executeByVideo(uid);
+      s.chunks.transcripts.get('L1')!.embeddingModel = null;
+      expect(await s.ingest.executeByVideo(uid)).toBe('ingested');
+      expect(s.chunks.transcripts.get('L1')?.embeddingModel).toBe('fake-fnv-384');
+    });
+
+    it('sin subtítulos sigue pendiente aunque cambie el modelo', async () => {
+      const s = build('otro');
+      s.captions.vtts.clear();
+      expect(await s.ingest.executeByVideo(uid)).toBe('pending');
+    });
+  });
+
   it('pendiente sin subtítulos, vacío sin cues, video desconocido; propaga el fallo del proveedor', async () => {
     const s = setup();
     expect(await s.ingest.executeByVideo('video12345678')).toBe('pending');

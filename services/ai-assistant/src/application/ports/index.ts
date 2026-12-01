@@ -9,6 +9,8 @@ export interface AppLogger {
 
 /** Embeddings de 384 dimensiones (E5: prefijos `query:` y `passage:` los pone el adaptador). */
 export interface EmbeddingProvider {
+  /** Identifica el modelo de vectores; si cambia, las clases deben re-ingestarse. */
+  readonly modelId: string;
   embedQuery(text: string): Promise<number[]>;
   embedPassages(texts: string[]): Promise<number[][]>;
 }
@@ -49,12 +51,15 @@ export interface RetrievedChunk {
   similarity: number;
 }
 export interface ChunkRepository {
-  transcriptOf(lessonId: string): Promise<{ courseId: string; sourceHash: string } | null>;
+  transcriptOf(
+    lessonId: string,
+  ): Promise<{ courseId: string; sourceHash: string; embeddingModel: string | null } | null>;
   /** Reemplaza los fragmentos de la clase de forma atómica. */
   replaceLesson(input: {
     lessonId: string;
     courseId: string;
     sourceHash: string;
+    embeddingModel: string;
     chunks: StoredChunk[];
     at: Date;
   }): Promise<void>;

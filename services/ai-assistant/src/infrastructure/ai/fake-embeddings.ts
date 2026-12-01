@@ -40,6 +40,8 @@ const fnv = (s: string) => {
  * coseno, de modo que la recuperación se puede probar de forma realista.
  */
 export class FakeEmbeddingProvider implements EmbeddingProvider {
+  constructor(readonly modelId: string = 'fake-fnv-384') {}
+
   private vec(text: string): number[] {
     const v = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
     const words = text

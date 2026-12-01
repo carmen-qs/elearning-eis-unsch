@@ -128,6 +128,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     logger,
     minSimilarity: config.minSimilarity,
     llmTimeoutMs: config.llm.timeoutMs,
+    modelTag: `${config.llm.provider === 'openai' ? config.llm.model : 'fake-llm'}|${embeddings.modelId}`,
   });
   const ingest = new IngestTranscriptUseCase({
     captions,

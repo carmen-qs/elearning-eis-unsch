@@ -11,7 +11,7 @@ import type {
   RetrievedChunk,
   StoredChunk,
 } from '../../src/application/ports/index.js';
-import { AskQuestionUseCase } from '../../src/application/use-cases/ask-question.js';
+import { AskQuestionUseCase, type AskDeps } from '../../src/application/use-cases/ask-question.js';
 import { FakeEmbeddingProvider } from '../../src/infrastructure/ai/fake-embeddings.js';
 import { FakeLlmProvider } from '../../src/infrastructure/ai/fake-llm.js';
 
@@ -24,7 +24,10 @@ export class FakeClock implements Clock {
 export const silentLogger = { info() {}, warn() {}, error() {} };
 
 export class MemoryChunks implements ChunkRepository {
-  transcripts = new Map<string, { courseId: string; sourceHash: string }>();
+  transcripts = new Map<
+    string,
+    { courseId: string; sourceHash: string; embeddingModel: string | null }
+  >();
   chunks = new Map<string, Array<StoredChunk & { id: string }>>();
   replaced = 0;
   async transcriptOf(lessonId: string) {
@@ -34,10 +37,15 @@ export class MemoryChunks implements ChunkRepository {
     lessonId: string;
     courseId: string;
     sourceHash: string;
+    embeddingModel: string;
     chunks: StoredChunk[];
   }) {
     this.replaced++;
-    this.transcripts.set(i.lessonId, { courseId: i.courseId, sourceHash: i.sourceHash });
+    this.transcripts.set(i.lessonId, {
+      courseId: i.courseId,
+      sourceHash: i.sourceHash,
+      embeddingModel: i.embeddingModel,
+    });
     this.chunks.set(
       i.lessonId,
       i.chunks.map((c, n) => ({ ...c, id: `${i.lessonId}-${n}` })),
@@ -133,6 +141,7 @@ export async function askSetup() {
     lessonId,
     courseId,
     sourceHash: 'h1',
+    embeddingModel: embeddings.modelId,
     chunks: await Promise.all(
       parts.map(async (c) => ({
         ...c,
@@ -141,7 +150,7 @@ export async function askSetup() {
     ),
   });
   access.granted.add(`${userId}:${courseId}`);
-  const ask = new AskQuestionUseCase({
+  const deps: AskDeps = {
     chunks,
     access,
     limiter,
@@ -154,8 +163,11 @@ export async function askSetup() {
     logger: silentLogger,
     minSimilarity: 0.2,
     llmTimeoutMs: 500,
-  });
+    modelTag: `fake-llm|${embeddings.modelId}`,
+  };
+  const ask = new AskQuestionUseCase(deps);
   return {
+    deps,
     chunks,
     access,
     limiter,
