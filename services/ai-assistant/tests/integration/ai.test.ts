@@ -16,6 +16,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await h.reset();
+  h.clock.offsetMs = 0;
   h.llm.mode = 'ok';
   h.llm.calls = 0;
   h.captions.vtts.clear();
@@ -305,9 +306,9 @@ describe('POST /ai/lessons/{lessonId}/chat (US1)', () => {
     expect((await chat(await h.teacher(), lessonId, 'quicksort pivote')).status).toBe(403);
     expect((await chat(await h.director(), lessonId, 'quicksort pivote')).status).toBe(403);
     const free = await h.student();
-    await enroll(free, courseId, new Date(Date.now() + 1200));
+    await enroll(free, courseId, new Date(Date.now() + 60_000));
     expect((await chat(free, lessonId, 'quicksort pivote')).status).toBe(200);
-    await new Promise((r) => setTimeout(r, 1400));
+    h.clock.offsetMs = 120_000; // el reloj del servicio avanza 2 min: la inscripción vence sin esperar
     expect((await chat(free, lessonId, 'quicksort pivote 2')).status).toBe(403);
     await enroll(s, courseId);
     expect((await chat(s, randomUUID(), 'hola')).body.error.code).toBe('ASSISTANT_NOT_READY');

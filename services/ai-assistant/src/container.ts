@@ -30,6 +30,7 @@ import {
   FakeCaptionsClient,
 } from './infrastructure/captions/captions.js';
 import { HttpLessonDirectory } from './infrastructure/catalog/http-lesson-directory.js';
+import type { Clock } from './application/ports/index.js';
 import { SystemClock } from './infrastructure/clock/system-clock.js';
 import type { Config } from './infrastructure/config.js';
 import { createPrismaClient, type AiPrismaClient } from './infrastructure/prisma/client.js';
@@ -65,6 +66,7 @@ export interface ContainerOverrides {
   lessons?: LessonDirectory;
   owners?: CourseOwners;
   breaker?: CircuitBreaker;
+  clock?: Clock;
 }
 
 const HEALTH_TIMEOUT_MS = 1_500;
@@ -79,7 +81,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export function buildContainer(config: Config, overrides: ContainerOverrides = {}): Container {
   const logger = createLogger('ai-assistant', config.logLevel);
-  const clock = new SystemClock();
+  const clock: Clock = overrides.clock ?? new SystemClock();
   const db = createPrismaClient(config.databaseUrl);
   const redis = createRedisClient(config.redisUrl);
 
