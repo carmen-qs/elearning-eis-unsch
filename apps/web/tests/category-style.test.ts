@@ -33,11 +33,11 @@ describe('categoryStyle', () => {
     expect(tones.size).toBeGreaterThan(1);
   });
   it('cada categoría tiene una foto real (enmienda E-004)', () => {
-    expect(categoryPhoto('programacion')).toBe('/img/categorias/programacion.jpg');
-    expect(categoryPhoto('bases-de-datos')).toBe('/img/categorias/bases-de-datos.jpg');
-    expect(categoryPhoto('redes-y-comunicaciones')).toBe('/img/categorias/redes.jpg');
-    expect(categoryPhoto('seguridad-informatica')).toBe('/img/categorias/seguridad.jpg');
-    expect(categoryPhoto('inteligencia-artificial')).toBe('/img/categorias/ia.jpg');
-    expect(categoryPhoto('gestion-de-proyectos')).toBe('/img/categorias/general.jpg');
+    expect(categoryPhoto('programacion')).toBe('/img/categorias/programacion.webp');
+    expect(categoryPhoto('bases-de-datos')).toBe('/img/categorias/bases-de-datos.webp');
+    expect(categoryPhoto('redes-y-comunicaciones')).toBe('/img/categorias/redes.webp');
+    expect(categoryPhoto('seguridad-informatica')).toBe('/img/categorias/seguridad.webp');
+    expect(categoryPhoto('inteligencia-artificial')).toBe('/img/categorias/ia.webp');
+    expect(categoryPhoto('gestion-de-proyectos')).toBe('/img/categorias/general.webp');
   });
 });

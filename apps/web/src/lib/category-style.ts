@@ -56,5 +56,5 @@ const PHOTOS: Record<CategoryIconName, string> = {
 
 /** Foto real (libre de derechos, autoalojada en `public/img/categorias/`) de cada categoría (enmienda E-004). */
 export function categoryPhoto(slug: string): string {
-  return `/img/categorias/${PHOTOS[categoryStyle(slug).icon]}.jpg`;
+  return `/img/categorias/${PHOTOS[categoryStyle(slug).icon]}.webp`;
 }

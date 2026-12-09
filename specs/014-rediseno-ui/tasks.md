@@ -213,4 +213,4 @@ T029 category-style+icono   T030 dots+DotField   T031 CategoryChips
 - [x] T056 Cormorant Garamond para títulos y etiquetas espaciadas en apps/web/src/app/layout.tsx y globals.css
 - [x] T057 Hero con la foto del letrero, palabra dorada que cambia (apps/web/src/components/RotatingWord.tsx) y partículas doradas en apps/web/src/app/page.tsx
 - [x] T058 Tarjetas y detalle con foto real por categoría en lugar de íconos (CourseCard.tsx, cursos/[slug]/page.tsx, CategoryChips.tsx)
-- [ ] T059 Fotos libres de derechos por categoría en apps/web/public/img/categorias/
+- [x] T059 Fotos de Pexels por categoría en WebP ≤ 150 KB en apps/web/public/img/categorias/ con créditos en apps/web/public/CREDITS.md; contraste verificado sobre cada foto

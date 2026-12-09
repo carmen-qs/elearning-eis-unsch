@@ -97,7 +97,7 @@ que es el valor por defecto (también sin JavaScript); `[data-theme='light']` ll
 
 - **Tema.resolver**: elección guardada → esa; si no, `dark` (ya no se consulta `prefers-color-scheme`).
 - **Estilo de categoría.tone**: `cafe | oro | grafito | bronce` (antes coral, green, amber, violet).
-- **Estilo de categoría.photo**: `/img/categorias/<clave>.jpg`, con clave según el tipo de categoría
+- **Estilo de categoría.photo**: `/img/categorias/<clave>.webp` (≤ 150 KB, créditos en `public/CREDITS.md`), con clave según el tipo de categoría
   (programacion, bases-de-datos, arquitectura, redes, sistemas, datos, seguridad, ia, general). Fotos
   libres de derechos y autoalojadas; si falta el archivo se ve el fondo del tono.
 - **Hero**: foto `public/img/ing-sistemas.jpg` (letrero de la Escuela, recortado del afiche de la EPIS).
