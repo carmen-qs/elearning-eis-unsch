@@ -9,7 +9,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div role="alert" className="rounded-lg border border-red-700 bg-red-50 p-6 text-red-900">
+    <div role="alert" className="rounded-lg border border-danger-ink bg-danger p-6 text-danger-ink">
       <h1 className="text-2xl font-bold">Algo salió mal</h1>
       <p className="mt-2">
         No pudimos mostrar esta página. Inténtalo de nuevo; si el problema continúa, vuelve más

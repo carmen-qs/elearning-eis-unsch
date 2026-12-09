@@ -24,3 +24,17 @@ export function splitCitations(text: string, allowed?: number[]): Segment[] {
   if (last < text.length) push({ type: 'text', value: text.slice(last) });
   return out;
 }
+
+const NOT_COVERED = 'ese tema no se trató en esta clase';
+
+/**
+ * ¿Es la respuesta fija «Ese tema no se trató en esta clase…»? (research R-010). Debe empezar con la frase
+ * (se toleran espacios y comillas al inicio); una respuesta normal que la menciona en medio no cuenta.
+ */
+export function isNotCoveredAnswer(text: string): boolean {
+  return text
+    .trimStart()
+    .replace(/^["'«“]+\s*/, '')
+    .toLowerCase()
+    .startsWith(NOT_COVERED);
+}

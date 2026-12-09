@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { resolveCourseTitles } from '@/lib/course-titles';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate, formatDateTime, formatPrice } from '@/lib/format';
 import type { CertificateItem, CourseProgress, EnrollmentItem, PurchasePage } from '@/lib/purchase';
 import type { CourseSummary } from '@/lib/types';
-import { Alert, buttonClass, PageTitle, secondaryButtonClass } from './ui';
+import { Alert, buttonClass, PageTitle, ProgressBar, secondaryButtonClass } from './ui';
 
 function useLoad<T>(load: () => Promise<T>) {
   const [state, setState] = useState<
@@ -86,9 +87,9 @@ export function MyCourses() {
         ) : state.status === 'error' ? (
           <Failure message={state.message} onRetry={reload} />
         ) : state.data.length === 0 ? (
-          <div className="rounded-lg border border-[var(--line)] bg-white p-6">
+          <div className="rounded-card border border-line bg-surface shadow-card p-6">
             <p className="font-semibold">Todavía no tienes cursos.</p>
-            <Link href="/cursos" className={`${buttonClass} mt-3 no-underline !text-white`}>
+            <Link href="/cursos" className={`${buttonClass} mt-3 no-underline !text-on-primary`}>
               Explorar los cursos
             </Link>
           </div>
@@ -99,12 +100,12 @@ export function MyCourses() {
               return (
                 <li
                   key={e.id}
-                  className="flex flex-col rounded-lg border border-[var(--line)] bg-white p-4"
+                  className="flex flex-col rounded-card border border-line bg-surface shadow-card p-4"
                 >
                   <h2 className="text-lg font-bold leading-snug">
                     {course?.title ?? e.courseSlug}
                   </h2>
-                  <p className="mt-1 text-sm text-[var(--muted)]">
+                  <p className="mt-1 text-sm text-muted">
                     {e.type === 'PAID'
                       ? 'Acceso permanente'
                       : e.expiresAt
@@ -114,16 +115,7 @@ export function MyCourses() {
                         : 'Gratuito'}
                   </p>
                   <div className="mt-3">
-                    <div
-                      role="progressbar"
-                      aria-label={`Avance de ${course?.title ?? e.courseSlug}`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={pct}
-                      className="h-3 w-full rounded bg-slate-200"
-                    >
-                      <div className="h-3 rounded bg-[var(--brand)]" style={{ width: `${pct}%` }} />
-                    </div>
+                    <ProgressBar value={pct} label={`Avance de ${course?.title ?? e.courseSlug}`} />
                     <p className="mt-1 text-sm">
                       {pct} % completado{progress?.courseCompleted ? ' · ¡Curso terminado!' : ''}
                     </p>
@@ -132,12 +124,12 @@ export function MyCourses() {
                     {e.hasAccess ? (
                       <Link
                         href={`/aprender/${encodeURIComponent(e.courseSlug)}`}
-                        className={`${buttonClass} no-underline !text-white`}
+                        className={`${buttonClass} no-underline !text-on-primary`}
                       >
                         {pct > 0 ? 'Continuar' : 'Empezar'}
                       </Link>
                     ) : (
-                      <p className="rounded-md bg-slate-100 p-2 text-sm">
+                      <p className="rounded-btn bg-surface-2 p-2 text-sm">
                         Tu acceso a este curso venció.
                       </p>
                     )}
@@ -162,9 +154,16 @@ const STATUS_LABEL = {
 export function MyPurchases() {
   const { authedApi } = useAuth();
   const [page, setPage] = useState(1);
-  const { state, reload } = useLoad(() =>
-    authedApi<PurchasePage>(`/api/purchase/purchases/me?page=${page}&pageSize=10`),
-  );
+  const { state, reload } = useLoad(async () => {
+    const data = await authedApi<PurchasePage>(
+      `/api/purchase/purchases/me?page=${page}&pageSize=10`,
+    );
+    const titles = await resolveCourseTitles(
+      data.items.map((p) => p.courseSlug),
+      (slug) => api<{ title: string }>(`/api/catalog/courses/${encodeURIComponent(slug)}`),
+    );
+    return { ...data, titles };
+  });
   useEffect(() => reload(), [page]);
   return (
     <div>
@@ -175,17 +174,17 @@ export function MyPurchases() {
         ) : state.status === 'error' ? (
           <Failure message={state.message} onRetry={reload} />
         ) : state.data.items.length === 0 ? (
-          <p className="rounded-lg border border-[var(--line)] bg-white p-6">
+          <p className="rounded-card border border-line bg-surface shadow-card p-6">
             Aún no tienes compras.
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-[var(--line)] bg-white">
+            <div className="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
               <table className="w-full text-left">
                 <caption className="sr-only">
                   Historial de compras, de la más reciente a la más antigua
                 </caption>
-                <thead className="bg-slate-100">
+                <thead className="bg-surface-2">
                   <tr>
                     <th scope="col" className="p-3">
                       Fecha
@@ -206,11 +205,11 @@ export function MyPurchases() {
                 </thead>
                 <tbody>
                   {state.data.items.map((p) => (
-                    <tr key={p.id} className="border-t border-[var(--line)]">
+                    <tr key={p.id} className="border-t border-line">
                       <td className="p-3">{formatDateTime(p.createdAt)}</td>
                       <td className="p-3">
                         <Link href={`/cursos/${encodeURIComponent(p.courseSlug)}`}>
-                          {p.courseSlug}
+                          {state.data.titles.get(p.courseSlug) ?? p.courseSlug}
                         </Link>
                       </td>
                       <td className="p-3">{formatPrice(p.amountCents)}</td>
@@ -218,9 +217,7 @@ export function MyPurchases() {
                       <td className="p-3">
                         {STATUS_LABEL[p.status]}
                         {p.status === 'REJECTED' && p.rejectReason ? (
-                          <span className="block text-sm text-[var(--muted)]">
-                            {p.rejectReason}
-                          </span>
+                          <span className="block text-sm text-muted">{p.rejectReason}</span>
                         ) : null}
                       </td>
                     </tr>
@@ -296,7 +293,7 @@ export function MyCertificates() {
         ) : state.status === 'error' ? (
           <Failure message={state.message} onRetry={reload} />
         ) : state.data.length === 0 ? (
-          <p className="rounded-lg border border-[var(--line)] bg-white p-6">
+          <p className="rounded-card border border-line bg-surface shadow-card p-6">
             Aún no tienes certificados. Se emiten automáticamente al terminar un curso.
           </p>
         ) : (
@@ -304,7 +301,7 @@ export function MyCertificates() {
             {state.data.map((c) => (
               <li
                 key={c.code}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-white p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface shadow-card p-4"
               >
                 <div>
                   <h2 className="text-lg font-bold">{c.courseTitle}</h2>

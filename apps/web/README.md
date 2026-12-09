@@ -23,6 +23,24 @@ video), `/mis-compras` y `/mis-certificados` (descarga del PDF). Todo exige sesi
 - `/direccion` (métricas), `/direccion/revision`, `/categorias`, `/cupones`, `/resenas`, `/seguridad`: solo Dirección.
   La autorización real siempre la hace el backend; la web solo oculta lo que no corresponde.
 
+## Sistema de diseño (spec 014, [ADR-023](../../docs/adr/ADR-023-sistema-de-diseno-y-modo-oscuro.md))
+
+- **Tokens**: todos los colores son variables de `src/app/globals.css` (`--bg`, `--surface`, `--ink`, `--muted`,
+  `--primary`, `--link`, `--gold`, `--progress`, `--cite-*`, `--warn-*`, `--cat-*`) con valores para oscuro
+  (por defecto) y claro. Úsalas con las clases de Tailwind (`bg-surface`, `text-ink`, `text-muted`, `bg-primary`,
+  `rounded-card`, `font-heading`…). **No escribas colores fijos** (`bg-blue-600`, `#fff`) en las pantallas.
+- **Componentes** en `src/components/ui.tsx`: `Button` (y `buttonClass`, `secondaryButtonClass`…), `Card`,
+  `Chip`, `Badge`, `Alert`, `Field`, `ProgressBar`, `PageTitle`.
+- **Tema**: `src/lib/theme.ts` (oscuro por defecto, elección en `localStorage` `eis-tema`, sin parpadeo) y
+  `ThemeToggle` en el encabezado. Una región siempre oscura lleva `data-theme="dark"`.
+- **Categorías**: `categoryStyle(slug)` y `categoryPhoto(slug)` en `src/lib/category-style.ts`; las fotos están en
+  `public/img/categorias/` (WebP de 150 KB como máximo) y sus créditos en `public/CREDITS.md`.
+- **Hero**: `DotField` y `RotatingWord` respetan el movimiento reducido y se pausan con la pestaña oculta o fuera
+  de pantalla (≈5 % de un núcleo animando).
+
+Para añadir una pantalla: compón con los componentes de `ui.tsx` y clases de tokens, y agrega su ruta a la
+prueba axe de `e2e/` (corre en claro y oscuro). Si hace falta un color nuevo, créalo como token en ambos modos.
+
 ## Cómo habla con el backend
 
 - El navegador llama a `/api/<servicio>/…` **del mismo origen**. En desarrollo `next.config.ts` reescribe `/api/*` al

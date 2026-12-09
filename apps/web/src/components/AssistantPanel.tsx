@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { splitCitations } from '@/lib/citations';
+import { isNotCoveredAnswer, splitCitations } from '@/lib/citations';
 import { readSse } from '@/lib/sse';
-import { Alert, Button } from './ui';
+import { Alert, Button, textAreaClass } from './ui';
 
 interface Message {
   id: number;
@@ -30,7 +30,29 @@ const useIsDesktop = () => {
   return desktop;
 };
 
-/** Texto de una respuesta con las citas [mm:ss] convertidas en botones que mueven el video. */
+/** Chip de cita «▶ mm:ss» que lleva el video a ese minuto (enmienda E-006: marrón/cobre). */
+export function CitationChip({
+  label,
+  seconds,
+  onSeek,
+}: {
+  label: string;
+  seconds: number;
+  onSeek: (s: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSeek(seconds)}
+      aria-label={`Ir al minuto ${label} del video`}
+      className="mx-0.5 inline-flex min-h-8 items-center gap-1 rounded-full border border-cite-ink/30 bg-cite px-2.5 align-middle font-mono text-sm font-semibold text-cite-ink transition-colors hover:border-cite-ink"
+    >
+      <span aria-hidden="true">▶</span> {label}
+    </button>
+  );
+}
+
+/** Texto de una respuesta con las citas [mm:ss] convertidas en chips que mueven el video. */
 function Answer({
   text,
   onSeek,
@@ -46,18 +68,19 @@ function Answer({
         seg.type === 'text' ? (
           <span key={i}>{seg.value}</span>
         ) : (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onSeek(seg.seconds)}
-            aria-label={`Ir al minuto ${seg.label} del video`}
-            className="mx-0.5 rounded border border-[var(--brand)] bg-[var(--brand-soft)] px-1.5 font-mono text-sm font-semibold text-[var(--brand)] hover:bg-blue-200"
-          >
-            {seg.label}
-          </button>
+          <CitationChip key={i} label={seg.label} seconds={seg.seconds} onSeek={onSeek} />
         ),
       )}
     </p>
+  );
+}
+
+function PanelTitle() {
+  return (
+    <div>
+      <p className="etiqueta text-link">IA · solo sobre esta clase</p>
+      <h2 className="mt-1 text-2xl">Asistente de la clase</h2>
+    </div>
   );
 }
 
@@ -167,12 +190,12 @@ export function AssistantPanel({
   }
 
   const header = (
-    <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] p-3">
-      <h2 className="text-lg font-bold">Asistente de la clase</h2>
+    <div className="flex items-center justify-between gap-2 border-b border-line p-4">
+      <PanelTitle />
       <button
         type="button"
         onClick={close}
-        className="min-h-11 min-w-11 rounded border border-[var(--line)] px-3 font-semibold"
+        className="min-h-11 min-w-11 rounded-btn border border-line px-3 font-semibold hover:border-primary"
         aria-label="Cerrar el asistente"
       >
         Cerrar
@@ -188,7 +211,7 @@ export function AssistantPanel({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => (open ? close() : setOpen(true))}
-        className="min-h-11 rounded-md border border-[var(--brand)] bg-white px-4 font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
+        className="min-h-11 rounded-btn border border-primary bg-surface px-4 font-semibold text-link hover:bg-primary-soft"
       >
         {open ? 'Ocultar el asistente' : 'Preguntar al asistente'}
       </button>
@@ -201,72 +224,78 @@ export function AssistantPanel({
         onKeyDown={onKeyDown}
         className={
           isSheet
-            ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75vh] flex-col rounded-t-xl border border-[var(--line)] bg-white shadow-2xl'
-            : 'mt-4 flex max-h-[32rem] flex-col rounded-lg border border-[var(--line)] bg-white lg:mt-0 lg:max-h-[calc(100vh-8rem)]'
+            ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75vh] flex-col rounded-t-card border border-line bg-surface shadow-2xl'
+            : 'mt-4 flex max-h-[32rem] flex-col rounded-card border border-line bg-surface shadow-card lg:mt-0 lg:h-[calc(100vh-8rem)] lg:max-h-[44rem]'
         }
       >
         {isSheet ? (
           header
         ) : (
-          <h2 className="border-b border-[var(--line)] p-3 text-lg font-bold">
-            Asistente de la clase
-          </h2>
+          <div className="border-b border-line p-4">
+            <PanelTitle />
+          </div>
         )}
         <div
           role="log"
           aria-live="polite"
           aria-label="Conversación con el asistente"
-          className="flex-1 space-y-4 overflow-y-auto p-3"
+          className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
         >
           {messages.length === 0 ? (
-            <p className="text-[var(--muted)]">
+            <p className="text-muted">
               Pregunta sobre lo que se explica en esta clase. Respondo solo con lo que se dice en
               ella y te indico el minuto.
             </p>
           ) : null}
           {messages.map((m) => (
-            <div key={m.id} className="space-y-2">
-              <p className="rounded-lg bg-slate-100 p-2 font-medium">
+            <div key={m.id} className="flex flex-col gap-2">
+              <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 font-medium text-on-primary">
                 <span className="sr-only">Tú: </span>
                 {m.question}
               </p>
-              <div className="rounded-lg border border-[var(--line)] p-2">
-                <span className="sr-only">Asistente: </span>
-                {m.answer ? (
-                  <Answer
-                    text={m.answer}
-                    onSeek={onSeek}
-                    {...(m.status === 'done'
-                      ? { allowed: m.citations.map((c) => c.startSeconds) }
-                      : {})}
-                  />
-                ) : m.status === 'streaming' ? (
-                  <p className="text-[var(--muted)]">Escribiendo…</p>
-                ) : null}
-                {m.status === 'done' && m.citations.length > 0 ? (
-                  <p className="mt-2 text-sm">
-                    Fuentes:{' '}
-                    {m.citations.map((c) => (
-                      <button
-                        key={c.startSeconds}
-                        type="button"
-                        onClick={() => onSeek(c.startSeconds)}
-                        aria-label={`Ir al minuto ${c.label} del video`}
-                        className="mx-0.5 rounded border border-[var(--line)] px-1.5 font-mono font-semibold hover:bg-slate-100"
-                      >
-                        {c.label}
-                      </button>
-                    ))}
-                  </p>
-                ) : null}
-              </div>
+              {m.status === 'done' && isNotCoveredAnswer(m.answer) ? (
+                <div data-testid="aviso-no-tratado" className="max-w-[92%]">
+                  <Alert kind="warn">
+                    <span className="sr-only">Asistente: </span>
+                    {m.answer}
+                  </Alert>
+                </div>
+              ) : (
+                <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-surface-2 px-3.5 py-2.5">
+                  <span className="sr-only">Asistente: </span>
+                  {m.answer ? (
+                    <Answer
+                      text={m.answer}
+                      onSeek={onSeek}
+                      {...(m.status === 'done'
+                        ? { allowed: m.citations.map((c) => c.startSeconds) }
+                        : {})}
+                    />
+                  ) : m.status === 'streaming' ? (
+                    <p className="text-muted">Escribiendo…</p>
+                  ) : null}
+                  {m.status === 'done' && m.citations.length > 0 ? (
+                    <p className="mt-2 text-sm">
+                      Fuentes:{' '}
+                      {m.citations.map((c) => (
+                        <CitationChip
+                          key={c.startSeconds}
+                          label={c.label}
+                          seconds={c.startSeconds}
+                          onSeek={onSeek}
+                        />
+                      ))}
+                    </p>
+                  ) : null}
+                </div>
+              )}
               {m.status === 'error' ? <Alert kind="error">{m.error}</Alert> : null}
             </div>
           ))}
         </div>
         <form
           onSubmit={ask}
-          className="space-y-2 border-t border-[var(--line)] p-3"
+          className="space-y-2 border-t border-line p-4"
           aria-label="Hacer una pregunta"
         >
           <label htmlFor={`${panelId}-q`} className="block font-semibold">
@@ -281,23 +310,21 @@ export function AssistantPanel({
             rows={3}
             disabled={!lessonId}
             aria-describedby={`${panelId}-count`}
-            className="block w-full rounded-md border border-slate-500 p-2 text-base"
+            className={`${textAreaClass} block w-full resize-none p-2.5 text-base`}
           />
           <div className="flex items-center justify-between gap-2">
-            <span id={`${panelId}-count`} className="text-sm text-[var(--muted)]">
+            <span id={`${panelId}-count`} className="text-sm text-muted">
               {question.length}/{MAX}
             </span>
             <Button type="submit" disabled={busy || !question.trim() || !lessonId}>
               {busy ? 'Respondiendo…' : 'Enviar'}
             </Button>
           </div>
-          {formError ? (
-            <p className="text-sm font-medium text-[var(--danger)]">{formError}</p>
-          ) : null}
+          {formError ? <p className="text-sm font-medium text-danger-ink">{formError}</p> : null}
         </form>
       </section>
       {isSheet ? (
-        <div className="fixed inset-0 z-30 bg-black/40" aria-hidden="true" onClick={close} />
+        <div className="fixed inset-0 z-30 bg-scrim" aria-hidden="true" onClick={close} />
       ) : null}
     </>
   );

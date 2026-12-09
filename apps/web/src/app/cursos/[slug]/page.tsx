@@ -2,11 +2,13 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { StarIcon } from '@/components/CategoryIcon';
 import { priceLabel } from '@/components/CourseCard';
 import { ErrorState } from '@/components/ErrorState';
 import { buttonClass } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { fetchCourse, fetchReviews } from '@/lib/catalog';
+import { TONE_CLASS, categoryPhoto, categoryStyle } from '@/lib/category-style';
 import {
   formatClock,
   formatDate,
@@ -55,10 +57,10 @@ async function Reviews({ slug }: { slug: string }) {
   return (
     <ul className="mt-3 space-y-3">
       {reviews.items.map((r) => (
-        <li key={r.id} className="rounded-lg border border-[var(--line)] bg-white p-4">
+        <li key={r.id} className="rounded-card border border-line bg-surface p-5 shadow-card">
           <p className="font-semibold">
             {r.authorName}{' '}
-            <span className="font-normal text-[var(--muted)]">· {formatDate(r.createdAt)}</span>
+            <span className="font-normal text-muted">· {formatDate(r.createdAt)}</span>
           </p>
           <p aria-label={`Valoración: ${r.rating} de 5`} className="mt-1">
             <span aria-hidden="true">
@@ -88,6 +90,7 @@ export default async function CoursePage({ params }: { params: Params }) {
   const c = loaded.course;
   const window = c.accessWindow;
   const buyable = c.modality === 'paid' || window?.state === 'open';
+  const style = categoryStyle(c.category.slug);
 
   return (
     <article>
@@ -99,13 +102,31 @@ export default async function CoursePage({ params }: { params: Params }) {
       </nav>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{c.title}</h1>
-          <p className="mt-2">
+          <header
+            data-theme="dark"
+            className={`relative isolate overflow-hidden rounded-card px-6 pb-8 pt-24 text-ink sm:px-8 sm:pt-32 ${TONE_CLASS[style.tone]}`}
+          >
+            {/* foto real de la categoría (enmienda E-004), oscurecida para el texto */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-cover bg-center"
+              style={{ backgroundImage: `url(${categoryPhoto(c.category.slug)})` }}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-bg/80 to-bg/20"
+            />
+            <p className="etiqueta text-link">{c.category.name}</p>
+            <h1 className="mt-3 max-w-2xl text-4xl leading-tight tracking-tight sm:text-5xl">
+              {c.title}
+            </h1>
+          </header>
+          <p className="mt-5">
             Docente: <strong>{c.teacher.name}</strong>
           </p>
-          <p className="mt-1 text-[var(--muted)]">
+          <p className="mt-1 text-muted">
             {formatDuration(c.durationSeconds)} · {c.lessonCount}{' '}
-            {c.lessonCount === 1 ? 'clase' : 'clases'} · {formatRating(c.rating)}
+            {c.lessonCount === 1 ? 'clase' : 'clases'} · <StarIcon /> {formatRating(c.rating)}
           </p>
           <h2 className="mt-8 text-2xl font-bold">Descripción</h2>
           <p className="mt-2 whitespace-pre-line">{c.description}</p>
@@ -118,12 +139,12 @@ export default async function CoursePage({ params }: { params: Params }) {
               {c.sections.map((s) => (
                 <details
                   key={s.id}
-                  className="rounded-lg border border-[var(--line)] bg-white p-3"
+                  className="rounded-card border border-line bg-surface px-5 py-3 shadow-card"
                   open={s.position === 1}
                 >
-                  <summary className="cursor-pointer text-lg font-semibold">
+                  <summary className="flex min-h-11 cursor-pointer items-center gap-1 font-heading text-lg font-bold">
                     {s.position}. {s.title}{' '}
-                    <span className="text-sm font-normal text-[var(--muted)]">
+                    <span className="text-sm font-normal text-muted">
                       ({s.lessons.length} {s.lessons.length === 1 ? 'clase' : 'clases'})
                     </span>
                   </summary>
@@ -131,9 +152,7 @@ export default async function CoursePage({ params }: { params: Params }) {
                     {s.lessons.map((l) => (
                       <li key={l.id} className="flex justify-between gap-4">
                         <span>{l.title}</span>
-                        <span className="text-[var(--muted)]">
-                          {formatClock(l.durationSeconds)}
-                        </span>
+                        <span className="text-muted">{formatClock(l.durationSeconds)}</span>
                       </li>
                     ))}
                   </ol>
@@ -157,9 +176,9 @@ export default async function CoursePage({ params }: { params: Params }) {
 
         <aside
           aria-label="Inscripción"
-          className="h-fit rounded-lg border border-[var(--line)] bg-white p-5"
+          className="h-fit rounded-card border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24"
         >
-          <p className="text-2xl font-bold">{priceLabel(c)}</p>
+          <p className="font-heading text-3xl font-bold">{priceLabel(c)}</p>
           {window ? (
             <div className="mt-3 text-sm">
               <p className="font-semibold">{WINDOW_STATE[window.state]}</p>
@@ -172,12 +191,12 @@ export default async function CoursePage({ params }: { params: Params }) {
           {buyable ? (
             <Link
               href={`/comprar/${encodeURIComponent(c.slug)}`}
-              className={`${buttonClass} mt-4 w-full no-underline !text-white`}
+              className={`${buttonClass} mt-4 w-full no-underline !text-on-primary`}
             >
               {c.modality === 'paid' ? 'Comprar el curso' : 'Inscribirme gratis'}
             </Link>
           ) : (
-            <p className="mt-4 rounded-md bg-slate-100 p-3 text-sm">
+            <p className="mt-4 rounded-btn bg-surface-2 p-3 text-sm">
               Por ahora no se puede tomar este curso.
             </p>
           )}

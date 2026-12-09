@@ -18,3 +18,7 @@ apps/web/playwright-report/
 apps/web/test-results/
 
 *.tsbuildinfo
+
+# Terraform: binarios de proveedores y estado (nunca se versionan)
+**/.terraform/
+*.tfstate*

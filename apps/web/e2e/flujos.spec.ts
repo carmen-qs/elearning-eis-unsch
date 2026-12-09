@@ -72,6 +72,9 @@ test('flujo 2: compra con tarjeta de prueba (cupón, doble clic, rechazo, pendie
   // aparece en el historial
   await page.goto('/mis-compras');
   await expect(page.getByRole('cell', { name: 'Pagado' })).toBeVisible();
+  // se muestra el título del curso, no su slug
+  await expect(page.getByRole('link', { name: 'Introducción a SQL', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'curso-1', exact: true })).toHaveCount(0);
   await expect(page.getByRole('cell', { name: 'VERANO25' })).toBeVisible();
   await expectAccessible(page);
 

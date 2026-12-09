@@ -1,10 +1,15 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { CategoryChips } from '@/components/CategoryChips';
 import { CourseGrid, CourseGridSkeleton } from '@/components/CourseCard';
+import { DotField } from '@/components/DotField';
 import { ErrorState } from '@/components/ErrorState';
+import { RotatingWord } from '@/components/RotatingWord';
 import { buttonClass } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { fetchCategories, fetchCourses } from '@/lib/catalog';
+import letrero from '../../public/img/ing-sistemas.jpg';
 
 // Se renderiza en cada petición, pero los datos salen de la caché de 60 s de Next (DA-003).
 export const dynamic = 'force-dynamic';
@@ -25,21 +30,15 @@ async function Categories() {
     if (cats.length === 0) return null;
     return (
       <section aria-labelledby="categorias" className="mt-10">
-        <h2 id="categorias" className="text-2xl font-bold">
-          Categorías
+        <p className="etiqueta text-link">Catálogo</p>
+        <h2 id="categorias" className="mt-2 text-3xl sm:text-4xl">
+          Explora por categoría
         </h2>
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {cats.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/cursos?category=${encodeURIComponent(c.slug)}`}
-                className="inline-block rounded-full border border-[var(--brand)] bg-white px-4 py-2 font-medium no-underline hover:bg-[var(--brand-soft)]"
-              >
-                {c.name}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <CategoryChips
+          className="mt-4"
+          categories={cats}
+          hrefFor={(slug) => (slug ? `/cursos?category=${encodeURIComponent(slug)}` : '/cursos')}
+        />
       </section>
     );
   } catch {
@@ -47,25 +46,91 @@ async function Categories() {
   }
 }
 
+const HERO_WORDS = [
+  'tecnología',
+  'SQL',
+  'Python',
+  'redes',
+  'inteligencia artificial',
+  'ciberseguridad',
+];
+
+/** Hero siempre oscuro (`data-theme="dark"`): foto del letrero de la Escuela, partículas doradas y título animado. */
+function Hero() {
+  return (
+    <section
+      data-theme="dark"
+      className="relative isolate -mx-4 -mt-8 overflow-hidden border-b border-line bg-bg text-ink sm:mx-0 sm:mt-0 sm:rounded-card sm:border"
+    >
+      <Image
+        data-testid="hero-foto"
+        src={letrero}
+        alt=""
+        fill
+        priority
+        sizes="(min-width: 1152px) 1152px, 100vw"
+        className="-z-20 scale-105 object-cover object-[50%_70%] blur-[1.5px]"
+      />
+      {/* velo oscuro para que el texto se lea sobre la foto */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/85 to-bg/40"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-transparent to-bg/30"
+      />
+      <DotField className="-z-10 text-gold" />
+      <div className="relative max-w-3xl px-6 py-16 sm:px-12 sm:py-24">
+        <p className="etiqueta text-link">Escuela Profesional de Ingeniería de Sistemas · UNSCH</p>
+        <h1 className="mt-5 text-5xl leading-[1.05] tracking-tight sm:text-7xl">
+          Aprende <RotatingWord words={HERO_WORDS} />
+          <span className="block">con la Escuela de Ingeniería de Sistemas</span>
+        </h1>
+        <p className="mt-6 max-w-xl text-lg text-muted">
+          Cursos en video con progreso, asistente de IA por clase y certificados verificables.
+        </p>
+        <form
+          method="get"
+          action="/cursos"
+          role="search"
+          className="mt-9 flex max-w-xl flex-col gap-2 rounded-card border border-line bg-surface/90 p-2 shadow-glow backdrop-blur sm:flex-row"
+        >
+          <input
+            type="search"
+            name="q"
+            aria-label="Buscar cursos"
+            placeholder="¿Qué quieres aprender? SQL, Python, redes…"
+            maxLength={100}
+            className="min-h-14 w-full flex-1 rounded-btn bg-transparent px-4 text-lg text-ink placeholder:text-muted"
+          />
+          <button type="submit" className={`${buttonClass} min-h-14 px-8 text-lg tracking-wide`}>
+            Buscar
+          </button>
+        </form>
+        <p className="mt-6">
+          <Link
+            href="/cursos"
+            className="inline-flex min-h-11 items-center gap-2 font-semibold text-link underline-offset-4"
+          >
+            Explorar los cursos <span aria-hidden="true">→</span>
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   return (
     <>
-      <section className="rounded-xl bg-[var(--brand)] p-8 text-white">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Aprende con la Escuela de Ingeniería de Sistemas
-        </h1>
-        <p className="mt-3 max-w-2xl text-lg">
-          Cursos en video con progreso, asistente de IA por clase y certificados verificables.
-        </p>
-        <Link
-          href="/cursos"
-          className={`${buttonClass} mt-6 bg-white !text-[var(--brand)] no-underline hover:bg-slate-100`}
-        >
-          Explorar los cursos
-        </Link>
-      </section>
+      <Hero />
+      <Suspense fallback={null}>
+        <Categories />
+      </Suspense>
       <section aria-labelledby="recientes" className="mt-10">
-        <h2 id="recientes" className="text-2xl font-bold">
+        <p className="etiqueta text-link">Novedades</p>
+        <h2 id="recientes" className="mt-2 text-3xl sm:text-4xl">
           Cursos recientes
         </h2>
         <div className="mt-4">
@@ -74,9 +139,6 @@ export default function Home() {
           </Suspense>
         </div>
       </section>
-      <Suspense fallback={null}>
-        <Categories />
-      </Suspense>
     </>
   );
 }

@@ -75,4 +75,5 @@ Técnico: modelo de embeddings registrado por clase para re-ingestar al cambiarl
 ## Fuera de la ejecución autónoma
 
 - 013 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
-- 014 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 013.
+- 014 Rediseño de la interfaz web (`apps/web`): estilo moderno y vibrante con modo claro y oscuro, sistema de diseño compartido (tokens CSS + componentes) aplicado a todas las rutas, sin cambiar funcionalidad ni rutas. Se hace antes del primer despliegue real de 013 para no pagar AWS mientras tanto. Spec: `specs/014-rediseno-ui/`.
+- 015 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 013 (antes numerada 014).
