@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { categoryStyle } from '../src/lib/category-style';
+import { categoryPhoto, categoryStyle } from '../src/lib/category-style';
 
 // data-model.md «Estilo de categoría» (tone, icon).
 describe('categoryStyle', () => {
   it('categorías con color definido por la estudiante', () => {
-    expect(categoryStyle('programacion')).toEqual({ tone: 'coral', icon: 'code' });
-    expect(categoryStyle('bases-de-datos')).toEqual({ tone: 'green', icon: 'database' });
-    expect(categoryStyle('ingenieria-de-software')).toEqual({ tone: 'amber', icon: 'blueprint' });
-    expect(categoryStyle('arquitectura-de-software')).toEqual({ tone: 'amber', icon: 'blueprint' });
+    expect(categoryStyle('programacion')).toEqual({ tone: 'cafe', icon: 'code' });
+    expect(categoryStyle('bases-de-datos')).toEqual({ tone: 'oro', icon: 'database' });
+    expect(categoryStyle('ingenieria-de-software')).toEqual({ tone: 'grafito', icon: 'blueprint' });
+    expect(categoryStyle('arquitectura-de-software')).toEqual({
+      tone: 'grafito',
+      icon: 'blueprint',
+    });
   });
   it('íconos de las demás categorías del catálogo', () => {
     expect(categoryStyle('redes-y-comunicaciones').icon).toBe('network');
@@ -20,7 +23,7 @@ describe('categoryStyle', () => {
   it('una categoría desconocida recibe un tono estable y el ícono por defecto', () => {
     const a = categoryStyle('gestion-de-proyectos');
     expect(categoryStyle('gestion-de-proyectos')).toEqual(a);
-    expect(['coral', 'green', 'amber', 'violet']).toContain(a.tone);
+    expect(['cafe', 'oro', 'grafito', 'bronce']).toContain(a.tone);
     expect(a.icon).toBe('book');
   });
   it('los tonos por hash se reparten entre los cuatro', () => {
@@ -28,5 +31,13 @@ describe('categoryStyle', () => {
       ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((s) => categoryStyle(s).tone),
     );
     expect(tones.size).toBeGreaterThan(1);
+  });
+  it('cada categoría tiene una foto real (enmienda E-004)', () => {
+    expect(categoryPhoto('programacion')).toBe('/img/categorias/programacion.jpg');
+    expect(categoryPhoto('bases-de-datos')).toBe('/img/categorias/bases-de-datos.jpg');
+    expect(categoryPhoto('redes-y-comunicaciones')).toBe('/img/categorias/redes.jpg');
+    expect(categoryPhoto('seguridad-informatica')).toBe('/img/categorias/seguridad.jpg');
+    expect(categoryPhoto('inteligencia-artificial')).toBe('/img/categorias/ia.jpg');
+    expect(categoryPhoto('gestion-de-proyectos')).toBe('/img/categorias/general.jpg');
   });
 });

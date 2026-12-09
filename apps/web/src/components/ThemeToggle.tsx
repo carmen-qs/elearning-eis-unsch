@@ -4,12 +4,10 @@ import { useEffect, useState } from 'react';
 import { THEME_KEY, applyTheme, resolveTheme, type Theme } from '@/lib/theme';
 
 function currentTheme(): Theme {
-  const attr = document.documentElement.dataset['theme'];
-  if (attr === 'light' || attr === 'dark') return attr;
-  return resolveTheme(null, matchMedia('(prefers-color-scheme: dark)').matches);
+  return resolveTheme(document.documentElement.dataset['theme'] ?? null);
 }
 
-/** Botón luna/sol del encabezado. El ícono lo decide el CSS según `data-theme` (sin desajuste al hidratar). */
+/** Botón sol/luna del encabezado (sol en oscuro, luna en claro). El ícono lo decide el CSS según `data-theme` (sin desajuste al hidratar). */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme | null>(null);
   useEffect(() => setTheme(currentTheme()), []);
@@ -25,7 +23,7 @@ export function ThemeToggle() {
     setTheme(next);
   }
 
-  const label = theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro';
+  const label = theme === 'light' ? 'Activar modo oscuro' : 'Activar modo claro';
   return (
     <button
       type="button"

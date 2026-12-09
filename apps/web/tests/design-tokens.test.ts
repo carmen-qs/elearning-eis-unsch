@@ -11,35 +11,34 @@ function block(selector: string): string {
   if (i < 0) return '';
   return css.slice(i, css.indexOf('}', i));
 }
-const light = block(':root');
-const dark = block("[data-theme='dark']");
+// Enmienda E-002: `:root` es el modo oscuro (por defecto, también sin JavaScript); el claro es opcional.
+const dark = block("[data-theme='dark']"); // declarado como `:root, [data-theme='dark']`
+const light = block("[data-theme='light']");
 
-// data-model.md «Token de diseño»: ★ paleta de la estudiante, ◇ ajustes de contraste aprobados.
+// data-model.md «Token de diseño» (enmienda 1: dorado, marrón, negro y blanco). [claro, oscuro]
 const TOKENS: Record<string, [string, string]> = {
-  '--bg': ['#F6F5FC', '#0F0D1C'],
-  '--surface': ['#FFFFFF', '#1C1934'],
-  '--line': ['#ECE9F7', '#2E2A4A'],
-  '--field-border': ['#8A84A8', '#7A7399'],
-  '--ink': ['#17142B', '#F2F0FF'],
-  '--muted': ['#5E5878', '#B8B2D4'],
-  '--primary': ['#5B3DF5', '#8B78FF'],
-  '--on-primary': ['#FFFFFF', '#120B33'],
-  '--link': ['#4B2FE0', '#B9ADFF'],
-  '--coral': ['#FF6B4A', '#FF6B4A'],
-  '--on-coral': ['#2A0D04', '#2A0D04'],
-  '--amber': ['#FFB547', '#FFB547'],
-  '--green': ['#0E8A62', '#2FB386'],
+  '--bg': ['#FAF7F2', '#0B0A08'],
+  '--surface': ['#FFFFFF', '#15120E'],
+  '--line': ['#E8E0D3', '#2E271D'],
+  '--field-border': ['#8C8172', '#7D7263'],
+  '--ink': ['#14110D', '#F5EFE6'],
+  '--muted': ['#5C5246', '#B9AD9A'],
+  '--primary': ['#8A6516', '#D4A843'],
+  '--on-primary': ['#FFFFFF', '#1A1207'],
+  '--link': ['#7A5512', '#E3C275'],
+  '--gold': ['#D4A843', '#D4A843'],
+  '--progress': ['#8A6516', '#D4A843'],
   '--success': ['#0B7352', '#4FD1A5'],
-  '--cite-bg': ['#FFE3D9', '#3D2018'],
-  '--cite-ink': ['#B23414', '#FFA48C'],
-  '--warn-bg': ['#FFF0D1', '#2E2410'],
-  '--warn-ink': ['#8A5300', '#FFD98A'],
-  '--cat-coral-bg': ['#FFE3D9', '#3D2018'],
-  '--cat-coral-ink': ['#B23414', '#FFA48C'],
-  '--cat-green-bg': ['#DDF5EC', '#0F2E24'],
-  '--cat-green-ink': ['#0B7352', '#7FE0BC'],
-  '--cat-amber-bg': ['#FFF0D1', '#2E2410'],
-  '--cat-amber-ink': ['#8A5300', '#FFD98A'],
+  '--cite-bg': ['#F3E8DC', '#2A1D12'],
+  '--cite-ink': ['#6B4423', '#E0B48A'],
+  '--warn-bg': ['#F7EDD3', '#2A2210'],
+  '--warn-ink': ['#7A5512', '#E8C87A'],
+  '--cat-cafe-bg': ['#F3E8DC', '#2A1D12'],
+  '--cat-cafe-ink': ['#6B4423', '#E0B48A'],
+  '--cat-oro-bg': ['#F7EDD3', '#2A2210'],
+  '--cat-oro-ink': ['#7A5512', '#E8C87A'],
+  '--cat-grafito-bg': ['#ECEAE6', '#24221F'],
+  '--cat-grafito-ink': ['#3D3A35', '#D6D2CA'],
 };
 
 describe('tokens de diseño en globals.css', () => {
@@ -50,13 +49,13 @@ describe('tokens de diseño en globals.css', () => {
     });
   }
   it('radios de tarjeta y botón', () => {
-    expect(light).toContain('--radius-card: 22px');
-    expect(light).toContain('--radius-btn: 12px');
+    expect(dark).toContain('--radius-card: 22px');
+    expect(dark).toContain('--radius-btn: 12px');
   });
-  it('el modo oscuro también se aplica sin JavaScript según el sistema', () => {
-    expect(css).toMatch(
-      /@media \(prefers-color-scheme: dark\)\s*{\s*:root:not\(\[data-theme='light'\]\)/,
-    );
+  it('sin JavaScript la web queda en oscuro (sin depender del sistema)', () => {
+    expect(dark).toContain('color-scheme: dark');
+    expect(css).toMatch(/:root,\s*\[data-theme='dark'\] \{/);
+    expect(css).not.toContain('prefers-color-scheme');
   });
 });
 

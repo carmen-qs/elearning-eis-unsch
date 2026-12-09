@@ -127,7 +127,7 @@ export const textAreaClass = `${control} border-field`;
 
 export function PageTitle({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h1 id={id} className="font-heading text-3xl font-extrabold tracking-tight sm:text-4xl">
+    <h1 id={id} className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">
       {children}
     </h1>
   );

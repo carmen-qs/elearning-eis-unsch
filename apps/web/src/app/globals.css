@@ -1,138 +1,106 @@
 @import 'tailwindcss';
 
 /*
- * Sistema de diseño (spec 014). Cada color es un token semántico con un valor por modo; las pantallas usan
- * solo estas clases (bg-surface, text-muted, …), nunca colores fijos. Valores: specs/014-rediseno-ui/data-model.md.
+ * Sistema de diseño (spec 014, enmienda 1). Cada color es un token semántico con un valor por modo; las pantallas
+ * usan solo estas clases (bg-surface, text-muted, …), nunca colores fijos. Valores: specs/014-rediseno-ui/data-model.md.
  */
 
-:root {
-  --bg: #f6f5fc;
-  --surface: #ffffff;
-  --surface-2: #f0eefa;
-  --line: #ece9f7;
-  --field-border: #8a84a8;
-  --ink: #17142b;
-  --muted: #5e5878;
-  --primary: #5b3df5;
-  --on-primary: #ffffff;
-  --primary-hover: #4a2ee0;
-  --primary-soft: #ece8ff;
-  --link: #4b2fe0;
-  --coral: #ff6b4a;
-  --on-coral: #2a0d04;
-  --coral-hover: #ff8466;
-  --amber: #ffb547;
-  --green: #0e8a62;
-  --success: #0b7352;
-  --cite-bg: #ffe3d9;
-  --cite-ink: #b23414;
-  --warn-bg: #fff0d1;
-  --warn-ink: #8a5300;
-  --danger-bg: #fdecec;
-  --danger-ink: #b91c1c;
-  --ok-bg: #ddf5ec;
-  --ok-ink: #0b7352;
-  --info-bg: #eeebff;
-  --info-ink: #4b2fe0;
-  --cat-coral-bg: #ffe3d9;
-  --cat-coral-ink: #b23414;
-  --cat-green-bg: #ddf5ec;
-  --cat-green-ink: #0b7352;
-  --cat-amber-bg: #fff0d1;
-  --cat-amber-ink: #8a5300;
-  --cat-violet-bg: #ece8ff;
-  --cat-violet-ink: #4b2fe0;
-  --focus: #5b3df5;
-  --scrim: rgb(15 13 28 / 0.5);
-  --card-shadow: 0 1px 2px rgb(23 20 43 / 0.04), 0 8px 24px -12px rgb(23 20 43 / 0.12);
-  --radius-card: 22px;
-  --radius-btn: 12px;
-  color-scheme: light;
-}
-
+/* Modo oscuro por defecto (enmienda E-002): negro cálido, marfil, dorado y marrón.
+   `[data-theme='dark']` también sirve dentro de la página para zonas siempre oscuras (el hero). */
+:root,
 [data-theme='dark'] {
-  --bg: #0f0d1c;
-  --surface: #1c1934;
-  --surface-2: #252142;
-  --line: #2e2a4a;
-  --field-border: #7a7399;
-  --ink: #f2f0ff;
-  --muted: #b8b2d4;
-  --primary: #8b78ff;
-  --on-primary: #120b33;
-  --primary-hover: #9d8dff;
-  --primary-soft: #262052;
-  --link: #b9adff;
-  --coral: #ff6b4a;
-  --on-coral: #2a0d04;
-  --coral-hover: #ff8466;
-  --amber: #ffb547;
+  --bg: #0b0a08;
+  --surface: #15120e;
+  --surface-2: #1e1a14;
+  --line: #2e271d;
+  --field-border: #7d7263;
+  --ink: #f5efe6;
+  --muted: #b9ad9a;
+  --primary: #d4a843;
+  --on-primary: #1a1207;
+  --primary-hover: #e0b853;
+  --primary-soft: #2a2210;
+  --link: #e3c275;
+  --coral: #b87333;
+  --on-coral: #1a1207;
+  --coral-hover: #c9844a;
+  --amber: #d4a843;
+  --gold: #d4a843;
+  --progress: #d4a843;
   --green: #2fb386;
   --success: #4fd1a5;
-  --cite-bg: #3d2018;
-  --cite-ink: #ffa48c;
-  --warn-bg: #2e2410;
-  --warn-ink: #ffd98a;
+  --cite-bg: #2a1d12;
+  --cite-ink: #e0b48a;
+  --warn-bg: #2a2210;
+  --warn-ink: #e8c87a;
   --danger-bg: #3a1418;
   --danger-ink: #ff9b9b;
   --ok-bg: #0f2e24;
   --ok-ink: #7fe0bc;
-  --info-bg: #241f45;
-  --info-ink: #b9adff;
-  --cat-coral-bg: #3d2018;
-  --cat-coral-ink: #ffa48c;
-  --cat-green-bg: #0f2e24;
-  --cat-green-ink: #7fe0bc;
-  --cat-amber-bg: #2e2410;
-  --cat-amber-ink: #ffd98a;
-  --cat-violet-bg: #262052;
-  --cat-violet-ink: #b9adff;
-  --focus: #b9adff;
-  --scrim: rgb(0 0 0 / 0.6);
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --info-bg: #1e1a12;
+  --info-ink: #e3c275;
+  --cat-cafe-bg: #2a1d12;
+  --cat-cafe-ink: #e0b48a;
+  --cat-oro-bg: #2a2210;
+  --cat-oro-ink: #e8c87a;
+  --cat-grafito-bg: #24221f;
+  --cat-grafito-ink: #d6d2ca;
+  --cat-bronce-bg: #1f1a16;
+  --cat-bronce-ink: #e3c275;
+  --focus: #e3c275;
+  --scrim: rgb(0 0 0 / 0.65);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 40px -20px rgb(0 0 0 / 0.7);
+  --glow: 0 0 0 1px rgb(212 168 67 / 0.25), 0 10px 40px -12px rgb(212 168 67 / 0.35);
+  --radius-card: 22px;
+  --radius-btn: 12px;
   color-scheme: dark;
 }
 
-/* Sin JavaScript (o antes de que corra), el modo oscuro sigue al sistema salvo elección explícita de claro. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg: #0f0d1c;
-    --surface: #1c1934;
-    --surface-2: #252142;
-    --line: #2e2a4a;
-    --field-border: #7a7399;
-    --ink: #f2f0ff;
-    --muted: #b8b2d4;
-    --primary: #8b78ff;
-    --on-primary: #120b33;
-    --primary-hover: #9d8dff;
-    --primary-soft: #262052;
-    --link: #b9adff;
-    --green: #2fb386;
-    --success: #4fd1a5;
-    --cite-bg: #3d2018;
-    --cite-ink: #ffa48c;
-    --warn-bg: #2e2410;
-    --warn-ink: #ffd98a;
-    --danger-bg: #3a1418;
-    --danger-ink: #ff9b9b;
-    --ok-bg: #0f2e24;
-    --ok-ink: #7fe0bc;
-    --info-bg: #241f45;
-    --info-ink: #b9adff;
-    --cat-coral-bg: #3d2018;
-    --cat-coral-ink: #ffa48c;
-    --cat-green-bg: #0f2e24;
-    --cat-green-ink: #7fe0bc;
-    --cat-amber-bg: #2e2410;
-    --cat-amber-ink: #ffd98a;
-    --cat-violet-bg: #262052;
-    --cat-violet-ink: #b9adff;
-    --focus: #b9adff;
-    --scrim: rgb(0 0 0 / 0.6);
-    --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
-    color-scheme: dark;
-  }
+/* Modo claro opcional: blanco, marfil y dorado oscuro. */
+[data-theme='light'] {
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-2: #f3efe8;
+  --line: #e8e0d3;
+  --field-border: #8c8172;
+  --ink: #14110d;
+  --muted: #5c5246;
+  --primary: #8a6516;
+  --on-primary: #ffffff;
+  --primary-hover: #745411;
+  --primary-soft: #f5ecd6;
+  --link: #7a5512;
+  --coral: #b87333;
+  --on-coral: #1a1207;
+  --coral-hover: #c9844a;
+  --amber: #d4a843;
+  --gold: #d4a843;
+  --progress: #8a6516;
+  --green: #0e8a62;
+  --success: #0b7352;
+  --cite-bg: #f3e8dc;
+  --cite-ink: #6b4423;
+  --warn-bg: #f7edd3;
+  --warn-ink: #7a5512;
+  --danger-bg: #fdecec;
+  --danger-ink: #b91c1c;
+  --ok-bg: #ddf5ec;
+  --ok-ink: #0b7352;
+  --info-bg: #f1ece2;
+  --info-ink: #5c4a1e;
+  --cat-cafe-bg: #f3e8dc;
+  --cat-cafe-ink: #6b4423;
+  --cat-oro-bg: #f7edd3;
+  --cat-oro-ink: #7a5512;
+  --cat-grafito-bg: #eceae6;
+  --cat-grafito-ink: #3d3a35;
+  --cat-bronce-bg: #f5ecd6;
+  --cat-bronce-ink: #5c4a1e;
+  --focus: #8a6516;
+  --scrim: rgb(20 17 13 / 0.5);
+  --card-shadow: 0 1px 2px rgb(20 17 13 / 0.05), 0 14px 32px -18px rgb(20 17 13 / 0.25);
+  --glow: 0 0 0 1px rgb(138 101 22 / 0.2), 0 10px 32px -14px rgb(138 101 22 / 0.35);
+  color-scheme: light;
 }
 
 @theme inline {
@@ -152,6 +120,11 @@
   --color-on-coral: var(--on-coral);
   --color-coral-hover: var(--coral-hover);
   --color-amber: var(--amber);
+  --color-gold: var(--gold);
+  --color-gold-soft: #f3dc9a;
+  --color-scrim-strong: rgb(11 10 8 / 0.85);
+  --color-scrim-soft: rgb(11 10 8 / 0.35);
+  --color-progress: var(--progress);
   --color-green: var(--green);
   --color-success: var(--success);
   --color-cite: var(--cite-bg);
@@ -164,20 +137,21 @@
   --color-ok-ink: var(--ok-ink);
   --color-info: var(--info-bg);
   --color-info-ink: var(--info-ink);
-  --color-cat-coral: var(--cat-coral-bg);
-  --color-cat-coral-ink: var(--cat-coral-ink);
-  --color-cat-green: var(--cat-green-bg);
-  --color-cat-green-ink: var(--cat-green-ink);
-  --color-cat-amber: var(--cat-amber-bg);
-  --color-cat-amber-ink: var(--cat-amber-ink);
-  --color-cat-violet: var(--cat-violet-bg);
-  --color-cat-violet-ink: var(--cat-violet-ink);
+  --color-cat-cafe: var(--cat-cafe-bg);
+  --color-cat-cafe-ink: var(--cat-cafe-ink);
+  --color-cat-oro: var(--cat-oro-bg);
+  --color-cat-oro-ink: var(--cat-oro-ink);
+  --color-cat-grafito: var(--cat-grafito-bg);
+  --color-cat-grafito-ink: var(--cat-grafito-ink);
+  --color-cat-bronce: var(--cat-bronce-bg);
+  --color-cat-bronce-ink: var(--cat-bronce-ink);
   --color-scrim: var(--scrim);
   --color-focus: var(--focus);
   --radius-card: 22px;
   --radius-btn: 12px;
   --shadow-card: var(--card-shadow);
-  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --shadow-glow: var(--glow);
+  --font-heading: var(--font-cormorant), ui-serif, Georgia, serif;
   --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -202,12 +176,12 @@
     letter-spacing: -0.01em;
   }
   h1 {
-    font-weight: 800;
+    font-weight: 700;
   }
   h2,
   h3,
   h4 {
-    font-weight: 700;
+    font-weight: 600;
   }
 
   /* Foco siempre visible (WCAG 2.4.7) */
@@ -227,23 +201,15 @@
   }
 }
 
-/* Ícono del botón de tema: luna en claro, sol en oscuro (sin depender de la hidratación). */
-.icono-sol {
+/* Ícono del botón de tema: sol en oscuro (ofrece el claro), luna en claro (sin depender de la hidratación). */
+.icono-luna {
   display: none;
 }
-[data-theme='dark'] .icono-sol {
+[data-theme='light'] .icono-luna {
   display: block;
 }
-[data-theme='dark'] .icono-luna {
+[data-theme='light'] .icono-sol {
   display: none;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .icono-sol {
-    display: block;
-  }
-  :root:not([data-theme]) .icono-luna {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -267,4 +233,52 @@
   to {
     background-position: -200% 0;
   }
+}
+
+/* Palabra destacada del hero: dorado con un brillo que la recorre y entrada suave (enmienda E-005). */
+.palabra-dorada {
+  color: var(--gold);
+  background: linear-gradient(
+    100deg,
+    var(--gold) 0%,
+    var(--gold) 40%,
+    #fff3c4 50%,
+    var(--gold) 60%,
+    var(--gold) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation:
+    brillo-dorado 3.2s ease-in-out infinite,
+    entrada-palabra 0.6s ease-out both;
+}
+@keyframes brillo-dorado {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@keyframes entrada-palabra {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Etiqueta pequeña en mayúsculas espaciadas (estilo «premium»). */
+.etiqueta {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
 }

@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { CategoryIcon, StarIcon } from '@/components/CategoryIcon';
+import { StarIcon } from '@/components/CategoryIcon';
 import { priceLabel } from '@/components/CourseCard';
 import { ErrorState } from '@/components/ErrorState';
 import { buttonClass } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { fetchCourse, fetchReviews } from '@/lib/catalog';
-import { TONE_CLASS, categoryStyle } from '@/lib/category-style';
+import { TONE_CLASS, categoryPhoto, categoryStyle } from '@/lib/category-style';
 import {
   formatClock,
   formatDate,
@@ -103,19 +103,23 @@ export default async function CoursePage({ params }: { params: Params }) {
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <div>
           <header
-            className={`relative overflow-hidden rounded-card p-6 sm:p-8 ${TONE_CLASS[style.tone]}`}
+            data-theme="dark"
+            className={`relative isolate overflow-hidden rounded-card px-6 pb-8 pt-24 text-ink sm:px-8 sm:pt-32 ${TONE_CLASS[style.tone]}`}
           >
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <CategoryIcon name={style.icon} className="h-5 w-5" />
-              {c.category.name}
-            </p>
-            <h1 className="mt-3 max-w-2xl text-3xl tracking-tight text-ink sm:text-4xl">
+            {/* foto real de la categoría (enmienda E-004), oscurecida para el texto */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-cover bg-center"
+              style={{ backgroundImage: `url(${categoryPhoto(c.category.slug)})` }}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-bg/80 to-bg/20"
+            />
+            <p className="etiqueta text-link">{c.category.name}</p>
+            <h1 className="mt-3 max-w-2xl text-4xl leading-tight tracking-tight sm:text-5xl">
               {c.title}
             </h1>
-            <CategoryIcon
-              name={style.icon}
-              className="pointer-events-none absolute -bottom-4 -right-4 hidden h-36 w-36 opacity-20 sm:block"
-            />
           </header>
           <p className="mt-5">
             Docente: <strong>{c.teacher.name}</strong>
@@ -174,7 +178,7 @@ export default async function CoursePage({ params }: { params: Params }) {
           aria-label="Inscripción"
           className="h-fit rounded-card border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24"
         >
-          <p className="font-heading text-3xl font-extrabold">{priceLabel(c)}</p>
+          <p className="font-heading text-3xl font-bold">{priceLabel(c)}</p>
           {window ? (
             <div className="mt-3 text-sm">
               <p className="font-semibold">{WINDOW_STATE[window.state]}</p>

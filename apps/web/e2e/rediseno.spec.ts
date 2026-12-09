@@ -68,6 +68,29 @@ test('tarjeta de curso: bloque de categoría, datos completos y una sola parada 
   await expect(page).toHaveURL(/\/cursos\/curso-15$/);
 });
 
+test('hero: foto del letrero de la Escuela y palabra destacada que cambia', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('hero-foto')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    'Escuela de Ingeniería de Sistemas',
+  );
+  const word = page.getByTestId('palabra-rotativa');
+  await expect(word).toHaveAttribute('aria-hidden', 'true');
+  await expect(word).toHaveAttribute('data-rotando', 'true');
+  const first = await word.textContent();
+  await expect.poll(() => word.textContent(), { timeout: 8000 }).not.toBe(first);
+});
+
+test('hero: con movimiento reducido la palabra no cambia', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const word = page.getByTestId('palabra-rotativa');
+  await expect(word).toHaveAttribute('data-rotando', 'false');
+  const first = await word.textContent();
+  await page.waitForTimeout(4000);
+  expect(await word.textContent()).toBe(first);
+});
+
 test('fondo de puntos: decorativo y animado en la portada', async ({ page }) => {
   await page.goto('/');
   await expect(dots(page)).toHaveAttribute('aria-hidden', 'true');

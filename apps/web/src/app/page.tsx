@@ -1,12 +1,15 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { CategoryChips } from '@/components/CategoryChips';
 import { CourseGrid, CourseGridSkeleton } from '@/components/CourseCard';
 import { DotField } from '@/components/DotField';
 import { ErrorState } from '@/components/ErrorState';
-import { accentButtonClass } from '@/components/ui';
+import { RotatingWord } from '@/components/RotatingWord';
+import { buttonClass } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { fetchCategories, fetchCourses } from '@/lib/catalog';
+import letrero from '../../public/img/ing-sistemas.jpg';
 
 // Se renderiza en cada petición, pero los datos salen de la caché de 60 s de Next (DA-003).
 export const dynamic = 'force-dynamic';
@@ -27,7 +30,8 @@ async function Categories() {
     if (cats.length === 0) return null;
     return (
       <section aria-labelledby="categorias" className="mt-10">
-        <h2 id="categorias" className="text-2xl">
+        <p className="etiqueta text-link">Catálogo</p>
+        <h2 id="categorias" className="mt-2 text-3xl sm:text-4xl">
           Explora por categoría
         </h2>
         <CategoryChips
@@ -42,38 +46,55 @@ async function Categories() {
   }
 }
 
+const HERO_WORDS = [
+  'tecnología',
+  'SQL',
+  'Python',
+  'redes',
+  'inteligencia artificial',
+  'ciberseguridad',
+];
+
+/** Hero siempre oscuro (`data-theme="dark"`): foto del letrero de la Escuela, partículas doradas y título animado. */
 function Hero() {
   return (
-    <section className="relative isolate overflow-hidden rounded-card bg-primary px-6 py-10 text-on-primary shadow-card sm:px-10 sm:py-14">
-      <DotField className="-z-10 text-on-primary" />
-      {/* círculos decorativos coral y ámbar */}
-      <span
-        aria-hidden="true"
-        className="absolute -right-7 -top-7 -z-10 h-14 w-14 rounded-full bg-coral md:-right-10 md:-top-16 md:h-56 md:w-56"
+    <section
+      data-theme="dark"
+      className="relative isolate -mx-4 -mt-8 overflow-hidden border-b border-line bg-bg text-ink sm:mx-0 sm:mt-0 sm:rounded-card sm:border"
+    >
+      <Image
+        data-testid="hero-foto"
+        src={letrero}
+        alt=""
+        fill
+        priority
+        sizes="(min-width: 1152px) 1152px, 100vw"
+        className="-z-20 scale-105 object-cover object-[50%_70%] blur-[1.5px]"
       />
-      <span
+      {/* velo oscuro para que el texto se lea sobre la foto */}
+      <div
         aria-hidden="true"
-        className="absolute -bottom-20 right-24 -z-10 hidden h-44 w-44 rounded-full bg-amber md:block"
+        className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/85 to-bg/40"
       />
-      <span
+      <div
         aria-hidden="true"
-        className="absolute bottom-10 right-10 -z-10 hidden h-10 w-10 rounded-full border-4 border-coral md:block"
+        className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-transparent to-bg/30"
       />
-      <div className="max-w-2xl">
-        <p className="text-sm font-semibold uppercase tracking-widest">
-          Escuela de Ingeniería de Sistemas · UNSCH
-        </p>
-        <h1 className="mt-3 text-4xl leading-tight tracking-tight sm:text-5xl">
-          Aprende con la Escuela de Ingeniería de Sistemas
+      <DotField className="-z-10 text-gold" />
+      <div className="relative max-w-3xl px-6 py-16 sm:px-12 sm:py-24">
+        <p className="etiqueta text-link">Escuela Profesional de Ingeniería de Sistemas · UNSCH</p>
+        <h1 className="mt-5 text-5xl leading-[1.05] tracking-tight sm:text-7xl">
+          Aprende <RotatingWord words={HERO_WORDS} />
+          <span className="block">con la Escuela de Ingeniería de Sistemas</span>
         </h1>
-        <p className="mt-4 text-lg">
+        <p className="mt-6 max-w-xl text-lg text-muted">
           Cursos en video con progreso, asistente de IA por clase y certificados verificables.
         </p>
         <form
           method="get"
           action="/cursos"
           role="search"
-          className="mt-8 flex flex-col gap-3 rounded-card bg-surface p-2 shadow-card sm:flex-row"
+          className="mt-9 flex max-w-xl flex-col gap-2 rounded-card border border-line bg-surface/90 p-2 shadow-glow backdrop-blur sm:flex-row"
         >
           <input
             type="search"
@@ -81,16 +102,16 @@ function Hero() {
             aria-label="Buscar cursos"
             placeholder="¿Qué quieres aprender? SQL, Python, redes…"
             maxLength={100}
-            className="min-h-14 w-full flex-1 rounded-btn bg-surface px-4 text-lg text-ink placeholder:text-muted"
+            className="min-h-14 w-full flex-1 rounded-btn bg-transparent px-4 text-lg text-ink placeholder:text-muted"
           />
-          <button type="submit" className={`${accentButtonClass} min-h-14 px-7 text-lg`}>
+          <button type="submit" className={`${buttonClass} min-h-14 px-8 text-lg tracking-wide`}>
             Buscar
           </button>
         </form>
-        <p className="mt-5">
+        <p className="mt-6">
           <Link
             href="/cursos"
-            className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-on-primary underline-offset-4"
+            className="inline-flex min-h-11 items-center gap-2 font-semibold text-link underline-offset-4"
           >
             Explorar los cursos <span aria-hidden="true">→</span>
           </Link>
@@ -108,7 +129,8 @@ export default function Home() {
         <Categories />
       </Suspense>
       <section aria-labelledby="recientes" className="mt-10">
-        <h2 id="recientes" className="text-2xl">
+        <p className="etiqueta text-link">Novedades</p>
+        <h2 id="recientes" className="mt-2 text-3xl sm:text-4xl">
           Cursos recientes
         </h2>
         <div className="mt-4">

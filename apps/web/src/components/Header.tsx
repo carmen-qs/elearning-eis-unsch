@@ -8,15 +8,14 @@ import { buttonClass, secondaryButtonClass } from './ui';
 
 function Logo() {
   return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="var(--primary)" />
-      <circle cx="25" cy="7" r="4" fill="var(--coral)" />
-      <circle cx="7" cy="26" r="3" fill="var(--amber)" />
+    <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+      <circle cx="20" cy="20" r="18.5" fill="none" stroke="var(--gold)" strokeWidth="1.5" />
+      <circle cx="20" cy="20" r="14.5" fill="none" stroke="var(--gold)" strokeOpacity="0.35" />
       <path
-        d="M9 11.5 16 8l7 3.5-7 3.5-7-3.5Zm2.5 2.6v4.2c0 1.6 2 2.9 4.5 2.9s4.5-1.3 4.5-2.9v-4.2"
+        d="M11 17.5 20 13l9 4.5-9 4.5-9-4.5Zm3.2 3.1v4.6c0 1.8 2.6 3.3 5.8 3.3s5.8-1.5 5.8-3.3v-4.6"
         fill="none"
-        stroke="var(--on-primary)"
-        strokeWidth="1.8"
+        stroke="var(--gold)"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
     </svg>
@@ -34,7 +33,7 @@ export function Header() {
         href={href}
         aria-current={current ? 'page' : undefined}
         className={`inline-flex min-h-11 items-center rounded-btn px-3 font-semibold no-underline ${
-          current ? 'bg-primary-soft text-link' : 'text-ink hover:bg-surface-2'
+          current ? 'bg-primary-soft text-link' : 'text-ink hover:text-link'
         }`}
       >
         {label}
@@ -42,15 +41,18 @@ export function Header() {
     );
   };
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
         <Link
           href="/"
-          className="mr-2 inline-flex min-h-11 items-center gap-2 font-heading text-lg font-extrabold text-ink no-underline"
+          className="mr-2 inline-flex min-h-11 items-center gap-3 text-ink no-underline"
         >
           <Logo />
-          <span>
-            EIS-UNSCH <span className="font-semibold text-muted">Cursos</span>
+          <span className="flex flex-col leading-none">
+            <span className="font-heading text-xl font-bold tracking-wide">EIS-UNSCH</span>
+            <span className="mt-1 text-[0.65rem] font-semibold uppercase tracking-[0.3em] text-link">
+              Cursos
+            </span>
           </span>
         </Link>
         <nav aria-label="Principal" className="flex flex-wrap items-center gap-1">

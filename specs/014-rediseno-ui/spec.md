@@ -24,6 +24,35 @@ Extiende las specs 008, 009 y 010 (web pública, del estudiante y del docente y 
 - **DA-010 Precios de demostración.** Los cursos de pago de la demostración pasan a S/ 10, 19, 29, 39 y 49; los gratuitos siguen gratuitos. Se cambian en el entorno local de demostración (semilla y base ya sembrada) mediante los mismos caminos que usa la aplicación (edición del docente y aprobación de la Dirección si el flujo la exige), y se verifica una compra real en el checkout de Culqi en modo integración con el monto más bajo. Los datos de prueba de la suite e2e no cambian.
 - **DA-011 Capturas antes y después.** Las capturas «antes» se toman con la interfaz actual antes de cambiar cualquier archivo de la interfaz; las «después», al terminar. Cada pantalla se captura en claro y en oscuro (la interfaz actual no tiene modo oscuro: su «antes oscuro» es la misma interfaz con el sistema en oscuro). Se guardan en `.local-evidencias/ui/` (no se versionan).
 
+## Enmienda 1 (2026-12-09): estilo «premium» dorado, marrón, negro y blanco
+
+Tras ver el catálogo implementado (commit 890d87a), la estudiante pidió un estilo más oscuro y moderno,
+porque el violeta/coral «parece infantil», con dos referencias: sitios oscuros con dorado y títulos serif.
+Esta enmienda **reemplaza** los valores de paleta, tipografía, colores por categoría y hero de las
+decisiones y requisitos anteriores. El sistema de diseño (DA-001), las rutas, la funcionalidad, la
+accesibilidad AA en ambos modos y las pruebas no cambian.
+
+- **E-001 Paleta.** Negro cálido, marfil/blanco, dorado y marrón. Oscuro: fondo #0B0A08, superficie
+  #15120E, texto #F5EFE6, secundario #B9AD9A, dorado #D4A843 (texto sobre él #1A1207), enlaces #E3C275.
+  Claro: fondo #FAF7F2, superficie #FFFFFF, texto #14110D, secundario #5C5246, botón dorado oscuro
+  #8A6516 con texto blanco, enlaces #7A5512, marrón #6B4423. Contrastes ≥ 5,3:1 (verificados).
+- **E-002 Modo oscuro por defecto.** La web abre en oscuro para todos (reemplaza «según el sistema» de
+  DA-006 y FR-007); el botón sol ofrece el modo claro (blanco, marfil y dorado oscuro) y la elección se
+  recuerda, sin parpadeo.
+- **E-003 Tipografía.** Títulos con serifa elegante (Cormorant Garamond 600–700) y texto en Inter;
+  etiquetas pequeñas en mayúsculas espaciadas y en dorado. Reemplaza Plus Jakarta Sans (FR-004).
+- **E-004 Imágenes reales.** Las tarjetas y el detalle muestran una **foto real por categoría** (libre de
+  derechos, Unsplash/Pexels, autoalojada y oscurecida para el texto) en lugar del bloque de color con
+  ícono (reemplaza DA-004 y FR-010 en lo visual; el nombre de la categoría sigue en texto). Los colores
+  por categoría pasan a tonos café, oro y grafito.
+- **E-005 Hero de la portada.** Fondo con la foto del letrero «ING DE SISTEMAS» de la Escuela (parte
+  superior del afiche del Día del Ingeniero de Sistemas publicado por la EPIS), oscurecida con degradado;
+  título serif con una palabra destacada en dorado que **cambia** («SQL», «Python», «Redes»…), un
+  **brillo dorado** que recorre el título y **partículas doradas** (el fondo de puntos, ahora dorado).
+  Todo respeta movimiento reducido y se pausa fuera de pantalla o con la pestaña oculta (DA-009 sigue).
+- **E-006 Clase.** Burbujas del alumno en dorado, respuestas en superficie, cita como chip «▶ mm:ss» en
+  marrón/cobre, aviso «no se trató» en ámbar oscuro, barra de progreso dorada.
+
 ## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Sistema de diseño y modo claro/oscuro en todas las rutas (Priority: P1) 🎯 MVP

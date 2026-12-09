@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import { Cormorant_Garamond, Inter } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth-context';
 import { themeInitScript } from '@/lib/theme';
 import { Header } from '@/components/Header';
@@ -8,11 +8,11 @@ import { SessionNotice } from '@/components/SessionNotice';
 import './globals.css';
 
 // Fuentes autoalojadas: Next las descarga al compilar y las sirve desde el propio dominio (research R-003).
-const jakarta = Plus_Jakarta_Sans({
+const cormorant = Cormorant_Garamond({
   subsets: ['latin'],
-  weight: ['700', '800'],
+  weight: ['500', '600', '700'],
   display: 'swap',
-  variable: '--font-jakarta',
+  variable: '--font-cormorant',
 });
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
 
@@ -24,7 +24,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${jakarta.variable} ${inter.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`${cormorant.variable} ${inter.variable}`}>
       <head>
         {/* Tema antes del primer pintado: sin destello del modo contrario (research R-002). */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />

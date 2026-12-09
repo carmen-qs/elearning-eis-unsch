@@ -204,3 +204,13 @@ T029 category-style+icono   T030 dots+DotField   T031 CategoryChips
 2. US2 (catálogo) → commit. US3 (clase) → commit.
 3. US4 (precios + Culqi) con la pila local.
 4. US5 (capturas «después», CPU) y pulido → commit de documentación. Sin push.
+
+## Enmienda 1: estilo premium (dorado, marrón, negro y blanco)
+
+- [x] T053 Enmienda en spec.md (E-001…E-006) y data-model.md
+- [x] T054 Pruebas primero: tokens nuevos, oscuro por defecto, `categoryPhoto`, hero (palabra que cambia, foto) en tests/ y e2e/
+- [x] T055 Tokens oscuro por defecto y claro opcional en apps/web/src/app/globals.css; `resolveTheme` sin preferencia del sistema en apps/web/src/lib/theme.ts
+- [x] T056 Cormorant Garamond para títulos y etiquetas espaciadas en apps/web/src/app/layout.tsx y globals.css
+- [x] T057 Hero con la foto del letrero, palabra dorada que cambia (apps/web/src/components/RotatingWord.tsx) y partículas doradas en apps/web/src/app/page.tsx
+- [x] T058 Tarjetas y detalle con foto real por categoría en lugar de íconos (CourseCard.tsx, cursos/[slug]/page.tsx, CategoryChips.tsx)
+- [ ] T059 Fotos libres de derechos por categoría en apps/web/public/img/categorias/
