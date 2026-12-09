@@ -145,9 +145,9 @@ salvo que se indique otra cosa. `.local-evidencias/` no se versiona.
 
 **Independent Test**: catálogo local con los nuevos precios y compra del curso de S/ 10 en «Mis compras».
 
-- [ ] T044 [US4] Actualizar `.local-evidencias/seed-demo.mjs` con los precios 1000, 1900, 2900, 3900, 4900 (en orden del precio actual: UML 79→10, Redes 89→19, SQL 99→29, Seguridad 129→39, Aprendizaje automático 149→49); el curso gratuito no cambia
-- [ ] T045 [US4] Crear y ejecutar `.local-evidencias/precios-demo.mjs`: como docente edita `priceCents` de cada curso publicado por la API del catálogo y, si el cambio queda pendiente, lo aprueba como Dirección; verifica los precios en `GET /api/catalog/courses`
-- [ ] T046 [US4] Comprar el curso de S/ 10 con la estudiante de demostración y una tarjeta de prueba aprobada en el checkout de Culqi (modo integración) con `.local-evidencias/culqi-10.mjs` (reutiliza el flujo de evidencias de la spec 011); comprobar «Mis compras» (S/ 10,00) y «Mis cursos»; guardar capturas en `.local-evidencias/ui/culqi-10/`. Las llaves nunca se imprimen
+- [x] T044 [US4] Actualizar `.local-evidencias/seed-demo.mjs` con los precios 1000, 1900, 2900, 3900, 4900 (en orden del precio actual: UML 79→10, Redes 89→19, SQL 99→29, Seguridad 129→39, Aprendizaje automático 149→49); el curso gratuito no cambia
+- [x] T045 [US4] Crear y ejecutar `.local-evidencias/precios-demo.mjs`: como docente edita `priceCents` de cada curso publicado por la API del catálogo y, si el cambio queda pendiente, lo aprueba como Dirección; verifica los precios en `GET /api/catalog/courses`
+- [x] T046 [US4] Comprar el curso de S/ 10 con la estudiante de demostración y una tarjeta de prueba aprobada en el checkout de Culqi (modo integración) con `.local-evidencias/culqi-10.mjs` (reutiliza el flujo de evidencias de la spec 011); comprobar «Mis compras» (S/ 10,00) y «Mis cursos»; guardar capturas en `.local-evidencias/ui/culqi-10/`. Las llaves nunca se imprimen
 
 **Checkpoint**: precios y pago verificados (sin commit: datos locales).
 
@@ -214,3 +214,9 @@ T029 category-style+icono   T030 dots+DotField   T031 CategoryChips
 - [x] T057 Hero con la foto del letrero, palabra dorada que cambia (apps/web/src/components/RotatingWord.tsx) y partículas doradas en apps/web/src/app/page.tsx
 - [x] T058 Tarjetas y detalle con foto real por categoría en lugar de íconos (CourseCard.tsx, cursos/[slug]/page.tsx, CategoryChips.tsx)
 - [x] T059 Fotos de Pexels por categoría en WebP ≤ 150 KB en apps/web/public/img/categorias/ con créditos en apps/web/public/CREDITS.md; contraste verificado sobre cada foto
+
+> Notas de US4 (2026-12-09): la compra de S/ 10 la hizo María Elena Gutiérrez (cuenta de demostración),
+> porque la estudiante principal ya tenía el curso de UML. Al aplicar los precios se autorizó por error
+> la revisión inicial de «Estructuras de datos con Java»; se devolvió a «en revisión» con SQL en una
+> transacción (curso `in_review`, solicitud `pending`, registro en `audit_log` y entrada de caché en
+> `outbox`), y `precios-demo.mjs` ahora solo autoriza los cambios de los cursos que modifica.
