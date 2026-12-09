@@ -21,6 +21,9 @@ def cargar(ruta):
 def calcular(p, servicios, nivel, capacidad):
     """Costo diario por servicio de AWS con el entorno encendido."""
     minimo = 2 if nivel == "carga" else 1
+    if nivel == "carga" and "pgbouncer" in servicios:
+        # En carga, un PgBouncer más hacia la réplica de lectura (misma imagen y tamaño; ecs.tf).
+        servicios = {**servicios, "pgbouncer-replica": servicios["pgbouncer"]}
     tareas = len(servicios) * minimo
     vcpu_h = sum(s["cpu"] / 1024 for s in servicios.values()) * minimo
     gb_h = sum(s["memoria"] / 1024 for s in servicios.values()) * minimo

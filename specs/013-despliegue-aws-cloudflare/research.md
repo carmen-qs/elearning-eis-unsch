@@ -71,7 +71,11 @@ Hallazgos del entorno (verificados, sin mostrar secretos):
   copias automáticas 1 día, sin instantánea final al destruir, `deletion_protection=false` (demo), sin acceso
   público. PgBouncer (imagen `edoburu/pgbouncer` fijada por versión y copiada a ECR) como servicio ECS en modo
   transacción; los servicios usan `DATABASE_URL` → PgBouncer. Nivel **carga**: añade una réplica de lectura
-  `db.t4g.micro` y se configura `DATABASE_REPLICA_URL` en auth y catalog (ya soportado).
+  `db.t4g.micro` y se configura `DATABASE_REPLICA_URL` en auth y catalog (ya soportado), siempre a través de un
+  segundo PgBouncer (`pgbouncer-replica`, misma imagen) para no romper la regla «siempre vía PgBouncer».
+- **TLS hacia RDS** (decisión de implementación): el grupo de parámetros fija `rds.force_ssl=1`; PgBouncer usa
+  `SERVER_TLS_SSLMODE=require` y `DIRECT_URL` lleva `sslmode=require` (Prisma cifra sin validar la CA; el script de
+  migraciones usa `no-verify` para `pg`). Cifra el tráfico dentro de la VPC sin empaquetar la CA de RDS.
 - **Precio**: instancia US$ 0,016/h; gp3 US$ 0,115/GB-mes.
 - **Excepción**: las migraciones (`prisma migrate deploy`) se conectan directas al primario (`DIRECT_URL`) porque no
   funcionan en modo transacción; es la misma excepción que en local. Ver Complexity Tracking del plan.
@@ -171,7 +175,7 @@ Solo cambia el cómputo de ECS (≈ −70 %); todo lo demás es igual.
 | Estado | On-demand US$/día | **Spot US$/día** |
 |---|---|---|
 | Encendido, nivel normal | 6,79 | **≈ 4,23** (cómputo 3,66 → 1,10) |
-| Encendido, nivel carga | 13,03 | **≈ 7,91** (cómputo 7,32 → 2,20) |
+| Encendido, nivel carga (incl. PgBouncer de la réplica) | 13,88 | **≈ 8,34** |
 | Apagado | 0,49 | 0,49 |
 
 ### Desglose por servicio (US$/día; las IPv4 públicas van con quien las usa)

@@ -33,7 +33,7 @@ Terraform (perfil `elearning`, us-east-1, tags `Project=elearning-eis`/`Environm
 | Estado | Spot US$/día (defecto) | On-demand US$/día |
 |---|---|---|
 | Encendido, nivel normal (10 tareas, RDS y Redis micro) | **≈ 4,23** | ≈ 6,79 |
-| Encendido, nivel carga (20 tareas + réplicas) | **≈ 7,91** | ≈ 13,03 (+ ≈ 2 en picos de k6) |
+| Encendido, nivel carga (22 tareas + réplicas) | **≈ 8,34** | ≈ 13,88 (+ ≈ 2 en picos de k6) |
 | Apagado (RDS detenida, Redis conservado, sin ALB ni tareas) | **≈ 0,49** | ≈ 0,49 |
 | Apagado borrando Redis (opcional) | ≈ 0,11 | ≈ 0,11 |
 

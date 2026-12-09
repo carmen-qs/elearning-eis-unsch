@@ -39,6 +39,8 @@ locals {
     CLOUDFLARE_API_TOKEN            = ["ai-assistant"]
     CLOUDFLARE_WEBHOOK_SECRET       = ["ai-assistant"]
     LLM_API_KEY                     = ["ai-assistant"]
+    LLM_BASE_URL                    = ["ai-assistant"]
+    LLM_MODEL                       = ["ai-assistant"]
   }
   secretos_env_webhook = var.culqi_webhook_basic ? {
     CULQI_WEBHOOK_USER     = ["purchase"]
@@ -47,9 +49,21 @@ locals {
   secretos_env = merge(local.secretos_env_base, local.secretos_env_webhook)
 
   # Secretos que genera Terraform (origen `tf`); viven en el estado cifrado del bucket S3 privado.
-  secretos_tf = {
-    DATABASE_URL       = local.servicios_con_datos
-    INTERNAL_API_TOKEN = ["auth", "catalog", "progress", "certificate", "ai-assistant", "notification-worker"]
-    DB_PASSWORD        = ["pgbouncer"]
-  }
+  secretos_tf = merge(
+    {
+      DATABASE_URL       = local.servicios_con_datos
+      DIRECT_URL         = ["migrator"]
+      INTERNAL_API_TOKEN = ["auth", "catalog", "progress", "certificate", "ai-assistant", "notification-worker"]
+      DB_PASSWORD        = ["pgbouncer", "pgbouncer-replica"]
+    },
+    local.carga ? { DATABASE_REPLICA_URL = ["auth", "catalog"] } : {},
+  )
+
+  # Servicios ECS: los de servicios.json más, en nivel carga, un PgBouncer hacia la réplica (misma imagen).
+  servicios_ecs = merge(local.servicios, local.carga ? { "pgbouncer-replica" = local.servicios.pgbouncer } : {})
+  imagen_de     = { for k in keys(local.servicios_ecs) : k => k == "pgbouncer-replica" ? "pgbouncer" : k }
+
+  # Con «pendiente» todavía no hay imágenes publicadas ni migraciones: los servicios quedan en 0.
+  servicios_activos = var.encendido && var.image_tag != "pendiente"
+  minimo_tareas     = local.servicios_activos ? (local.carga ? 2 : 1) : 0
 }

@@ -113,8 +113,25 @@ variable "log_retention_days" {
   }
 }
 
-variable "image_tag_inicial" {
-  description = "Etiqueta usada solo si el parámetro /elearning/demo/image_tag aún no existe."
+variable "image_tag" {
+  description = "Etiqueta (SHA corto) de las imágenes a desplegar; la pasa el CLI desde /elearning/demo/image_tag. Con «pendiente», los servicios quedan en 0 tareas."
   type        = string
   default     = "pendiente"
+
+  validation {
+    condition     = can(regex("^(pendiente|[0-9a-f]{7,40})$", var.image_tag))
+    error_message = "La etiqueta debe ser «pendiente» o un SHA de git (7 a 40 caracteres hexadecimales)."
+  }
+}
+
+variable "mail_from" {
+  description = "Remitente de los correos (dominio verificado en SES)."
+  type        = string
+  default     = "EIS UNSCH <no-responder@kawsayyuyay.site>"
+}
+
+variable "pruebas_dkim_tokens" {
+  description = "Solo para `terraform test` (proveedores simulados): tokens DKIM ficticios. En AWS real no se usa."
+  type        = list(string)
+  default     = []
 }

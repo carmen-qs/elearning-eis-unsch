@@ -1,9 +1,35 @@
 # Tags, nombres y validaciones de variables (tasks.md T006). Proveedores simulados: no toca AWS ni Cloudflare.
 
 mock_provider "aws" {
+  override_during = plan
+
   override_data {
     target = data.aws_availability_zones.disponibles
     values = { names = ["us-east-1a", "us-east-1b", "us-east-1c"] }
+  }
+  override_resource {
+    target = aws_acm_certificate.publico
+    values = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/prueba"
+      domain_validation_options = [{
+        domain_name           = "elearning.kawsayyuyay.site"
+        resource_record_name  = "_abc.elearning.kawsayyuyay.site."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_xyz.acm-validations.aws."
+      }]
+    }
+  }
+  override_resource {
+    target = aws_lb.publico
+    values = { dns_name = "elearning-demo-alb-1.us-east-1.elb.amazonaws.com", arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/elearning-demo-alb/1" }
+  }
+  override_resource {
+    target = aws_db_instance.principal
+    values = { address = "elearning-demo-pg.abc.us-east-1.rds.amazonaws.com", identifier = "elearning-demo-pg" }
+  }
+  override_resource {
+    target = aws_iam_openid_connect_provider.github
+    values = { arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com" }
   }
 }
 
@@ -19,6 +45,7 @@ mock_provider "random" {}
 variables {
   cuenta_aws_permitida   = "123456789012"
   ses_destinatarios_demo = ["demo@example.com"]
+  pruebas_dkim_tokens    = ["tok1", "tok2", "tok3"]
 }
 
 run "tags_obligatorios" {

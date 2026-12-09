@@ -42,3 +42,21 @@ resource "aws_iam_role" "tarea" {
   name               = "${local.prefijo}-tarea-${each.key}"
   assume_role_policy = local.confianza_ecs
 }
+
+# notification-worker: enviar correo solo desde la identidad del dominio del demo.
+resource "aws_iam_role_policy" "tarea_ses" {
+  name = "enviar-correo"
+  role = aws_iam_role.tarea["notification-worker"].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "EnviarCorreoDelDemo"
+      Effect   = "Allow"
+      Action   = ["ses:SendEmail"]
+      Resource = "*"
+      Condition = {
+        StringLike = { "ses:FromAddress" = "*@${var.dominio}" }
+      }
+    }]
+  })
+}

@@ -29,7 +29,7 @@ Identificado por los tags `Project=elearning-eis`, `Environment=demo` y el prefi
 | Estado | Recursos activos | Costo/día (R8) |
 |---|---|---|
 | ENCENDIDO normal | todo; 1 tarea mínima por servicio | ≈ 4,23 Spot · 6,79 on-demand |
-| ENCENDIDO carga | + réplica RDS, réplica Redis, 2 tareas mínimas | ≈ 7,91 Spot · 13,03 on-demand (+ picos) |
+| ENCENDIDO carga | + réplica RDS, réplica Redis, 2 tareas mínimas | ≈ 8,34 Spot · 13,88 on-demand (+ picos; incluye PgBouncer de la réplica) |
 | APAGADO | RDS detenida, Redis, VPC, ECR, SSM, ACM, SES, Cloud Map, IAM | ≈ 0,50 (≈ 0,11 sin Redis) |
 | (no existe) | bucket del estado de Terraform, Budgets | ≈ 0 |
 
@@ -77,15 +77,15 @@ Cada definición de tarea: `awslogs`, `secrets` desde SSM, `healthCheck` `GET /h
 
 ## 4. Catálogo de configuración y secretos
 
-Parámetros SSM `SecureString` bajo `/elearning/demo/<servicio>/<VARIABLE>` (o `/elearning/demo/shared/` si los usan
-varios). **Origen**: `env` = lo carga `elearning.sh secretos` desde `.env` local; `tf` = lo genera Terraform;
+Parámetros SSM `SecureString` planos bajo `/elearning/demo/secretos/<VARIABLE>`; qué servicio usa cada uno lo fija
+la definición de tarea (columna «Servicios»). **Origen**: `env` = lo carga `elearning.sh secretos` desde `.env` local; `tf` = lo genera Terraform;
 `cfg` = valor no secreto en la definición de tarea.
 
 | Variable | Servicios | Origen | Notas |
 |---|---|---|---|
 | `DATABASE_URL` (→ PgBouncer) | todos los de datos | tf | contraseña `random_password` |
 | `DIRECT_URL` (→ RDS) | migrator | tf | solo migraciones |
-| `DATABASE_REPLICA_URL` | auth, catalog | tf | solo nivel carga; vacío en normal |
+| `DATABASE_REPLICA_URL` | auth, catalog | tf | solo nivel carga (vía `pgbouncer-replica`); no existe en normal |
 | `REDIS_URL` | todos | cfg | endpoint privado de ElastiCache |
 | `JWT_KEY_ID`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | auth | env | par de demo distinto del local, recomendado |
 | `INTERNAL_API_TOKEN` | auth, catalog, purchase, progress, ai-assistant | tf | |
@@ -94,7 +94,7 @@ varios). **Origen**: `env` = lo carga `elearning.sh secretos` desde `.env` local
 | `CULQI_WEBHOOK_USER`, `CULQI_WEBHOOK_PASSWORD` | purchase | env | opcionales (FR-026) |
 | `CLOUDFLARE_STREAM_CUSTOMER_CODE/KEY_ID/PRIVATE_KEY` | progress | env | |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_WEBHOOK_SECRET` | ai-assistant | env | token de **Stream** |
-| `LLM_API_KEY` | ai-assistant | env | Groq |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | ai-assistant | env | Groq |
 | `PUBLIC_WEB_URL`, `PUBLIC_BASE_URL` | auth, catalog, certificate, notification-worker | cfg | `https://elearning.kawsayyuyay.site` |
 | `COOKIE_SECURE=true`, `TRUSTED_PROXY_HOPS=1` | auth | cfg | |
 | `EMAIL_SENDER=ses`, `SES_REGION`, `MAIL_FROM` | notification-worker | cfg | |

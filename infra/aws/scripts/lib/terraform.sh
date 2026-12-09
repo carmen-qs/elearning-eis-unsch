@@ -42,13 +42,20 @@ tf_init() {
 }
 
 # Variables de Terraform a partir de la configuración operativa.
+etiqueta_imagen() { # etiqueta vigente en SSM; «pendiente» si el entorno aún no tiene imágenes
+  local tag
+  tag="$(aws ssm get-parameter --name "$SSM_RAIZ/image_tag" --query Parameter.Value --output text 2>/dev/null || true)"
+  echo "${tag:-pendiente}"
+}
+
 tf_vars() { # tf_vars <json>
   TF_ARGS=(-input=false
     "-var=cuenta_aws_permitida=$CUENTA_AWS"
     "-var=encendido=$(campo_config "$1" encendido)"
     "-var=nivel=$(campo_config "$1" nivel)"
     "-var=capacidad=$(campo_config "$1" capacidad)"
-    "-var=apagado_borra_redis=$(campo_config "$1" apagado_borra_redis)")
+    "-var=apagado_borra_redis=$(campo_config "$1" apagado_borra_redis)"
+    "-var=image_tag=$(etiqueta_imagen)")
   if en_github; then
     TF_ARGS+=("-var=aws_profile=")
     # En GitHub la lista de destinatarios de SES viene de la variable del environment (no hay demo.auto.tfvars).

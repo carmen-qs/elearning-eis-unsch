@@ -27,14 +27,21 @@ resource "random_password" "interno" {
 locals {
   db_usuario = "eis"
   db_nombre  = "eis"
-  # Los servicios siempre pasan por PgBouncer (FR-010).
+  # Los servicios siempre pasan por PgBouncer (FR-010); solo las migraciones van directo a RDS, con TLS.
   database_url = "postgresql://${local.db_usuario}:${random_password.db.result}@pgbouncer.${local.dominio_interno}:6432/${local.db_nombre}"
+  direct_url   = "postgresql://${local.db_usuario}:${random_password.db.result}@${aws_db_instance.principal.address}:5432/${local.db_nombre}?sslmode=require"
+  # Nivel carga: lecturas de auth y catalog por un PgBouncer propio de la réplica.
+  replica_url = "postgresql://${local.db_usuario}:${random_password.db.result}@pgbouncer-replica.${local.dominio_interno}:6432/${local.db_nombre}"
 
-  valores_tf = {
-    DATABASE_URL       = local.database_url
-    INTERNAL_API_TOKEN = random_password.interno.result
-    DB_PASSWORD        = random_password.db.result
-  }
+  valores_tf = merge(
+    {
+      DATABASE_URL       = local.database_url
+      DIRECT_URL         = local.direct_url
+      INTERNAL_API_TOKEN = random_password.interno.result
+      DB_PASSWORD        = random_password.db.result
+    },
+    local.carga ? { DATABASE_REPLICA_URL = local.replica_url } : {},
+  )
 }
 
 resource "aws_ssm_parameter" "secreto_tf" {
@@ -51,7 +58,7 @@ resource "aws_ssm_parameter" "image_tag" {
   name        = "${local.ssm_raiz}/image_tag"
   description = "Etiqueta (SHA corto) de las imagenes desplegadas"
   type        = "String"
-  value       = var.image_tag_inicial
+  value       = var.image_tag
 
   lifecycle {
     ignore_changes = [value]

@@ -42,3 +42,19 @@ output "configuracion" {
     retencion_registros = var.log_retention_days
   }
 }
+
+output "github_roles" {
+  description = "ARN de los roles OIDC para los entornos de GitHub (variable AWS_ROLE_ARN de cada entorno)."
+  value       = { for k, r in aws_iam_role.github : k => r.arn }
+}
+
+output "migrator" {
+  description = "Lo que necesita `elearning.sh migrar` para lanzar la tarea de una vez."
+  value = {
+    cluster         = aws_ecs_cluster.principal.name
+    task_definition = aws_ecs_task_definition.migrator.family
+    subredes        = aws_subnet.publica[*].id
+    grupo_seguridad = aws_security_group.tareas.id
+    grupo_registros = aws_cloudwatch_log_group.contenedor["migrator"].name
+  }
+}

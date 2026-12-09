@@ -1,7 +1,7 @@
 # Contrato: CLI de operación `infra/aws/scripts/elearning.sh`
 
 Único punto de entrada para operar el entorno desde WSL. Bash, sin dependencias fuera de `aws`, `terraform`,
-`docker` (WSL), `jq` y `curl`. Mensajes en español.
+`docker` (WSL), `python3` (en lugar de `jq`) y `curl`. Mensajes en español.
 
 ## Reglas comunes (todas las órdenes)
 
