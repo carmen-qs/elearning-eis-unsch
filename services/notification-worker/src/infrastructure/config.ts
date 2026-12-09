@@ -14,6 +14,8 @@ const int = (def: number) =>
 const choice = <const T extends readonly [string, ...string[]]>(values: T, def: T[number]) =>
   z.preprocess(emptyToUndefined, z.enum(values).default(def)) as unknown as z.ZodType<T[number]>;
 
+const DEFAULT_FROM = 'EIS UNSCH <no-responder@eis.unsch.edu.pe>';
+
 const schema = z
   .object({
     PORT: int(3007),
@@ -26,14 +28,16 @@ const schema = z
     CATALOG_BASE_URL: z.string().url(),
     INTERNAL_API_TOKEN: z.string().min(8),
     PUBLIC_WEB_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
-    EMAIL_SENDER: choice(['smtp', 'fake'], 'smtp'),
+    EMAIL_SENDER: choice(['smtp', 'ses', 'fake'], 'smtp'),
+    // SES (demo en AWS, spec 013): región del servicio; las credenciales vienen del rol de la tarea.
+    SES_REGION: optionalString,
     ALLOW_FAKE_EMAIL: choice(['true', 'false'], 'false'),
     SMTP_HOST: optionalString,
     SMTP_PORT: int(1025),
     SMTP_SECURE: choice(['true', 'false'], 'false'),
     SMTP_USER: optionalString,
     SMTP_PASS: optionalString,
-    MAIL_FROM: z.string().default('EIS UNSCH <no-responder@eis.unsch.edu.pe>'),
+    MAIL_FROM: optionalString,
     MAX_ATTEMPTS: int(5),
     CLAIM_IDLE_MS: int(30_000),
     EXPIRY_NOTICE_DAYS: int(3),
@@ -44,6 +48,11 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: [key], message: 'Variable obligatoria' });
     if (e.EMAIL_SENDER === 'smtp' && !e.SMTP_HOST) need('SMTP_HOST');
     if (e.SMTP_USER && !e.SMTP_PASS) need('SMTP_PASS');
+    if (e.EMAIL_SENDER === 'ses') {
+      // Con SES el remitente debe ser de un dominio verificado: no se usa el valor por defecto.
+      if (!e.SES_REGION) need('SES_REGION');
+      if (!e.MAIL_FROM) need('MAIL_FROM');
+    }
     if (e.NODE_ENV === 'production') {
       if (!e.PUBLIC_WEB_URL) need('PUBLIC_WEB_URL');
       if (e.EMAIL_SENDER === 'fake' && e.ALLOW_FAKE_EMAIL !== 'true') need('ALLOW_FAKE_EMAIL');
@@ -60,7 +69,8 @@ export interface Config {
   catalogBaseUrl: string;
   internalApiToken: string;
   webUrl: string;
-  emailSender: 'smtp' | 'fake';
+  emailSender: 'smtp' | 'ses' | 'fake';
+  ses: { region: string; from: string };
   smtp: {
     host: string;
     port: number;
@@ -83,6 +93,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError(`Configuración inválida en: ${keys.join(', ')}`);
   }
   const e = parsed.data;
+  const from = e.MAIL_FROM ?? DEFAULT_FROM;
   return {
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
@@ -100,8 +111,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       secure: e.SMTP_SECURE === 'true',
       user: e.SMTP_USER,
       password: e.SMTP_PASS,
-      from: e.MAIL_FROM,
+      from,
     },
+    ses: { region: e.SES_REGION ?? '', from },
     maxAttempts: e.MAX_ATTEMPTS,
     claimIdleMs: e.CLAIM_IDLE_MS,
     expiryNoticeDays: e.EXPIRY_NOTICE_DAYS,

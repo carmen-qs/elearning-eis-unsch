@@ -44,4 +44,21 @@ describe('loadConfig', () => {
       expect((e as Error).message).not.toContain('usuario-secreto');
     }
   });
+  it('ses exige SES_REGION y un MAIL_FROM explícito, y no pide SMTP', () => {
+    const ses = { ...base, SMTP_HOST: '', EMAIL_SENDER: 'ses' };
+    expect(() => loadConfig({ ...ses, MAIL_FROM: 'no-responder@kawsayyuyay.site' })).toThrow(
+      /SES_REGION/,
+    );
+    expect(() => loadConfig({ ...ses, SES_REGION: 'us-east-1' })).toThrow(/MAIL_FROM/);
+    const c = loadConfig({
+      ...ses,
+      SES_REGION: 'us-east-1',
+      MAIL_FROM: 'EIS UNSCH <no-responder@kawsayyuyay.site>',
+    });
+    expect(c.emailSender).toBe('ses');
+    expect(c.ses).toEqual({
+      region: 'us-east-1',
+      from: 'EIS UNSCH <no-responder@kawsayyuyay.site>',
+    });
+  });
 });

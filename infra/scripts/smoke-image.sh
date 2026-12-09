@@ -9,10 +9,40 @@
 # Variables: SMOKE_TIMEOUT (segundos para responder, 90 por defecto), SMOKE_KEEP=1 (no apagar al terminar).
 set -euo pipefail
 
-svc="${1:?Indica el servicio (auth, catalog, purchase, progress, certificate, ai-assistant, notification-worker, web)}"
+svc="${1:?Indica el servicio (auth, catalog, purchase, progress, certificate, ai-assistant, notification-worker, web) o una imagen del demo en AWS (ai-assistant-sin-red, aws)}"
 timeout="${SMOKE_TIMEOUT:-90}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
+
+# ai-assistant SIN red de salida (spec 013, FR-014): el modelo de embeddings debe venir dentro de la imagen.
+if [ "$svc" = "ai-assistant-sin-red" ]; then
+  img="eis-smoke/ai-assistant:local"
+  echo "==> [ai-assistant] construyendo la imagen"
+  docker build -q -f services/ai-assistant/Dockerfile -t "$img" . >/dev/null
+  echo "==> [ai-assistant] embedding sin red (--network none)"
+  docker run --rm --network none "$img" node --input-type=module -e "
+    import { TransformersEmbeddingProvider } from './dist/infrastructure/ai/transformers-embeddings.js';
+    const p = new TransformersEmbeddingProvider({ model: 'Xenova/multilingual-e5-small', cacheDir: process.env.EMBEDDING_CACHE_DIR });
+    const v = await p.embedQuery('¿Qué es un algoritmo?');
+    if (v.length !== 384) { console.error('dimensiones: ' + v.length); process.exit(1); }
+    console.log('OK: 384 dimensiones sin red');"
+  exit 0
+fi
+
+# Imágenes propias del demo en AWS: se construyen EN SECUENCIA y se comprueba lo básico de cada una.
+if [ "$svc" = "aws" ]; then
+  for img in gateway pgbouncer migrator; do
+    echo "==> [$img] construyendo la imagen"
+    docker build -q -f "infra/aws/docker/$img.Dockerfile" -t "eis-smoke/$img:local" . >/dev/null
+  done
+  echo "==> [gateway] configuración de nginx"
+  docker run --rm --add-host auth.elearning.internal:127.0.0.1 eis-smoke/gateway:local nginx -t
+  echo "==> [migrator] dependencias de Prisma presentes"
+  docker run --rm eis-smoke/migrator:local sh -c 'cd services/catalog && pnpm exec prisma --version >/dev/null && echo OK'
+  echo "==> [pgbouncer] versión"
+  docker run --rm --entrypoint pgbouncer eis-smoke/pgbouncer:local --version
+  exit 0
+fi
 
 # Entorno desechable: solo las claves JWT de desarrollo que exige auth. Nada de esto se versiona.
 envfile="$(mktemp)"

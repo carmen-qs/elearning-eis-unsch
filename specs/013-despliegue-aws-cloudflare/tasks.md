@@ -103,17 +103,17 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 ### Pruebas primero
 
 - [ ] T029 [P] [US1] Escribir `infra/aws/terraform/tests/borde.tftest.hcl`: los registros de Cloudflare solo pueden ser `elearning`, la validación ACM, los 3 `_domainkey` de SES y `bounce.elearning` (MX+TXT); ninguno en `@` ni `www`; ningún recurso de ajustes de zona ni rulesets; el listener 443 devuelve 404 para hosts ajenos; RDS y Redis sin acceso público (research.md R3, R9; FR-005, FR-012)
-- [ ] T030 [P] [US1] Escribir pruebas del adaptador SES en `services/notification-worker/src/infrastructure/email/ses-email-sender.test.ts` con un cliente SESv2 falso (remitente, destinatario, asunto y cuerpo en español; errores de SES ⇒ reintento existente) y de config (`EMAIL_SENDER=ses` exige `SES_REGION` y `MAIL_FROM`)
+- [X] T030 [P] [US1] Escribir pruebas del adaptador SES en `services/notification-worker/src/infrastructure/email/ses-email-sender.test.ts` con un cliente SESv2 falso (remitente, destinatario, asunto y cuerpo en español; errores de SES ⇒ reintento existente) y de config (`EMAIL_SENDER=ses` exige `SES_REGION` y `MAIL_FROM`)
 - [ ] T031 [P] [US1] Escribir `infra/aws/scripts/tests/humo.test.sh` que valide el formato del JSON de humo (data-model.md §6 «Evidencia de despliegue») contra respuestas simuladas, incluido detectar un bucle de 301
 - [ ] T032 [P] [US1] Ampliar `infra/scripts/smoke-image.sh` con la prueba de ai-assistant **sin red de salida** (`--network none`) que genera un embedding con el modelo incluido; debe fallar con el Dockerfile actual (FR-014; sirve a US3 escenario 3)
 
 ### Implementación: código e imágenes
 
-- [ ] T033 [US1] Implementar `services/notification-worker/src/infrastructure/email/ses-email-sender.ts` (puerto `EmailSender`, `@aws-sdk/client-sesv2`, credenciales del rol de la tarea) y la opción `ses` en `services/notification-worker/src/infrastructure/config.ts` y en el contenedor hasta que pase T030 (research.md R9)
-- [ ] T034 [P] [US1] Crear `infra/aws/docker/gateway.Dockerfile` (nginx 1.27-alpine + `ecs.conf` + `nginx.conf` y `proxy_params*` existentes) y `infra/aws/docker/pgbouncer.Dockerfile` (`edoburu/pgbouncer` con versión fijada, modo transacción, escucha 6432)
-- [ ] T035 [P] [US1] Crear `infra/aws/docker/migrator.Dockerfile`: etapa con dependencias de desarrollo y los `prisma/` de los 7 servicios; entrypoint que crea `vector`, ejecuta `prisma migrate deploy` por servicio con `DIRECT_URL` y las semillas idempotentes de categorías (research.md R16)
+- [X] T033 [US1] Implementar `services/notification-worker/src/infrastructure/email/ses-email-sender.ts` (puerto `EmailSender`, `@aws-sdk/client-sesv2`, credenciales del rol de la tarea) y la opción `ses` en `services/notification-worker/src/infrastructure/config.ts` y en el contenedor hasta que pase T030 (research.md R9)
+- [X] T034 [P] [US1] Crear `infra/aws/docker/gateway.Dockerfile` (nginx 1.27-alpine + `ecs.conf` + `nginx.conf` y `proxy_params*` existentes) y `infra/aws/docker/pgbouncer.Dockerfile` (`edoburu/pgbouncer` con versión fijada, modo transacción, escucha 6432)
+- [X] T035 [P] [US1] Crear `infra/aws/docker/migrator.Dockerfile`: etapa con dependencias de desarrollo y los `prisma/` de los 7 servicios; entrypoint que crea `vector`, ejecuta `prisma migrate deploy` por servicio con `DIRECT_URL` y las semillas idempotentes de categorías (research.md R16)
 - [ ] T036 [US1] Actualizar `infra/scripts/smoke-image.sh` para construir y comprobar **en secuencia** las imágenes nuevas (gateway, pgbouncer, migrator) en Docker de WSL
-- [ ] T037 [US1] Modificar `services/ai-assistant/Dockerfile`: etapa que descarga `Xenova/multilingual-e5-small` (q8) a `/models`, `EMBEDDING_CACHE_DIR=/models` y permisos de `node`, hasta que pase T032 (research.md R10)
+- [X] T037 [US1] Modificar `services/ai-assistant/Dockerfile`: etapa que descarga `Xenova/multilingual-e5-small` (q8) a `/models`, `EMBEDDING_CACHE_DIR=/models` y permisos de `node`, hasta que pase T032 (research.md R10)
 
 ### Implementación: Terraform
 

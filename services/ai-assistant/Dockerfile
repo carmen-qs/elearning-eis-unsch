@@ -11,12 +11,19 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=@eis/ai-assistant...
 RUN pnpm --filter=@eis/ai-assistant deploy --prod /out
 
+# El modelo de embeddings (multilingual-e5-small, q8) va dentro de la imagen: ningún contenedor nuevo lo
+# descarga al arrancar (spec 013, FR-014). Cambiar de modelo o cuantización exige re-ingestar.
+FROM build AS model
+RUN cp services/ai-assistant/scripts/download-model.mjs /out/download-model.mjs \
+ && cd /out && node download-model.mjs /models Xenova/multilingual-e5-small \
+ && rm /out/download-model.mjs
+
 FROM node:22-slim AS runtime
-ENV NODE_ENV=production PORT=3006
+ENV NODE_ENV=production PORT=3006 EMBEDDING_CACHE_DIR=/models
 WORKDIR /app
 COPY --from=build /out .
-# Carpeta de la caché del modelo de embeddings: propietaria `node` para que el volumen `models` herede permisos.
-RUN mkdir -p /models && chown node:node /models
+# Modelo incluido; propietario `node` (también hereda permisos el volumen `models` en desarrollo).
+COPY --from=model --chown=node:node /models /models
 USER node
 EXPOSE 3006
 CMD ["node", "dist/main.js"]
