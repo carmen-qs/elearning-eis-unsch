@@ -420,7 +420,17 @@ paths:
         puntero (id del evento y del cargo) y el estado se vuelve a consultar en la API de Culqi con la
         llave secreta; únicamente esa respuesta cambia el pago. Un aviso inventado, repetido o ilegible
         no tiene efectos. Con la pasarela falsa (pruebas) se exige la cabecera `X-Signature`.
+
+        Autenticación HTTP Basic opcional (spec 013): si el servicio tiene configurados
+        `CULQI_WEBHOOK_USER` y `CULQI_WEBHOOK_PASSWORD`, el aviso debe traer
+        `Authorization: Basic base64(usuario:contraseña)` (lo envía Culqi con los datos del CulqiPanel).
+        Sin esa cabecera, con otro esquema o con credenciales incorrectas responde 401 sin leer el cuerpo
+        y sin consultar a Culqi. Sin esas variables no se exige. La re-consulta a Culqi sigue siendo la
+        única que decide el estado del pago.
       operationId: paymentWebhook
+      security:
+        - {}
+        - culqiWebhookBasic: []
       requestBody:
         required: true
         content:
@@ -436,10 +446,26 @@ paths:
                 required: [received]
                 properties:
                   received: { type: boolean }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401':
+          description: >-
+            Falta la autenticación Basic del webhook o no coincide, o la firma de la pasarela falsa no es
+            válida (`UNAUTHORIZED`)
+          headers:
+            WWW-Authenticate:
+              description: Presente cuando se exige HTTP Basic
+              schema: { type: string, example: 'Basic realm="culqi-webhook"' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
 components:
   securitySchemes:
+    culqiWebhookBasic:
+      type: http
+      scheme: basic
+      description: >-
+        Opcional. Usuario y contraseña configurados en el CulqiPanel (pares distintos en Integración y
+        Producción).
     bearerAuth:
       type: http
       scheme: bearer

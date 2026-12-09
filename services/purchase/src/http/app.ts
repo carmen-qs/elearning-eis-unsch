@@ -9,6 +9,7 @@ import {
 import { GatewayUnavailableError, WebhookAuthError } from '../application/ports/index.js';
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
+import { webhookBasicAuth } from './middleware/webhook-basic-auth.js';
 import { couponRoutes } from './routes/coupons.routes.js';
 import { enrollmentRoutes } from './routes/enrollments.routes.js';
 import { purchaseRoutes } from './routes/purchase.routes.js';
@@ -20,7 +21,8 @@ export function createApp({
   health,
   deps,
   auth,
-}: Pick<Container, 'logger' | 'health' | 'deps' | 'auth'>): Express {
+  config,
+}: Pick<Container, 'logger' | 'health' | 'deps' | 'auth' | 'config'>): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(createRequestId({ logger }));
@@ -29,9 +31,11 @@ export function createApp({
     next();
   });
 
-  // Webhook: cuerpo crudo (la firma se calcula sobre los bytes exactos) y sin JWT.
+  // Webhook: cuerpo crudo (la firma se calcula sobre los bytes exactos) y sin JWT. El Basic Auth opcional de
+  // Culqi (spec 013) va antes de leer el cuerpo: un aviso no autenticado no se lee ni se re-consulta.
   app.post(
     '/webhooks/payment',
+    webhookBasicAuth(config.webhookBasicAuth, logger),
     express.raw({ type: '*/*', limit: '64kb' }),
     async (req, res, next) => {
       try {

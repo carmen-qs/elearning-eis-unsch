@@ -77,17 +77,17 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 
 ### Pruebas primero
 
-- [ ] T020 [US4] Actualizar `services/purchase/openapi.yaml` con `securitySchemes.culqiWebhookBasic`, seguridad opcional y respuesta 401 con `WWW-Authenticate` (contracts/webhook-basic-auth.md «OpenAPI»)
-- [ ] T021 [P] [US4] Escribir pruebas unitarias en `services/purchase/src/http/middleware/webhook-basic-auth.test.ts`: casos 1–7 y comparación en tiempo constante (contracts/webhook-basic-auth.md «Comportamiento verificable»)
-- [ ] T022 [P] [US4] Escribir prueba de configuración en `services/purchase/src/infrastructure/config.test.ts`: caso 8 (solo una variable ⇒ no arranca) y validaciones de data-model.md `Credenciales del webhook.usuario`, `Credenciales del webhook.contraseña` y `Credenciales del webhook.coherencia`
+- [X] T020 [US4] Actualizar `services/purchase/openapi.yaml` con `securitySchemes.culqiWebhookBasic`, seguridad opcional y respuesta 401 con `WWW-Authenticate` (contracts/webhook-basic-auth.md «OpenAPI»)
+- [X] T021 [P] [US4] Escribir pruebas unitarias en `services/purchase/src/http/middleware/webhook-basic-auth.test.ts`: casos 1–7 y comparación en tiempo constante (contracts/webhook-basic-auth.md «Comportamiento verificable»)
+- [X] T022 [P] [US4] Escribir prueba de configuración en `services/purchase/src/infrastructure/config.test.ts`: caso 8 (solo una variable ⇒ no arranca) y validaciones de data-model.md `Credenciales del webhook.usuario`, `Credenciales del webhook.contraseña` y `Credenciales del webhook.coherencia`
 - [ ] T023 [P] [US4] Escribir prueba de integración en `services/purchase/tests/integration/webhook-basic-auth.test.ts` (supertest + gateway Culqi falso): en los rechazos 0 llamadas a Culqi y cuerpo no leído; con credenciales correctas el estado del pago lo fija solo la re-consulta al gateway falso aunque el cuerpo diga otra cosa (FR-030); caso 9: la salida capturada del logger no contiene la cabecera, el usuario ni la contraseña
 
 ### Implementación
 
-- [ ] T024 [US4] Añadir `CULQI_WEBHOOK_USER` y `CULQI_WEBHOOK_PASSWORD` a `services/purchase/src/infrastructure/config.ts` aplicando data-model.md `Credenciales del webhook.usuario`, `Credenciales del webhook.contraseña` y `Credenciales del webhook.coherencia` hasta que pase T022
-- [ ] T025 [US4] Implementar `services/purchase/src/http/middleware/webhook-basic-auth.ts` (SHA-256 + `timingSafeEqual`, `AppError` 401 `UNAUTHORIZED` «Aviso no autorizado», `WWW-Authenticate`) y montarlo en `services/purchase/src/http/app.ts` antes de `express.raw` hasta que pasen T021 y T023
-- [ ] T026 [P] [US4] Documentar en `services/purchase/README.md` (mecanismo, credenciales distintas en Integración y Producción, URL pública) y añadir los marcadores a `.env.example`
-- [ ] T027 [P] [US4] Crear `infra/aws/nginx/ecs.conf` a partir de `infra/nginx/apps.conf`: upstreams `*.elearning.internal` con `resolver 169.254.169.253`, `real_ip_header CF-Connecting-IP` + `set_real_ip_from 10.40.0.0/16`, `limit_req` 5 r/s ráfaga 10 en `/api/purchase/webhooks/payment` (429), `location = /healthz` (research.md R2, R3, R12)
+- [X] T024 [US4] Añadir `CULQI_WEBHOOK_USER` y `CULQI_WEBHOOK_PASSWORD` a `services/purchase/src/infrastructure/config.ts` aplicando data-model.md `Credenciales del webhook.usuario`, `Credenciales del webhook.contraseña` y `Credenciales del webhook.coherencia` hasta que pase T022
+- [X] T025 [US4] Implementar `services/purchase/src/http/middleware/webhook-basic-auth.ts` (SHA-256 + `timingSafeEqual`, `AppError` 401 `UNAUTHORIZED` «Aviso no autorizado», `WWW-Authenticate`) y montarlo en `services/purchase/src/http/app.ts` antes de `express.raw` hasta que pasen T021 y T023
+- [X] T026 [P] [US4] Documentar en `services/purchase/README.md` (mecanismo, credenciales distintas en Integración y Producción, URL pública) y añadir los marcadores a `.env.example`
+- [X] T027 [P] [US4] Crear `infra/aws/nginx/ecs.conf` a partir de `infra/nginx/apps.conf`: upstreams `*.elearning.internal` con `resolver 169.254.169.253`, `real_ip_header CF-Connecting-IP` + `set_real_ip_from 10.40.0.0/16`, `limit_req` 5 r/s ráfaga 10 en `/api/purchase/webhooks/payment` (429), `location = /healthz` (research.md R2, R3, R12)
 - [ ] T028 [US4] Ejecutar `pnpm --filter @eis/purchase test`, `lint` y `typecheck` en verde; commit `feat(purchase): optional basic auth for the Culqi webhook`
 
 **Checkpoint**: US4 verificada en local; falta solo el paso en el CulqiPanel tras desplegar (T057).
