@@ -51,7 +51,7 @@ function Answer({
             type="button"
             onClick={() => onSeek(seg.seconds)}
             aria-label={`Ir al minuto ${seg.label} del video`}
-            className="mx-0.5 rounded border border-[var(--brand)] bg-[var(--brand-soft)] px-1.5 font-mono text-sm font-semibold text-[var(--brand)] hover:bg-blue-200"
+            className="mx-0.5 rounded border border-primary bg-primary-soft px-1.5 font-mono text-sm font-semibold text-link hover:bg-primary-soft"
           >
             {seg.label}
           </button>
@@ -167,12 +167,12 @@ export function AssistantPanel({
   }
 
   const header = (
-    <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] p-3">
+    <div className="flex items-center justify-between gap-2 border-b border-line p-3">
       <h2 className="text-lg font-bold">Asistente de la clase</h2>
       <button
         type="button"
         onClick={close}
-        className="min-h-11 min-w-11 rounded border border-[var(--line)] px-3 font-semibold"
+        className="min-h-11 min-w-11 rounded border border-line px-3 font-semibold"
         aria-label="Cerrar el asistente"
       >
         Cerrar
@@ -188,7 +188,7 @@ export function AssistantPanel({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => (open ? close() : setOpen(true))}
-        className="min-h-11 rounded-md border border-[var(--brand)] bg-white px-4 font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
+        className="min-h-11 rounded-btn border border-primary bg-surface px-4 font-semibold text-link hover:bg-primary-soft"
       >
         {open ? 'Ocultar el asistente' : 'Preguntar al asistente'}
       </button>
@@ -201,16 +201,14 @@ export function AssistantPanel({
         onKeyDown={onKeyDown}
         className={
           isSheet
-            ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75vh] flex-col rounded-t-xl border border-[var(--line)] bg-white shadow-2xl'
-            : 'mt-4 flex max-h-[32rem] flex-col rounded-lg border border-[var(--line)] bg-white lg:mt-0 lg:max-h-[calc(100vh-8rem)]'
+            ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[75vh] flex-col rounded-t-xl border border-line bg-surface shadow-2xl'
+            : 'mt-4 flex max-h-[32rem] flex-col rounded-card border border-line bg-surface shadow-card lg:mt-0 lg:max-h-[calc(100vh-8rem)]'
         }
       >
         {isSheet ? (
           header
         ) : (
-          <h2 className="border-b border-[var(--line)] p-3 text-lg font-bold">
-            Asistente de la clase
-          </h2>
+          <h2 className="border-b border-line p-3 text-lg font-bold">Asistente de la clase</h2>
         )}
         <div
           role="log"
@@ -219,18 +217,18 @@ export function AssistantPanel({
           className="flex-1 space-y-4 overflow-y-auto p-3"
         >
           {messages.length === 0 ? (
-            <p className="text-[var(--muted)]">
+            <p className="text-muted">
               Pregunta sobre lo que se explica en esta clase. Respondo solo con lo que se dice en
               ella y te indico el minuto.
             </p>
           ) : null}
           {messages.map((m) => (
             <div key={m.id} className="space-y-2">
-              <p className="rounded-lg bg-slate-100 p-2 font-medium">
+              <p className="rounded-lg bg-surface-2 p-2 font-medium">
                 <span className="sr-only">Tú: </span>
                 {m.question}
               </p>
-              <div className="rounded-lg border border-[var(--line)] p-2">
+              <div className="rounded-lg border border-line p-2">
                 <span className="sr-only">Asistente: </span>
                 {m.answer ? (
                   <Answer
@@ -241,7 +239,7 @@ export function AssistantPanel({
                       : {})}
                   />
                 ) : m.status === 'streaming' ? (
-                  <p className="text-[var(--muted)]">Escribiendo…</p>
+                  <p className="text-muted">Escribiendo…</p>
                 ) : null}
                 {m.status === 'done' && m.citations.length > 0 ? (
                   <p className="mt-2 text-sm">
@@ -252,7 +250,7 @@ export function AssistantPanel({
                         type="button"
                         onClick={() => onSeek(c.startSeconds)}
                         aria-label={`Ir al minuto ${c.label} del video`}
-                        className="mx-0.5 rounded border border-[var(--line)] px-1.5 font-mono font-semibold hover:bg-slate-100"
+                        className="mx-0.5 rounded border border-line px-1.5 font-mono font-semibold hover:bg-surface-2"
                       >
                         {c.label}
                       </button>
@@ -266,7 +264,7 @@ export function AssistantPanel({
         </div>
         <form
           onSubmit={ask}
-          className="space-y-2 border-t border-[var(--line)] p-3"
+          className="space-y-2 border-t border-line p-3"
           aria-label="Hacer una pregunta"
         >
           <label htmlFor={`${panelId}-q`} className="block font-semibold">
@@ -281,23 +279,21 @@ export function AssistantPanel({
             rows={3}
             disabled={!lessonId}
             aria-describedby={`${panelId}-count`}
-            className="block w-full rounded-md border border-slate-500 p-2 text-base"
+            className="block w-full rounded-btn border border-field p-2 text-base"
           />
           <div className="flex items-center justify-between gap-2">
-            <span id={`${panelId}-count`} className="text-sm text-[var(--muted)]">
+            <span id={`${panelId}-count`} className="text-sm text-muted">
               {question.length}/{MAX}
             </span>
             <Button type="submit" disabled={busy || !question.trim() || !lessonId}>
               {busy ? 'Respondiendo…' : 'Enviar'}
             </Button>
           </div>
-          {formError ? (
-            <p className="text-sm font-medium text-[var(--danger)]">{formError}</p>
-          ) : null}
+          {formError ? <p className="text-sm font-medium text-danger-ink">{formError}</p> : null}
         </form>
       </section>
       {isSheet ? (
-        <div className="fixed inset-0 z-30 bg-black/40" aria-hidden="true" onClick={close} />
+        <div className="fixed inset-0 z-30 bg-scrim" aria-hidden="true" onClick={close} />
       ) : null}
     </>
   );

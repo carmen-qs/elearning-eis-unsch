@@ -4,7 +4,7 @@ import type { Category } from '@/lib/types';
 import { Button, Field } from './ui';
 
 const select =
-  'block min-h-11 w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-base';
+  'block min-h-11 w-full rounded-btn border border-field bg-surface px-3 py-2 text-base';
 
 /** Formulario GET: funciona sin JavaScript y deja la URL como fuente de verdad (DA-004). */
 export function Filters({
@@ -19,7 +19,7 @@ export function Filters({
       method="get"
       action="/cursos"
       aria-label="Buscar y filtrar cursos"
-      className="space-y-4 rounded-lg border border-[var(--line)] bg-white p-4"
+      className="space-y-4 rounded-card border border-line bg-surface shadow-card p-4"
     >
       <Field
         id="q"

@@ -179,7 +179,7 @@ export function Learn({ slug }: { slug: string }) {
       <h1 className="mt-2 text-2xl font-bold tracking-tight">
         {lesson?.title ?? data.course.title}
       </h1>
-      <p className="mt-1 text-sm text-[var(--muted)]">
+      <p className="mt-1 text-sm text-muted">
         {data.progress ? `${data.progress.progressPct} % del curso completado` : ''}
         {data.progress?.courseCompleted
           ? ' · ¡Curso terminado! Tu certificado se emite automáticamente.'
@@ -214,14 +214,14 @@ export function Learn({ slug }: { slug: string }) {
             </div>
           )}
           {playback?.completed ? (
-            <p className="text-sm font-semibold text-[var(--ok)]">Ya completaste esta clase.</p>
+            <p className="text-sm font-semibold text-success">Ya completaste esta clase.</p>
           ) : null}
           <AssistantPanel lessonId={lessonId} onSeek={seek} />
         </div>
 
         <aside
           aria-label="Temario del curso"
-          className="h-fit rounded-lg border border-[var(--line)] bg-white p-3"
+          className="h-fit rounded-card border border-line bg-surface shadow-card p-3"
         >
           <h2 className="text-lg font-bold">Temario</h2>
           <div className="mt-2 space-y-3">
@@ -239,7 +239,7 @@ export function Learn({ slug }: { slug: string }) {
                           router.replace(`/aprender/${encodeURIComponent(slug)}?clase=${l.id}`)
                         }
                         aria-current={l.id === lessonId ? 'true' : undefined}
-                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded px-2 text-left hover:bg-slate-100 ${l.id === lessonId ? 'bg-[var(--brand-soft)] font-semibold' : ''}`}
+                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded px-2 text-left hover:bg-surface-2 ${l.id === lessonId ? 'bg-primary-soft font-semibold' : ''}`}
                       >
                         <span>
                           <span aria-hidden="true">{done.get(l.id) ? '✓ ' : '○ '}</span>
@@ -248,9 +248,7 @@ export function Learn({ slug }: { slug: string }) {
                           </span>
                           {l.title}
                         </span>
-                        <span className="text-sm text-[var(--muted)]">
-                          {formatClock(l.durationSeconds)}
-                        </span>
+                        <span className="text-sm text-muted">{formatClock(l.durationSeconds)}</span>
                       </button>
                     </li>
                   ))}
@@ -258,7 +256,7 @@ export function Learn({ slug }: { slug: string }) {
               </section>
             ))}
           </div>
-          <p className="mt-3 text-sm text-[var(--muted)]">
+          <p className="mt-3 text-sm text-muted">
             Duración total: {formatDuration(data.course.durationSeconds)}
           </p>
         </aside>

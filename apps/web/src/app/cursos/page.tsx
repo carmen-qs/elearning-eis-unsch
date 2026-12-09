@@ -33,7 +33,7 @@ async function Results({ filters }: { filters: CatalogFilters }) {
           : `${result.page.total} ${result.page.total === 1 ? 'curso' : 'cursos'}`}
       </h2>
       {result.page.items.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-[var(--line)] bg-white p-6">
+        <div className="mt-4 rounded-card border border-line bg-surface shadow-card p-6">
           <p className="font-semibold">No encontramos cursos con esos criterios.</p>
           <p className="mt-1">Prueba con otras palabras o quita algunos filtros.</p>
           {hasActiveFilters(filters) ? (

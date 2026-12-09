@@ -264,7 +264,7 @@ export function Checkout({ course }: { course: CourseSummary }) {
       <PageTitle>{free ? 'Inscripción gratuita' : 'Comprar el curso'}</PageTitle>
       <section
         aria-labelledby="resumen"
-        className="mt-4 rounded-lg border border-[var(--line)] bg-white p-5"
+        className="mt-4 rounded-card border border-line bg-surface shadow-card p-5"
       >
         <h2 id="resumen" className="text-xl font-bold">
           {course.title}
@@ -275,7 +275,7 @@ export function Checkout({ course }: { course: CourseSummary }) {
             priceLabel(course)
           ) : quote ? (
             <>
-              <span className="text-[var(--muted)] line-through">
+              <span className="text-muted line-through">
                 {formatPrice(quote.originalAmountCents)}
               </span>{' '}
               <span>{formatPrice(quote.amountCents)}</span>
@@ -345,7 +345,7 @@ export function Checkout({ course }: { course: CourseSummary }) {
 
           {gwError ? <Alert kind="error">{gwError}</Alert> : null}
           {!gw && !gwError ? (
-            <p role="status" className="text-sm text-[var(--muted)]">
+            <p role="status" className="text-sm text-muted">
               Preparando el pago…
             </p>
           ) : null}
@@ -357,7 +357,7 @@ export function Checkout({ course }: { course: CourseSummary }) {
               className="space-y-4"
             >
               {gw.gateway === 'culqi' ? (
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   Pagas con tarjeta o Yape en el formulario seguro de Culqi (entorno de integración:
                   no se cobra dinero real). Los datos de tu tarjeta nunca llegan a nuestros
                   servidores.
@@ -365,7 +365,7 @@ export function Checkout({ course }: { course: CourseSummary }) {
               ) : (
                 <fieldset className="space-y-2">
                   <legend className="text-base font-semibold">Tarjeta de prueba</legend>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="text-sm text-muted">
                     Este entorno usa la pasarela de integración: no se cobra dinero real. Los datos
                     de tu tarjeta nunca llegan a nuestros servidores.
                   </p>

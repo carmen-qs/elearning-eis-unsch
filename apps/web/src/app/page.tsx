@@ -33,7 +33,7 @@ async function Categories() {
             <li key={c.id}>
               <Link
                 href={`/cursos?category=${encodeURIComponent(c.slug)}`}
-                className="inline-block rounded-full border border-[var(--brand)] bg-white px-4 py-2 font-medium no-underline hover:bg-[var(--brand-soft)]"
+                className="inline-block rounded-full border border-primary bg-surface px-4 py-2 font-medium no-underline hover:bg-primary-soft"
               >
                 {c.name}
               </Link>
@@ -50,7 +50,7 @@ async function Categories() {
 export default function Home() {
   return (
     <>
-      <section className="rounded-xl bg-[var(--brand)] p-8 text-white">
+      <section className="rounded-xl bg-primary p-8 text-on-primary">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           Aprende con la Escuela de Ingeniería de Sistemas
         </h1>
@@ -59,7 +59,7 @@ export default function Home() {
         </p>
         <Link
           href="/cursos"
-          className={`${buttonClass} mt-6 bg-white !text-[var(--brand)] no-underline hover:bg-slate-100`}
+          className={`${buttonClass} mt-6 bg-surface !text-link no-underline hover:bg-surface-2`}
         >
           Explorar los cursos
         </Link>

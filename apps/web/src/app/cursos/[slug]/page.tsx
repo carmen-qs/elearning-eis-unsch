@@ -55,10 +55,10 @@ async function Reviews({ slug }: { slug: string }) {
   return (
     <ul className="mt-3 space-y-3">
       {reviews.items.map((r) => (
-        <li key={r.id} className="rounded-lg border border-[var(--line)] bg-white p-4">
+        <li key={r.id} className="rounded-card border border-line bg-surface shadow-card p-4">
           <p className="font-semibold">
             {r.authorName}{' '}
-            <span className="font-normal text-[var(--muted)]">· {formatDate(r.createdAt)}</span>
+            <span className="font-normal text-muted">· {formatDate(r.createdAt)}</span>
           </p>
           <p aria-label={`Valoración: ${r.rating} de 5`} className="mt-1">
             <span aria-hidden="true">
@@ -103,7 +103,7 @@ export default async function CoursePage({ params }: { params: Params }) {
           <p className="mt-2">
             Docente: <strong>{c.teacher.name}</strong>
           </p>
-          <p className="mt-1 text-[var(--muted)]">
+          <p className="mt-1 text-muted">
             {formatDuration(c.durationSeconds)} · {c.lessonCount}{' '}
             {c.lessonCount === 1 ? 'clase' : 'clases'} · {formatRating(c.rating)}
           </p>
@@ -118,12 +118,12 @@ export default async function CoursePage({ params }: { params: Params }) {
               {c.sections.map((s) => (
                 <details
                   key={s.id}
-                  className="rounded-lg border border-[var(--line)] bg-white p-3"
+                  className="rounded-card border border-line bg-surface shadow-card p-3"
                   open={s.position === 1}
                 >
                   <summary className="cursor-pointer text-lg font-semibold">
                     {s.position}. {s.title}{' '}
-                    <span className="text-sm font-normal text-[var(--muted)]">
+                    <span className="text-sm font-normal text-muted">
                       ({s.lessons.length} {s.lessons.length === 1 ? 'clase' : 'clases'})
                     </span>
                   </summary>
@@ -131,9 +131,7 @@ export default async function CoursePage({ params }: { params: Params }) {
                     {s.lessons.map((l) => (
                       <li key={l.id} className="flex justify-between gap-4">
                         <span>{l.title}</span>
-                        <span className="text-[var(--muted)]">
-                          {formatClock(l.durationSeconds)}
-                        </span>
+                        <span className="text-muted">{formatClock(l.durationSeconds)}</span>
                       </li>
                     ))}
                   </ol>
@@ -157,7 +155,7 @@ export default async function CoursePage({ params }: { params: Params }) {
 
         <aside
           aria-label="Inscripción"
-          className="h-fit rounded-lg border border-[var(--line)] bg-white p-5"
+          className="h-fit rounded-card border border-line bg-surface shadow-card p-5"
         >
           <p className="text-2xl font-bold">{priceLabel(c)}</p>
           {window ? (
@@ -172,12 +170,12 @@ export default async function CoursePage({ params }: { params: Params }) {
           {buyable ? (
             <Link
               href={`/comprar/${encodeURIComponent(c.slug)}`}
-              className={`${buttonClass} mt-4 w-full no-underline !text-white`}
+              className={`${buttonClass} mt-4 w-full no-underline !text-on-primary`}
             >
               {c.modality === 'paid' ? 'Comprar el curso' : 'Inscribirme gratis'}
             </Link>
           ) : (
-            <p className="mt-4 rounded-md bg-slate-100 p-3 text-sm">
+            <p className="mt-4 rounded-btn bg-surface-2 p-3 text-sm">
               Por ahora no se puede tomar este curso.
             </p>
           )}

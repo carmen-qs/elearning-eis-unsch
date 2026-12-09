@@ -12,7 +12,7 @@ import { Alert, Button, Field, PageTitle, secondaryButtonClass } from './ui';
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 const select =
-  'block min-h-11 w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-base';
+  'block min-h-11 w-full rounded-btn border border-field bg-surface px-3 py-2 text-base';
 
 type Load<T> = { s: 'loading' } | { s: 'ok'; data: T } | { s: 'error'; m: string };
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
@@ -78,7 +78,7 @@ export function DirectorNav({ current }: { current: string }) {
           key={href}
           href={href}
           aria-current={href === current ? 'page' : undefined}
-          className={`rounded-md border px-3 py-2 font-medium no-underline ${href === current ? 'border-[var(--brand)] bg-[var(--brand)] !text-white' : 'border-[var(--line)] bg-white'}`}
+          className={`inline-flex min-h-11 items-center rounded-btn border px-3 py-2 font-medium no-underline ${href === current ? 'border-primary bg-primary !text-on-primary' : 'border-line bg-surface'}`}
         >
           {label}
         </Link>
@@ -105,8 +105,8 @@ interface PurchaseMetrics {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-lg border border-[var(--line)] bg-white p-3">
-      <dt className="text-sm text-[var(--muted)]">{label}</dt>
+    <div className="rounded-card border border-line bg-surface shadow-card p-3">
+      <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-2xl font-bold">{value}</dd>
     </div>
   );
@@ -186,9 +186,9 @@ export function DirectorMetrics() {
         ) : top.state.data.items.length === 0 ? (
           <p>Todavía no hay actividad de estudiantes.</p>
         ) : (
-          <table className="w-full rounded-lg border border-[var(--line)] bg-white text-left">
+          <table className="w-full rounded-card border border-line bg-surface shadow-card text-left">
             <caption className="sr-only">Cursos con más estudiantes activos</caption>
-            <thead className="bg-slate-100">
+            <thead className="bg-surface-2">
               <tr>
                 <th scope="col" className="p-2">
                   Curso
@@ -203,7 +203,7 @@ export function DirectorMetrics() {
             </thead>
             <tbody>
               {top.state.data.items.map((c) => (
-                <tr key={c.courseId} className="border-t border-[var(--line)]">
+                <tr key={c.courseId} className="border-t border-line">
                   <th scope="row" className="p-2 font-normal">
                     {c.slug ? (
                       <Link href={`/cursos/${c.slug}`}>{c.title ?? c.slug}</Link>
@@ -231,10 +231,10 @@ export function DirectorMetrics() {
             {faq.state.data.items.map((q) => (
               <li
                 key={`${q.lessonId}-${q.question}`}
-                className="rounded-lg border border-[var(--line)] bg-white p-3"
+                className="rounded-card border border-line bg-surface shadow-card p-3"
               >
                 <p className="font-semibold">{q.question}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {q.students} estudiantes · {q.count} veces
                 </p>
               </li>
@@ -305,11 +305,11 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
     }
   };
   return (
-    <li className="rounded-lg border border-[var(--line)] bg-white p-4">
+    <li className="rounded-card border border-line bg-surface shadow-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-bold">{s.courseTitle}</h3>
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-sm text-muted">
             {s.kind === 'initial' ? 'Publicación nueva' : 'Cambio de precio, modalidad o ventana'} ·
             Docente: {s.teacherName} · Enviado el {formatDateTime(s.submittedAt)}
           </p>
@@ -326,7 +326,7 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
       {open ? (
         <div className="mt-4 space-y-4">
           {course ? (
-            <div className="space-y-2 rounded-md bg-slate-50 p-3">
+            <div className="space-y-2 rounded-btn bg-surface-2 p-3">
               <p>
                 <strong>Categoría:</strong> {course.category.name} · <strong>Estado:</strong>{' '}
                 {STATUS_LABEL[course.status] ?? course.status} · <strong>Modalidad:</strong>{' '}
@@ -397,7 +397,7 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
                 maxLength={500}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="block w-full rounded-md border border-slate-500 p-2 text-base"
+                className="block w-full rounded-btn border border-field p-2 text-base"
               />
               <div className="flex gap-3">
                 <Button type="button" disabled={busy} onClick={() => decide('reject')}>
@@ -434,12 +434,12 @@ export function ReviewInbox() {
       ) : state.s === 'error' ? (
         <Failure m={state.m} retry={reload} />
       ) : state.data.items.length === 0 ? (
-        <p className="rounded-lg border border-[var(--line)] bg-white p-6">
+        <p className="rounded-card border border-line bg-surface shadow-card p-6">
           No hay cursos pendientes de revisión.
         </p>
       ) : (
         <>
-          <p className="text-sm text-[var(--muted)]">Del más antiguo al más reciente.</p>
+          <p className="text-sm text-muted">Del más antiguo al más reciente.</p>
           <ul className="space-y-3">
             {state.data.items.map((s) => (
               <SubmissionRow key={s.id} s={s} onDone={reload} />
@@ -481,7 +481,7 @@ export function CategoriesAdmin() {
       {notice ? <Alert kind={notice.kind}>{notice.text}</Alert> : null}
       <form
         aria-label="Crear una categoría"
-        className="max-w-xl space-y-3 rounded-lg border border-[var(--line)] bg-white p-4"
+        className="max-w-xl space-y-3 rounded-card border border-line bg-surface shadow-card p-4"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (!name.trim())
@@ -521,7 +521,7 @@ export function CategoriesAdmin() {
       ) : (
         <ul className="space-y-2">
           {state.data.items.map((c) => (
-            <li key={c.id} className="rounded-lg border border-[var(--line)] bg-white p-3">
+            <li key={c.id} className="rounded-card border border-line bg-surface shadow-card p-3">
               {editing?.id === c.id ? (
                 <form
                   aria-label={`Renombrar ${c.name}`}
@@ -569,7 +569,7 @@ export function CategoriesAdmin() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold">{c.name}</p>
-                    <p className="text-sm text-[var(--muted)]">
+                    <p className="text-sm text-muted">
                       {c.description || 'Sin descripción'} ·{' '}
                       <span className="font-mono">{c.slug}</span>
                     </p>
@@ -652,7 +652,7 @@ export function CouponsAdmin() {
         onSubmit={create}
         noValidate
         aria-label="Crear un cupón"
-        className="grid max-w-3xl gap-3 rounded-lg border border-[var(--line)] bg-white p-4 sm:grid-cols-2"
+        className="grid max-w-3xl gap-3 rounded-card border border-line bg-surface shadow-card p-4 sm:grid-cols-2"
       >
         <Field
           id="cp-code"
@@ -708,11 +708,11 @@ export function CouponsAdmin() {
           {state.data.items.map((c) => (
             <li
               key={c.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-white p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface shadow-card p-3"
             >
               <div>
                 <p className="font-mono text-lg font-bold">{c.code}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {c.discountPct} % · válido hasta {formatDateTime(c.validUntil)} · usos{' '}
                   {c.usedCount} de {c.maxUses} ·{' '}
                   <strong>{c.active ? 'Activo' : 'Desactivado'}</strong>
@@ -810,11 +810,13 @@ export function ReviewsAdmin() {
         ) : (
           <ul className="space-y-3">
             {loaded.items.map((r) => (
-              <li key={r.id} className="rounded-lg border border-[var(--line)] bg-white p-4">
+              <li key={r.id} className="rounded-card border border-line bg-surface shadow-card p-4">
                 <p className="font-semibold">
                   {r.authorName} · {r.rating} de 5{' '}
                   {(r as Review & { hidden?: boolean }).hidden ? (
-                    <span className="ml-2 rounded bg-slate-200 px-2 text-sm">Oculta</span>
+                    <span className="ml-2 rounded-full bg-surface-2 px-2 text-sm font-semibold">
+                      Oculta
+                    </span>
                   ) : null}
                 </p>
                 <p className="mt-1 whitespace-pre-line">{r.comment}</p>
@@ -837,7 +839,7 @@ export function ReviewsAdmin() {
                       maxLength={500}
                       value={hiding.reason}
                       onChange={(e) => setHiding({ id: r.id, reason: e.target.value })}
-                      className="block w-full rounded-md border border-slate-500 p-2 text-base"
+                      className="block w-full rounded-btn border border-field p-2 text-base"
                     />
                     <div className="flex gap-2">
                       <Button
@@ -1000,13 +1002,13 @@ export function SecurityAdmin() {
               tabIndex={0}
               role="region"
               aria-label="Tabla desplazable"
-              className="overflow-x-auto rounded-lg border border-[var(--line)] bg-white"
+              className="overflow-x-auto rounded-card border border-line bg-surface shadow-card"
             >
               <table className="w-full text-left">
                 <caption className="sr-only">
                   Eventos de seguridad, del más reciente al más antiguo
                 </caption>
-                <thead className="bg-slate-100">
+                <thead className="bg-surface-2">
                   <tr>
                     <th scope="col" className="p-3">
                       Fecha
@@ -1024,7 +1026,7 @@ export function SecurityAdmin() {
                 </thead>
                 <tbody>
                   {events.state.data.items.map((e) => (
-                    <tr key={e.id} className="border-t border-[var(--line)]">
+                    <tr key={e.id} className="border-t border-line">
                       <td className="p-3">{formatDateTime(e.createdAt)}</td>
                       <td className="p-3">{EVENT_TYPES[e.type] ?? e.type}</td>
                       <td className="p-3 font-mono text-sm">{e.userId ?? '—'}</td>
@@ -1105,11 +1107,11 @@ export function SecurityAdmin() {
               tabIndex={0}
               role="region"
               aria-label="Tabla desplazable"
-              className="overflow-x-auto rounded-lg border border-[var(--line)] bg-white"
+              className="overflow-x-auto rounded-card border border-line bg-surface shadow-card"
             >
               <table className="w-full text-left">
                 <caption className="sr-only">Sesiones de la cuenta</caption>
-                <thead className="bg-slate-100">
+                <thead className="bg-surface-2">
                   <tr>
                     <th scope="col" className="p-3">
                       Dispositivo
@@ -1130,7 +1132,7 @@ export function SecurityAdmin() {
                 </thead>
                 <tbody>
                   {sessions.map((s) => (
-                    <tr key={s.id} className="border-t border-[var(--line)]">
+                    <tr key={s.id} className="border-t border-line">
                       <td className="p-3">{s.device}</td>
                       <td className="p-3">{s.country ?? '—'}</td>
                       <td className="p-3">{formatDateTime(s.createdAt)}</td>

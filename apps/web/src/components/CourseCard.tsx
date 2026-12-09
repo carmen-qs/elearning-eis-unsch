@@ -15,13 +15,13 @@ export function priceLabel(
 
 export function CourseCard({ course }: { course: CourseSummary }) {
   return (
-    <li className="flex flex-col rounded-lg border border-[var(--line)] bg-white p-4">
-      <p className="text-sm font-medium text-[var(--muted)]">{course.category.name}</p>
+    <li className="flex flex-col rounded-card border border-line bg-surface shadow-card p-4">
+      <p className="text-sm font-medium text-muted">{course.category.name}</p>
       <h3 className="mt-1 text-lg font-bold leading-snug">
         <Link href={`/cursos/${course.slug}`}>{course.title}</Link>
       </h3>
       <p className="mt-1 text-sm">Docente: {course.teacher.name}</p>
-      <p className="mt-1 text-sm text-[var(--muted)]">
+      <p className="mt-1 text-sm text-muted">
         {formatDuration(course.durationSeconds)} · {formatRating(course.rating)}
       </p>
       <p className="mt-auto pt-3 text-base font-bold">{priceLabel(course)}</p>
@@ -49,7 +49,7 @@ export function CourseGridSkeleton({ count = 6 }: { count?: number }) {
       {Array.from({ length: count }, (_, i) => (
         <div
           key={i}
-          className="rounded-lg border border-[var(--line)] bg-white p-4"
+          className="rounded-card border border-line bg-surface shadow-card p-4"
           aria-hidden="true"
         >
           <div className="skeleton h-4 w-1/3" />

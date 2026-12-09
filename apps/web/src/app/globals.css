@@ -1,34 +1,249 @@
 @import 'tailwindcss';
 
+/*
+ * Sistema de diseño (spec 014). Cada color es un token semántico con un valor por modo; las pantallas usan
+ * solo estas clases (bg-surface, text-muted, …), nunca colores fijos. Valores: specs/014-rediseno-ui/data-model.md.
+ */
+
 :root {
-  --ink: #0f172a;
-  --muted: #475569;
-  --brand: #1e3a8a;
-  --brand-soft: #e0e7ff;
-  --line: #cbd5e1;
-  --danger: #b91c1c;
-  --ok: #166534;
+  --bg: #f6f5fc;
+  --surface: #ffffff;
+  --surface-2: #f0eefa;
+  --line: #ece9f7;
+  --field-border: #8a84a8;
+  --ink: #17142b;
+  --muted: #5e5878;
+  --primary: #5b3df5;
+  --on-primary: #ffffff;
+  --primary-hover: #4a2ee0;
+  --primary-soft: #ece8ff;
+  --link: #4b2fe0;
+  --coral: #ff6b4a;
+  --on-coral: #2a0d04;
+  --coral-hover: #ff8466;
+  --amber: #ffb547;
+  --green: #0e8a62;
+  --success: #0b7352;
+  --cite-bg: #ffe3d9;
+  --cite-ink: #b23414;
+  --warn-bg: #fff0d1;
+  --warn-ink: #8a5300;
+  --danger-bg: #fdecec;
+  --danger-ink: #b91c1c;
+  --ok-bg: #ddf5ec;
+  --ok-ink: #0b7352;
+  --info-bg: #eeebff;
+  --info-ink: #4b2fe0;
+  --cat-coral-bg: #ffe3d9;
+  --cat-coral-ink: #b23414;
+  --cat-green-bg: #ddf5ec;
+  --cat-green-ink: #0b7352;
+  --cat-amber-bg: #fff0d1;
+  --cat-amber-ink: #8a5300;
+  --cat-violet-bg: #ece8ff;
+  --cat-violet-ink: #4b2fe0;
+  --focus: #5b3df5;
+  --scrim: rgb(15 13 28 / 0.5);
+  --card-shadow: 0 1px 2px rgb(23 20 43 / 0.04), 0 8px 24px -12px rgb(23 20 43 / 0.12);
+  --radius-card: 22px;
+  --radius-btn: 12px;
+  color-scheme: light;
 }
 
-body {
-  color: var(--ink);
-  background: #f8fafc;
+[data-theme='dark'] {
+  --bg: #0f0d1c;
+  --surface: #1c1934;
+  --surface-2: #252142;
+  --line: #2e2a4a;
+  --field-border: #7a7399;
+  --ink: #f2f0ff;
+  --muted: #b8b2d4;
+  --primary: #8b78ff;
+  --on-primary: #120b33;
+  --primary-hover: #9d8dff;
+  --primary-soft: #262052;
+  --link: #b9adff;
+  --coral: #ff6b4a;
+  --on-coral: #2a0d04;
+  --coral-hover: #ff8466;
+  --amber: #ffb547;
+  --green: #2fb386;
+  --success: #4fd1a5;
+  --cite-bg: #3d2018;
+  --cite-ink: #ffa48c;
+  --warn-bg: #2e2410;
+  --warn-ink: #ffd98a;
+  --danger-bg: #3a1418;
+  --danger-ink: #ff9b9b;
+  --ok-bg: #0f2e24;
+  --ok-ink: #7fe0bc;
+  --info-bg: #241f45;
+  --info-ink: #b9adff;
+  --cat-coral-bg: #3d2018;
+  --cat-coral-ink: #ffa48c;
+  --cat-green-bg: #0f2e24;
+  --cat-green-ink: #7fe0bc;
+  --cat-amber-bg: #2e2410;
+  --cat-amber-ink: #ffd98a;
+  --cat-violet-bg: #262052;
+  --cat-violet-ink: #b9adff;
+  --focus: #b9adff;
+  --scrim: rgb(0 0 0 / 0.6);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
 }
 
-/* Foco siempre visible (WCAG 2.4.7) */
-:focus-visible {
-  outline: 3px solid #1d4ed8;
-  outline-offset: 2px;
-  border-radius: 2px;
+/* Sin JavaScript (o antes de que corra), el modo oscuro sigue al sistema salvo elección explícita de claro. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0f0d1c;
+    --surface: #1c1934;
+    --surface-2: #252142;
+    --line: #2e2a4a;
+    --field-border: #7a7399;
+    --ink: #f2f0ff;
+    --muted: #b8b2d4;
+    --primary: #8b78ff;
+    --on-primary: #120b33;
+    --primary-hover: #9d8dff;
+    --primary-soft: #262052;
+    --link: #b9adff;
+    --green: #2fb386;
+    --success: #4fd1a5;
+    --cite-bg: #3d2018;
+    --cite-ink: #ffa48c;
+    --warn-bg: #2e2410;
+    --warn-ink: #ffd98a;
+    --danger-bg: #3a1418;
+    --danger-ink: #ff9b9b;
+    --ok-bg: #0f2e24;
+    --ok-ink: #7fe0bc;
+    --info-bg: #241f45;
+    --info-ink: #b9adff;
+    --cat-coral-bg: #3d2018;
+    --cat-coral-ink: #ffa48c;
+    --cat-green-bg: #0f2e24;
+    --cat-green-ink: #7fe0bc;
+    --cat-amber-bg: #2e2410;
+    --cat-amber-ink: #ffd98a;
+    --cat-violet-bg: #262052;
+    --cat-violet-ink: #b9adff;
+    --focus: #b9adff;
+    --scrim: rgb(0 0 0 / 0.6);
+    --card-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
 }
 
-a {
-  color: var(--brand);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-field: var(--field-border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-link: var(--link);
+  --color-coral: var(--coral);
+  --color-on-coral: var(--on-coral);
+  --color-coral-hover: var(--coral-hover);
+  --color-amber: var(--amber);
+  --color-green: var(--green);
+  --color-success: var(--success);
+  --color-cite: var(--cite-bg);
+  --color-cite-ink: var(--cite-ink);
+  --color-warn: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+  --color-danger: var(--danger-bg);
+  --color-danger-ink: var(--danger-ink);
+  --color-ok: var(--ok-bg);
+  --color-ok-ink: var(--ok-ink);
+  --color-info: var(--info-bg);
+  --color-info-ink: var(--info-ink);
+  --color-cat-coral: var(--cat-coral-bg);
+  --color-cat-coral-ink: var(--cat-coral-ink);
+  --color-cat-green: var(--cat-green-bg);
+  --color-cat-green-ink: var(--cat-green-ink);
+  --color-cat-amber: var(--cat-amber-bg);
+  --color-cat-amber-ink: var(--cat-amber-ink);
+  --color-cat-violet: var(--cat-violet-bg);
+  --color-cat-violet-ink: var(--cat-violet-ink);
+  --color-scrim: var(--scrim);
+  --color-focus: var(--focus);
+  --radius-card: 22px;
+  --radius-btn: 12px;
+  --shadow-card: var(--card-shadow);
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
-a:hover {
-  text-decoration-thickness: 2px;
+
+/* Estilos base en su capa: las utilidades (text-on-primary, …) los pueden sobrescribir. */
+@layer base {
+  html {
+    background: var(--bg);
+  }
+
+  body {
+    color: var(--ink);
+    background: var(--bg);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+  h1 {
+    font-weight: 800;
+  }
+  h2,
+  h3,
+  h4 {
+    font-weight: 700;
+  }
+
+  /* Foco siempre visible (WCAG 2.4.7) */
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* Ícono del botón de tema: luna en claro, sol en oscuro (sin depender de la hidratación). */
+.icono-sol {
+  display: none;
+}
+[data-theme='dark'] .icono-sol {
+  display: block;
+}
+[data-theme='dark'] .icono-luna {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .icono-sol {
+    display: block;
+  }
+  :root:not([data-theme]) .icono-luna {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -43,10 +258,10 @@ a:hover {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #e2e8f0, #f1f5f9, #e2e8f0);
+  background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2));
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 @keyframes shimmer {
   to {

@@ -43,17 +43,17 @@ interface Managed extends ManagedSummary {
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 const select =
-  'block min-h-11 w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-base';
+  'block min-h-11 w-full rounded-btn border border-field bg-surface px-3 py-2 text-base';
 
 function StatusBadge({ status }: { status: string }) {
   const color =
     status === 'published'
-      ? 'bg-green-100 text-green-900'
+      ? 'bg-ok text-ok-ink'
       : status === 'rejected'
-        ? 'bg-red-100 text-red-900'
+        ? 'bg-danger text-danger-ink'
         : status === 'in_review'
-          ? 'bg-amber-100 text-amber-900'
-          : 'bg-slate-200 text-slate-900';
+          ? 'bg-warn text-warn-ink'
+          : 'bg-surface-2 text-ink';
   return (
     <span className={`rounded-full px-3 py-1 text-sm font-semibold ${color}`}>
       {STATUS_LABEL[status] ?? status}
@@ -78,7 +78,7 @@ export function TeacherHome() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle>Mis cursos como docente</PageTitle>
-        <Link href="/docente/nuevo" className={`${buttonClass} no-underline !text-white`}>
+        <Link href="/docente/nuevo" className={`${buttonClass} no-underline !text-on-primary`}>
           Crear un curso
         </Link>
       </div>
@@ -96,7 +96,7 @@ export function TeacherHome() {
             </button>
           </Alert>
         ) : state.items.length === 0 ? (
-          <p className="rounded-lg border border-[var(--line)] bg-white p-6">
+          <p className="rounded-card border border-line bg-surface shadow-card p-6">
             Todavía no creaste cursos. Empieza con «Crear un curso».
           </p>
         ) : (
@@ -104,23 +104,23 @@ export function TeacherHome() {
             {state.items.map((c) => (
               <li
                 key={c.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-white p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface shadow-card p-4"
               >
                 <div>
                   <h2 className="text-lg font-bold">
                     <Link href={`/docente/${c.id}`}>{c.title}</Link>
                   </h2>
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                     <StatusBadge status={c.status} />
                     {c.hasPendingChange ? (
-                      <span className="font-semibold text-amber-900">
+                      <span className="font-semibold text-warn-ink">
                         Cambio pendiente de autorización
                       </span>
                     ) : null}
                     <span>Actualizado el {formatDateTime(c.updatedAt)}</span>
                   </p>
                   {c.status === 'rejected' && c.rejectionReason ? (
-                    <p className="mt-1 text-sm text-red-900">
+                    <p className="mt-1 text-sm text-danger-ink">
                       Motivo del rechazo: {c.rejectionReason}
                     </p>
                   ) : null}
@@ -205,7 +205,7 @@ function CourseFields({
           maxLength={5000}
           value={v.description}
           onChange={(e) => set({ description: e.target.value })}
-          className="block w-full rounded-md border border-slate-500 bg-white p-2 text-base"
+          className="block w-full rounded-btn border border-field bg-surface p-2 text-base"
         />
       </div>
       <div>
@@ -230,7 +230,7 @@ function CourseFields({
           ))}
         </select>
         {errors['categoryId'] ? (
-          <p id="c-category-error" className="text-sm font-medium text-[var(--danger)]">
+          <p id="c-category-error" className="text-sm font-medium text-danger-ink">
             {errors['categoryId']}
           </p>
         ) : null}
@@ -264,7 +264,7 @@ function CourseFields({
           error={errors['priceCents'] ?? errors['price']}
         />
       ) : (
-        <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
+        <fieldset className="space-y-3 rounded-btn border border-line p-3">
           <legend className="px-1 font-semibold">Ventana de acceso gratuito (hora de Lima)</legend>
           <Field
             id="c-start"
@@ -412,9 +412,7 @@ function CourseStats({
       <h2 id="estadisticas" className="text-2xl font-bold">
         Avance de tus estudiantes
       </h2>
-      <p className="text-sm text-[var(--muted)]">
-        Cifras agregadas: no se muestran nombres de estudiantes.
-      </p>
+      <p className="text-sm text-muted">Cifras agregadas: no se muestran nombres de estudiantes.</p>
       {stats === null ? (
         <p role="status">Cargando estadísticas…</p>
       ) : stats === 'error' ? (
@@ -430,15 +428,18 @@ function CourseStats({
               ['Terminaron el curso', stats.completedCourse],
               ['Avance medio', `${stats.averageProgressPct} %`],
             ].map(([k, val]) => (
-              <div key={String(k)} className="rounded-lg border border-[var(--line)] bg-white p-3">
-                <dt className="text-sm text-[var(--muted)]">{k}</dt>
+              <div
+                key={String(k)}
+                className="rounded-card border border-line bg-surface shadow-card p-3"
+              >
+                <dt className="text-sm text-muted">{k}</dt>
                 <dd className="text-2xl font-bold">{val}</dd>
               </div>
             ))}
           </dl>
-          <table className="w-full rounded-lg border border-[var(--line)] bg-white text-left">
+          <table className="w-full rounded-card border border-line bg-surface shadow-card text-left">
             <caption className="p-3 text-left font-semibold">Avance por clase</caption>
-            <thead className="bg-slate-100">
+            <thead className="bg-surface-2">
               <tr>
                 <th scope="col" className="p-2">
                   Clase
@@ -453,7 +454,7 @@ function CourseStats({
             </thead>
             <tbody>
               {stats.lessons.map((l) => (
-                <tr key={l.lessonId} className="border-t border-[var(--line)]">
+                <tr key={l.lessonId} className="border-t border-line">
                   <th scope="row" className="p-2 font-normal">
                     {l.position}. {lessonTitles.get(l.lessonId) ?? 'Clase'}
                   </th>
@@ -480,10 +481,10 @@ function CourseStats({
           {faq.items.map((q) => (
             <li
               key={`${q.lessonId}-${q.question}`}
-              className="rounded-lg border border-[var(--line)] bg-white p-3"
+              className="rounded-card border border-line bg-surface shadow-card p-3"
             >
               <p className="font-semibold">{q.question}</p>
-              <p className="text-sm text-[var(--muted)]">
+              <p className="text-sm text-muted">
                 {q.students} estudiantes · {q.count} veces · clase «
                 {lessonTitles.get(q.lessonId) ?? 'Clase'}»
               </p>
@@ -689,7 +690,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           ) : null}
         </div>
         {!editable ? (
-          <p className="mt-3 text-sm text-[var(--muted)]">
+          <p className="mt-3 text-sm text-muted">
             Mientras está en revisión no se puede editar. Retíralo para seguir editando.
           </p>
         ) : null}
@@ -723,7 +724,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         <h2 id="temario" className="text-2xl font-bold">
           Temario
         </h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">
+        <p className="mt-1 text-sm text-muted">
           Duración total: {formatDuration(course.durationSeconds)}. Las duraciones se escriben en
           minutos.
         </p>
@@ -732,7 +733,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             <fieldset
               key={s.key}
               disabled={!editable}
-              className="space-y-3 rounded-lg border border-[var(--line)] bg-white p-4"
+              className="space-y-3 rounded-card border border-line bg-surface shadow-card p-4"
             >
               <legend className="px-1 text-lg font-bold">Sección {i + 1}</legend>
               <Field
@@ -747,7 +748,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                 {s.lessons.map((l, j) => (
                   <li
                     key={l.key}
-                    className="grid gap-3 rounded-md bg-slate-50 p-3 sm:grid-cols-[1fr_8rem]"
+                    className="grid gap-3 rounded-btn bg-surface-2 p-3 sm:grid-cols-[1fr_8rem]"
                   >
                     <Field
                       id={`l-${i}-${j}-title`}
@@ -865,7 +866,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         <h2 id="videos" className="text-2xl font-bold">
           Videos de Cloudflare Stream
         </h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">
+        <p className="mt-1 text-sm text-muted">
           Sube el video en tu cuenta de Stream y pega aquí su identificador (UID) de 8 a 64 letras y
           números. Guarda el temario antes de asignar videos a clases nuevas.
         </p>
@@ -874,7 +875,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             s.lessons.map((l) => (
               <li
                 key={l.id}
-                className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--line)] bg-white p-3"
+                className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface shadow-card p-3"
               >
                 <div className="min-w-0 flex-1">
                   <Field

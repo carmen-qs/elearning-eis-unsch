@@ -47,7 +47,7 @@ export default async function Page({ params }: { params: Promise<{ codigo: strin
                 Certificado auténtico
               </h2>
             </Alert>
-            <dl className="grid gap-3 rounded-lg border border-[var(--line)] bg-white p-5 sm:grid-cols-[10rem_1fr]">
+            <dl className="grid gap-3 rounded-card border border-line bg-surface shadow-card p-5 sm:grid-cols-[10rem_1fr]">
               <dt className="font-semibold">Estudiante</dt>
               <dd>{r.cert.studentName}</dd>
               <dt className="font-semibold">Curso</dt>
