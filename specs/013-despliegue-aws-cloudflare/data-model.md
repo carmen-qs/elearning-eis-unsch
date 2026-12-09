@@ -47,7 +47,7 @@ Reglas: `encender` exige que el entorno exista; `nivel carga` exige `encendido=t
 | Descubrimiento | Cloud Map `elearning.internal` | sí | sí | sí |
 | Base | RDS `elearning-demo-pg` t4g.micro | sí | + réplica | detenida |
 | Redis | ElastiCache `elearning-demo-redis` t4g.micro | 1 nodo | 2 nodos | 1 nodo (o borrado) |
-| Imágenes | ECR `elearning/*` (12 repos) | sí | sí | sí |
+| Imágenes | ECR `elearning/*` (11 repos) | sí | sí | sí |
 | Secretos | SSM `/elearning/demo/**` | sí | sí | sí |
 | Correo | SES identidad dominio + correos demo | sí | sí | sí |
 | CI | OIDC + rol `elearning-github-deploy` | sí | sí | sí |

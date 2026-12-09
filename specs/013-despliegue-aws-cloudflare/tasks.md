@@ -29,11 +29,11 @@ del CLI.
 
 **Purpose**: herramientas y esqueleto de `infra/aws/`.
 
-- [ ] T001 Instalar Terraform ≥ 1.10 y tflint en `~/.local/bin` desde sus releases oficiales verificando SHA-256; anotar versiones en `infra/aws/README.md`
-- [ ] T002 [P] Añadir a `.gitignore`: `infra/aws/**/.terraform/`, `*.tfstate*`, `infra/aws/terraform/demo.auto.tfvars` y `*.tfplan` (el `.terraform.lock.hcl` sí se versiona)
-- [ ] T003 [P] Crear el esqueleto de carpetas de plan.md («Source Code»): `infra/aws/{bootstrap,terraform/tests,docker,nginx,scripts/lib}` con `infra/aws/README.md` en español que apunte al runbook
-- [ ] T004 [P] Crear `infra/aws/terraform/demo.auto.tfvars.example` con marcadores para `cuenta_aws_permitida` y `ses_destinatarios_demo` (contracts/ops-cli.md «Variables»)
-- [ ] T005 [P] Crear `infra/aws/precios-us-east-1.json` con los precios de research.md R8 y la fecha de consulta (2026-12-09)
+- [X] T001 Instalar Terraform ≥ 1.10 y tflint en `~/.local/bin` desde sus releases oficiales verificando SHA-256; anotar versiones en `infra/aws/README.md`
+- [X] T002 [P] Añadir a `.gitignore`: `infra/aws/**/.terraform/`, `*.tfstate*`, `infra/aws/terraform/demo.auto.tfvars` y `*.tfplan` (el `.terraform.lock.hcl` sí se versiona)
+- [X] T003 [P] Crear el esqueleto de carpetas de plan.md («Source Code»): `infra/aws/{bootstrap,terraform/tests,docker,nginx,scripts/lib}` con `infra/aws/README.md` en español que apunte al runbook
+- [X] T004 [P] Crear `infra/aws/terraform/demo.auto.tfvars.example` con marcadores para `cuenta_aws_permitida` y `ses_destinatarios_demo` (contracts/ops-cli.md «Variables»)
+- [X] T005 [P] Crear `infra/aws/precios-us-east-1.json` con los precios de research.md R8 y la fecha de consulta (2026-12-09)
 
 ---
 
@@ -45,23 +45,23 @@ del CLI.
 
 ### Pruebas primero
 
-- [ ] T006 [P] Escribir `infra/aws/terraform/tests/tags_y_nombres.tftest.hcl` (mock_provider aws/cloudflare/random): todo recurso tiene `Project=elearning-eis` y `Environment=demo` y prefijo `elearning-demo-`; la variable `subdominio` solo admite `elearning`; `log_retention_days ≤ 7`; valores de data-model.md `Entorno demo.nivel` (solo `normal|carga`), `Entorno demo.encendido`, `Entorno demo.apagado_borra_redis` (booleanos con sus defectos) y `Entorno demo.capacidad` (solo `spot|on-demand`, defecto `spot`) (contracts/ops-cli.md «Variables»)
-- [ ] T007 [P] Escribir `infra/aws/scripts/tests/guardia.test.sh`: con un `aws` simulado en el PATH, `elearning.sh estado` sale con código 3 si el ARN no es `user/elearning-deployer` y nunca usa el perfil `default` (contracts/ops-cli.md «Reglas comunes» 1–2, 7)
-- [ ] T008 [P] Escribir prueba en `packages/shared/src/logger.test.ts`: un log con `req.headers.authorization`, `headers.cookie` y `password` sale redactado (research.md R13)
+- [X] T006 [P] Escribir `infra/aws/terraform/tests/tags_y_nombres.tftest.hcl` (mock_provider aws/cloudflare/random): todo recurso tiene `Project=elearning-eis` y `Environment=demo` y prefijo `elearning-demo-`; la variable `subdominio` solo admite `elearning`; `log_retention_days ≤ 7`; valores de data-model.md `Entorno demo.nivel` (solo `normal|carga`), `Entorno demo.encendido`, `Entorno demo.apagado_borra_redis` (booleanos con sus defectos) y `Entorno demo.capacidad` (solo `spot|on-demand`, defecto `spot`) (contracts/ops-cli.md «Variables»)
+- [X] T007 [P] Escribir `infra/aws/scripts/tests/guardia.test.sh`: con un `aws` simulado en el PATH, `elearning.sh estado` sale con código 3 si el ARN no es `user/elearning-deployer` y nunca usa el perfil `default` (contracts/ops-cli.md «Reglas comunes» 1–2, 7)
+- [X] T008 [P] Escribir prueba en `packages/shared/src/logger.test.ts`: un log con `req.headers.authorization`, `headers.cookie` y `password` sale redactado (research.md R13)
 
 ### Implementación
 
-- [ ] T009 Implementar `redact` defensivo en `packages/shared/src/logger.ts` hasta que pase T008
-- [ ] T010 Crear `infra/aws/bootstrap/main.tf`: bucket S3 `elearning-eis-tfstate-<cuenta>` versionado, cifrado SSE-S3, bloqueo de acceso público, tags obligatorios, perfil `elearning` (research.md R14)
-- [ ] T011 Crear `infra/aws/terraform/{versions.tf,providers.tf,variables.tf,locals.tf,outputs.tf}`: backend S3 con `use_lockfile`, proveedores aws ~> 6.0 (`profile="elearning"`, `region="us-east-1"`, `allowed_account_ids`, `default_tags`), cloudflare ~> 5.0, random; variables con validaciones de contracts/ops-cli.md; salidas sin secretos
-- [ ] T012 Crear `infra/aws/terraform/network.tf`: VPC `10.40.0.0/16`, 2 subredes públicas (us-east-1a/b), IGW, rutas, SG `alb` (80/443 solo desde `cloudflare_ip_ranges`), SG `tareas` (solo desde ALB y entre tareas), SG `datos` (5432/6379 solo desde tareas) (research.md R1, R3)
-- [ ] T013 [P] Crear `infra/aws/terraform/ecr.tf`: 12 repos `elearning/<nombre>` (data-model.md §3), etiquetas inmutables, escaneo al subir, ciclo de vida 3 versiones, `force_delete=true` (research.md R10)
-- [ ] T014 [P] Crear `infra/aws/terraform/ssm.tf`: un parámetro SecureString por variable `env` y `tf` del catálogo (data-model.md §4 «Catálogo de configuración y secretos»), los `env` con valor marcador e `ignore_changes=[value]`; `random_password` para la base e `INTERNAL_API_TOKEN`; parámetro `/elearning/demo/image_tag` para data-model.md `Entorno demo.image_tag` (research.md R6, R11)
-- [ ] T015 [P] Crear `infra/aws/terraform/iam.tf`: rol de ejecución (leer `/elearning/demo/*` y ECR, escribir logs) y un rol de tarea por servicio; solo notification-worker con `ses:SendEmail` sobre la identidad del dominio (data-model.md §3)
-- [ ] T016 Crear `infra/aws/scripts/lib/guardia.sh` y `infra/aws/scripts/elearning.sh` con las reglas comunes 1–7 de contracts/ops-cli.md más la verificación temprana del token `CLOUDFLARE_DNS_API_TOKEN` (`/user/tokens/verify`; si venció o no existe, sale con un mensaje claro que remite al runbook, sin imprimirlo) en las órdenes que usan Terraform, y las órdenes `validar`, `costo`, `plan`, `estado` y `bootstrap` (esta última 💲 céntimos, con confirmación) hasta que pase T007
-- [ ] T017 Implementar `infra/aws/scripts/lib/costo.sh`: tabla de research.md R8 (encendido normal, carga, apagado, apagado sin Redis, ejemplo de 8 días en sus 3 variantes) con el costo estimado de data-model.md `Entorno demo.costo estimado` por estado, calculada desde `precios-us-east-1.json` y los tamaños de data-model.md §3
-- [ ] T018 Ejecutar `elearning.sh validar` (fmt, validate, tflint, `terraform test`, shellcheck) y dejarlo en verde con T006
-- [ ] T019 Añadir a `.github/workflows/ci.yml` un job `infra-validar` sin credenciales de AWS ni Cloudflare: instala Terraform y tflint fijados, ejecuta `terraform fmt -check`, `terraform init -backend=false`, `validate`, `terraform test` (mocks), `tflint` y `shellcheck` de `infra/aws/scripts` (constitución: CI en verde antes de integrar)
+- [X] T009 Implementar `redact` defensivo en `packages/shared/src/logger.ts` hasta que pase T008
+- [X] T010 Crear `infra/aws/bootstrap/main.tf`: bucket S3 `elearning-eis-tfstate-<cuenta>` versionado, cifrado SSE-S3, bloqueo de acceso público, tags obligatorios, perfil `elearning` (research.md R14)
+- [X] T011 Crear `infra/aws/terraform/{versions.tf,providers.tf,variables.tf,locals.tf,outputs.tf}`: backend S3 con `use_lockfile`, proveedores aws ~> 6.0 (`profile="elearning"`, `region="us-east-1"`, `allowed_account_ids`, `default_tags`), cloudflare ~> 5.0, random; variables con validaciones de contracts/ops-cli.md; salidas sin secretos
+- [X] T012 Crear `infra/aws/terraform/network.tf`: VPC `10.40.0.0/16`, 2 subredes públicas (us-east-1a/b), IGW, rutas, SG `alb` (80/443 solo desde `cloudflare_ip_ranges`), SG `tareas` (solo desde ALB y entre tareas), SG `datos` (5432/6379 solo desde tareas) (research.md R1, R3)
+- [X] T013 [P] Crear `infra/aws/terraform/ecr.tf`: 12 repos `elearning/<nombre>` (data-model.md §3), etiquetas inmutables, escaneo al subir, ciclo de vida 3 versiones, `force_delete=true` (research.md R10)
+- [X] T014 [P] Crear `infra/aws/terraform/ssm.tf`: un parámetro SecureString por variable `env` y `tf` del catálogo (data-model.md §4 «Catálogo de configuración y secretos»), los `env` con valor marcador e `ignore_changes=[value]`; `random_password` para la base e `INTERNAL_API_TOKEN`; parámetro `/elearning/demo/image_tag` para data-model.md `Entorno demo.image_tag` (research.md R6, R11)
+- [X] T015 [P] Crear `infra/aws/terraform/iam.tf`: rol de ejecución (leer `/elearning/demo/*` y ECR, escribir logs) y un rol de tarea por servicio; solo notification-worker con `ses:SendEmail` sobre la identidad del dominio (data-model.md §3)
+- [X] T016 Crear `infra/aws/scripts/lib/guardia.sh` y `infra/aws/scripts/elearning.sh` con las reglas comunes 1–7 de contracts/ops-cli.md más la verificación temprana del token `CLOUDFLARE_DNS_API_TOKEN` (`/user/tokens/verify`; si venció o no existe, sale con un mensaje claro que remite al runbook, sin imprimirlo) en las órdenes que usan Terraform, y las órdenes `validar`, `costo`, `plan`, `estado` y `bootstrap` (esta última 💲 céntimos, con confirmación) hasta que pase T007
+- [X] T017 Implementar `infra/aws/scripts/lib/costo.sh`: tabla de research.md R8 (encendido normal, carga, apagado, apagado sin Redis, ejemplo de 8 días en sus 3 variantes) con el costo estimado de data-model.md `Entorno demo.costo estimado` por estado, calculada desde `precios-us-east-1.json` y los tamaños de data-model.md §3
+- [X] T018 Ejecutar `elearning.sh validar` (fmt, validate, tflint, `terraform test`, shellcheck) y dejarlo en verde con T006
+- [X] T019 Añadir a `.github/workflows/ci.yml` un job `infra-validar` sin credenciales de AWS ni Cloudflare: instala Terraform y tflint fijados, ejecuta `terraform fmt -check`, `terraform init -backend=false`, `validate`, `terraform test` (mocks), `tflint` y `shellcheck` de `infra/aws/scripts` (constitución: CI en verde antes de integrar)
 
 **Checkpoint**: `elearning.sh costo normal|carga` y `elearning.sh validar` funcionan sin tocar la nube.
 

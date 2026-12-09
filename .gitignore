@@ -19,6 +19,11 @@ apps/web/test-results/
 
 *.tsbuildinfo
 
-# Terraform: binarios de proveedores y estado (nunca se versionan)
+# Terraform (spec 013): estado, planes y variables reales nunca van al repositorio.
+# El .terraform.lock.hcl sí se versiona.
 **/.terraform/
-*.tfstate*
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/aws/terraform/demo.auto.tfvars
+infra/aws/bootstrap/*.auto.tfvars

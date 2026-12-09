@@ -21,6 +21,23 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
 
+  infra-validar:
+    # Infraestructura del demo en AWS (spec 013): formato, validación, pruebas con proveedores simulados, tflint,
+    # shellcheck y pruebas del CLI. Sin credenciales de AWS ni de Cloudflare: no toca la nube.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.66.0
+      - name: Validar infra/aws
+        run: bash infra/aws/scripts/elearning.sh validar
+
   test:
     # Pruebas con cobertura (Vitest) e integración con Testcontainers (Docker viene en ubuntu-latest).
     # Los umbrales de cobertura (70 % en domain y application) viven en cada vitest.config.ts y
