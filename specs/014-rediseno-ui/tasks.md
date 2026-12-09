@@ -97,20 +97,20 @@ salvo que se indique otra cosa. `.local-evidencias/` no se versiona.
 
 ### Pruebas primero
 
-- [ ] T026 [P] [US2] Prueba unitaria `tests/category-style.test.ts`: `categoryStyle` según data-model.md «Estilo de categoría» (Estilo de categoría.tone, Estilo de categoría.icon): programacion→coral/code, bases-de-datos→green/database, ingenieria-de-software→amber/blueprint, desconocida estable entre llamadas y dentro de los cuatro tonos (debe fallar)
-- [ ] T027 [P] [US2] Prueba unitaria `tests/dots.test.ts`: `dotCount` proporcional al área con tope 90 y mínimo razonable; `stepDots` mantiene los puntos dentro del área (rebote) y es determinista con el mismo `dt` (debe fallar)
-- [ ] T028 [P] [US2] Prueba e2e `e2e/rediseno.spec.ts` (catálogo): el buscador del hero envía a `/cursos?q=SQL`; el chip «Bases de datos» filtra y tiene `aria-current`; en `/cursos` el chip conserva `q`; cada tarjeta muestra categoría, título, docente, duración, valoración, precio y «Ver curso», y el teclado se detiene una sola vez por tarjeta; el canvas es `aria-hidden` con `data-animando="true"`, pasa a `false` con `emulateMedia({ reducedMotion: 'reduce' })` y al ocultar la pestaña; también pasa a `false` cuando el hero sale de la vista al desplazarse hacia abajo y vuelve a `true` al regresar (hueco del analyze, IntersectionObserver); sin desplazamiento horizontal a 360 px (debe fallar)
+- [x] T026 [P] [US2] Prueba unitaria `tests/category-style.test.ts`: `categoryStyle` según data-model.md «Estilo de categoría» (Estilo de categoría.tone, Estilo de categoría.icon): programacion→coral/code, bases-de-datos→green/database, ingenieria-de-software→amber/blueprint, desconocida estable entre llamadas y dentro de los cuatro tonos (debe fallar)
+- [x] T027 [P] [US2] Prueba unitaria `tests/dots.test.ts`: `dotCount` proporcional al área con tope 90 y mínimo razonable; `stepDots` mantiene los puntos dentro del área (rebote) y es determinista con el mismo `dt` (debe fallar)
+- [x] T028 [P] [US2] Prueba e2e `e2e/rediseno.spec.ts` (catálogo): el buscador del hero envía a `/cursos?q=SQL`; el chip «Bases de datos» filtra y tiene `aria-current`; en `/cursos` el chip conserva `q`; cada tarjeta muestra categoría, título, docente, duración, valoración, precio y «Ver curso», y el teclado se detiene una sola vez por tarjeta; el canvas es `aria-hidden` con `data-animando="true"`, pasa a `false` con `emulateMedia({ reducedMotion: 'reduce' })` y al ocultar la pestaña; también pasa a `false` cuando el hero sale de la vista al desplazarse hacia abajo y vuelve a `true` al regresar (hueco del analyze, IntersectionObserver); sin desplazamiento horizontal a 360 px (debe fallar)
 
 ### Implementación
 
-- [ ] T029 [P] [US2] Crear `src/lib/category-style.ts` (data-model.md Estilo de categoría.tone, Estilo de categoría.icon) y `src/components/CategoryIcon.tsx` (SVG en línea `aria-hidden`)
-- [ ] T030 [P] [US2] Crear `src/lib/dots.ts` (`dotCount`, `stepDots`) y `src/components/DotField.tsx` (canvas 30 fps, DPR ≤ 1,5, pausa por `visibilitychange`, `IntersectionObserver` y `prefers-reduced-motion`, `data-animando`) según research R-007
-- [ ] T031 [P] [US2] Crear `src/components/CategoryChips.tsx` (lista de `Chip` con «Todas», `aria-current` en el seleccionado, `hrefFor(slug)`)
-- [ ] T032 [US2] Rediseñar `src/components/CourseCard.tsx`: bloque superior `bg-cat-*` con `CategoryIcon`, nombre de categoría, título como enlace estirado, docente, duración, valoración con estrella ámbar, precio, «Ver curso» visual `aria-hidden` (research R-008); esqueleto acorde
-- [ ] T033 [US2] Rediseñar `src/app/page.tsx`: hero `bg-primary` con círculos coral y ámbar decorativos, `DotField`, título, buscador grande (form GET a `/cursos`, etiqueta visible o `aria-label` «Buscar cursos»), enlace «Explorar los cursos» (lo usa la e2e), chips de categoría, «Cursos recientes»
-- [ ] T034 [US2] Rediseñar `src/app/cursos/page.tsx` (banda de título en primario sin animación, `CategoryChips` que conservan `q`) y `src/components/Filters.tsx` (en `Card`, `SelectField`)
-- [ ] T035 [US2] Rediseñar el detalle `src/app/cursos/[slug]/page.tsx` (cabecera con color de categoría, temario en `Card`, reseñas, llamada a comprar/inscribirse con `Button`)
-- [ ] T036 [US2] Ejecutar `test`, compilar y `e2e` de catálogo y rediseño; commit `feat(web): redesign catalog with hero, animated dots, category chips and cards`
+- [x] T029 [P] [US2] Crear `src/lib/category-style.ts` (data-model.md Estilo de categoría.tone, Estilo de categoría.icon) y `src/components/CategoryIcon.tsx` (SVG en línea `aria-hidden`)
+- [x] T030 [P] [US2] Crear `src/lib/dots.ts` (`dotCount`, `stepDots`) y `src/components/DotField.tsx` (canvas 30 fps, DPR ≤ 1,5, pausa por `visibilitychange`, `IntersectionObserver` y `prefers-reduced-motion`, `data-animando`) según research R-007
+- [x] T031 [P] [US2] Crear `src/components/CategoryChips.tsx` (lista de `Chip` con «Todas», `aria-current` en el seleccionado, `hrefFor(slug)`)
+- [x] T032 [US2] Rediseñar `src/components/CourseCard.tsx`: bloque superior `bg-cat-*` con `CategoryIcon`, nombre de categoría, título como enlace estirado, docente, duración, valoración con estrella ámbar, precio, «Ver curso» visual `aria-hidden` (research R-008); esqueleto acorde
+- [x] T033 [US2] Rediseñar `src/app/page.tsx`: hero `bg-primary` con círculos coral y ámbar decorativos, `DotField`, título, buscador grande (form GET a `/cursos`, etiqueta visible o `aria-label` «Buscar cursos»), enlace «Explorar los cursos» (lo usa la e2e), chips de categoría, «Cursos recientes»
+- [x] T034 [US2] Rediseñar `src/app/cursos/page.tsx` (banda de título en primario sin animación, `CategoryChips` que conservan `q`) y `src/components/Filters.tsx` (en `Card`, `SelectField`)
+- [x] T035 [US2] Rediseñar el detalle `src/app/cursos/[slug]/page.tsx` (cabecera con color de categoría, temario en `Card`, reseñas, llamada a comprar/inscribirse con `Button`)
+- [x] T036 [US2] Ejecutar `test`, compilar y `e2e` de catálogo y rediseño; commit `feat(web): redesign catalog with hero, animated dots, category chips and cards`
 
 **Checkpoint**: catálogo rediseñado e independiente del resto.
 

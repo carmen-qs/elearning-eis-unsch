@@ -2,11 +2,13 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { CategoryIcon, StarIcon } from '@/components/CategoryIcon';
 import { priceLabel } from '@/components/CourseCard';
 import { ErrorState } from '@/components/ErrorState';
 import { buttonClass } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { fetchCourse, fetchReviews } from '@/lib/catalog';
+import { TONE_CLASS, categoryStyle } from '@/lib/category-style';
 import {
   formatClock,
   formatDate,
@@ -55,7 +57,7 @@ async function Reviews({ slug }: { slug: string }) {
   return (
     <ul className="mt-3 space-y-3">
       {reviews.items.map((r) => (
-        <li key={r.id} className="rounded-card border border-line bg-surface shadow-card p-4">
+        <li key={r.id} className="rounded-card border border-line bg-surface p-5 shadow-card">
           <p className="font-semibold">
             {r.authorName}{' '}
             <span className="font-normal text-muted">· {formatDate(r.createdAt)}</span>
@@ -88,6 +90,7 @@ export default async function CoursePage({ params }: { params: Params }) {
   const c = loaded.course;
   const window = c.accessWindow;
   const buyable = c.modality === 'paid' || window?.state === 'open';
+  const style = categoryStyle(c.category.slug);
 
   return (
     <article>
@@ -99,13 +102,27 @@ export default async function CoursePage({ params }: { params: Params }) {
       </nav>
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{c.title}</h1>
-          <p className="mt-2">
+          <header
+            className={`relative overflow-hidden rounded-card p-6 sm:p-8 ${TONE_CLASS[style.tone]}`}
+          >
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <CategoryIcon name={style.icon} className="h-5 w-5" />
+              {c.category.name}
+            </p>
+            <h1 className="mt-3 max-w-2xl text-3xl tracking-tight text-ink sm:text-4xl">
+              {c.title}
+            </h1>
+            <CategoryIcon
+              name={style.icon}
+              className="pointer-events-none absolute -bottom-4 -right-4 hidden h-36 w-36 opacity-20 sm:block"
+            />
+          </header>
+          <p className="mt-5">
             Docente: <strong>{c.teacher.name}</strong>
           </p>
           <p className="mt-1 text-muted">
             {formatDuration(c.durationSeconds)} · {c.lessonCount}{' '}
-            {c.lessonCount === 1 ? 'clase' : 'clases'} · {formatRating(c.rating)}
+            {c.lessonCount === 1 ? 'clase' : 'clases'} · <StarIcon /> {formatRating(c.rating)}
           </p>
           <h2 className="mt-8 text-2xl font-bold">Descripción</h2>
           <p className="mt-2 whitespace-pre-line">{c.description}</p>
@@ -118,10 +135,10 @@ export default async function CoursePage({ params }: { params: Params }) {
               {c.sections.map((s) => (
                 <details
                   key={s.id}
-                  className="rounded-card border border-line bg-surface shadow-card p-3"
+                  className="rounded-card border border-line bg-surface px-5 py-3 shadow-card"
                   open={s.position === 1}
                 >
-                  <summary className="cursor-pointer text-lg font-semibold">
+                  <summary className="flex min-h-11 cursor-pointer items-center gap-1 font-heading text-lg font-bold">
                     {s.position}. {s.title}{' '}
                     <span className="text-sm font-normal text-muted">
                       ({s.lessons.length} {s.lessons.length === 1 ? 'clase' : 'clases'})
@@ -155,9 +172,9 @@ export default async function CoursePage({ params }: { params: Params }) {
 
         <aside
           aria-label="Inscripción"
-          className="h-fit rounded-card border border-line bg-surface shadow-card p-5"
+          className="h-fit rounded-card border border-line bg-surface p-6 shadow-card lg:sticky lg:top-24"
         >
-          <p className="text-2xl font-bold">{priceLabel(c)}</p>
+          <p className="font-heading text-3xl font-extrabold">{priceLabel(c)}</p>
           {window ? (
             <div className="mt-3 text-sm">
               <p className="font-semibold">{WINDOW_STATE[window.state]}</p>

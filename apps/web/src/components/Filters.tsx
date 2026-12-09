@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { SORTS, SORT_LABELS, type CatalogFilters } from '@/lib/catalog-query';
 import type { Category } from '@/lib/types';
-import { Button, Field } from './ui';
+import { Button, Field, selectClass } from './ui';
 
-const select =
-  'block min-h-11 w-full rounded-btn border border-field bg-surface px-3 py-2 text-base';
+const select = selectClass;
 
 /** Formulario GET: funciona sin JavaScript y deja la URL como fuente de verdad (DA-004). */
 export function Filters({
@@ -19,7 +18,7 @@ export function Filters({
       method="get"
       action="/cursos"
       aria-label="Buscar y filtrar cursos"
-      className="space-y-4 rounded-card border border-line bg-surface shadow-card p-4"
+      className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card"
     >
       <Field
         id="q"
@@ -118,7 +117,9 @@ export function Filters({
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit">Aplicar filtros</Button>
-        <Link href="/cursos">Limpiar filtros</Link>
+        <Link href="/cursos" className="inline-flex min-h-11 items-center font-semibold">
+          Limpiar filtros
+        </Link>
       </div>
     </form>
   );

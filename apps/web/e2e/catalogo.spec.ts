@@ -56,8 +56,10 @@ test('catálogo: precio, valoración y orden', async ({ page }) => {
     expect(value).toBeLessThanOrEqual(70);
   }
   await page.goto('/cursos?minRating=4.5');
-  for (const t of await page.locator('li p.text-sm.text-\\[var\\(--muted\\)\\]').allTextContents())
-    expect(t).not.toContain('Sin valoraciones');
+  // el selector visual cambió con el rediseño (spec 014); se verifica lo mismo sobre la línea de datos
+  const meta = await page.getByTestId('meta-curso').allTextContents();
+  expect(meta.length).toBeGreaterThan(0);
+  for (const t of meta) expect(t).not.toContain('Sin valoraciones');
 });
 
 test('catálogo: sin resultados muestra un mensaje y la salida para limpiar', async ({ page }) => {
