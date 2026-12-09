@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { resolveCourseTitles } from '@/lib/course-titles';
 import { useAuth } from '@/lib/auth-context';
 import { formatDate, formatDateTime, formatPrice } from '@/lib/format';
 import type { CertificateItem, CourseProgress, EnrollmentItem, PurchasePage } from '@/lib/purchase';
@@ -153,9 +154,16 @@ const STATUS_LABEL = {
 export function MyPurchases() {
   const { authedApi } = useAuth();
   const [page, setPage] = useState(1);
-  const { state, reload } = useLoad(() =>
-    authedApi<PurchasePage>(`/api/purchase/purchases/me?page=${page}&pageSize=10`),
-  );
+  const { state, reload } = useLoad(async () => {
+    const data = await authedApi<PurchasePage>(
+      `/api/purchase/purchases/me?page=${page}&pageSize=10`,
+    );
+    const titles = await resolveCourseTitles(
+      data.items.map((p) => p.courseSlug),
+      (slug) => api<{ title: string }>(`/api/catalog/courses/${encodeURIComponent(slug)}`),
+    );
+    return { ...data, titles };
+  });
   useEffect(() => reload(), [page]);
   return (
     <div>
@@ -201,7 +209,7 @@ export function MyPurchases() {
                       <td className="p-3">{formatDateTime(p.createdAt)}</td>
                       <td className="p-3">
                         <Link href={`/cursos/${encodeURIComponent(p.courseSlug)}`}>
-                          {p.courseSlug}
+                          {state.data.titles.get(p.courseSlug) ?? p.courseSlug}
                         </Link>
                       </td>
                       <td className="p-3">{formatPrice(p.amountCents)}</td>
