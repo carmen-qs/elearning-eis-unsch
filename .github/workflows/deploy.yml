@@ -1,0 +1,43 @@
+# Despliegue del demo en AWS (spec 013, contracts/ops-cli.md «deploy.yml»). Solo manual y con aprobación en el
+# environment `demo`. Autenticación OIDC (sin llaves). Nunca ejecuta Terraform: publica imágenes (una a una),
+# migra, registra revisiones nuevas y espera a que los servicios estén estables; el circuit breaker de ECS vuelve
+# atrás si una versión no pasa la salud. Si el entorno está apagado, falla antes de construir nada.
+name: Desplegar demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Rama, etiqueta o commit a desplegar
+        required: true
+        default: main
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: elearning-demo
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    environment: demo
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Comprobar que el entorno está encendido
+        run: bash infra/aws/scripts/elearning.sh comprobar-encendido
+      - name: Publicar imágenes (una a una)
+        run: bash infra/aws/scripts/elearning.sh imagenes
+      - name: Migrar y desplegar
+        run: bash infra/aws/scripts/elearning.sh desplegar "$(git rev-parse --short=12 HEAD)" --aprobado
+      - name: Prueba de humo
+        run: bash infra/aws/scripts/elearning.sh humo

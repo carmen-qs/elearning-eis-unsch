@@ -4,7 +4,7 @@
 
 RAIZ_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 DIR_AWS="$RAIZ_REPO/infra/aws"
-DIR_TF="$DIR_AWS/terraform"
+DIR_TF="${ELEARNING_DIR_TF:-$DIR_AWS/terraform}" # las pruebas del CLI usan una carpeta temporal
 DIR_EVIDENCIAS="$RAIZ_REPO/.local-evidencias/013"
 SSM_RAIZ="/elearning/demo"
 SSM_CONFIG="$SSM_RAIZ/config"
@@ -55,7 +55,7 @@ confirmar() { # confirmar <mensaje>
 
 # Lee una variable de .env sin cargar el archivo entero ni imprimir su valor.
 leer_env() { # leer_env <NOMBRE>
-  local archivo="$RAIZ_REPO/.env" linea valor
+  local archivo="${ELEARNING_ENV:-$RAIZ_REPO/.env}" linea valor # las pruebas usan un .env falso
   [[ -f "$archivo" ]] || return 1
   linea="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$archivo" | tail -n 1)" || return 1
   valor="${linea#*=}"

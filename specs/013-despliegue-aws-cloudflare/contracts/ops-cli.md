@@ -74,7 +74,9 @@ marcan `sensitive = true` y no se imprimen).
 
 - Disparo: `workflow_dispatch` (entrada `ref`), environment `demo` con revisor obligatorio (la estudiante).
 - Autenticación: `aws-actions/configure-aws-credentials` con `role-to-assume` = `rol_github_arn` (OIDC).
-- Pasos: guardia de entorno encendido (ALB existe y RDS `available`; si no, falla: «El entorno está apagado:
-  ejecuta `elearning.sh encender` antes de desplegar») → build/push (matriz, `max-parallel: 2`) → `migrar` →
-  nuevas revisiones de tareas → `update-service` → `wait services-stable` → humo (salud de los 7 servicios).
+- Pasos (un solo job, para que la aprobación del environment se pida una vez): guardia de entorno encendido
+  (`elearning.sh comprobar-encendido`: configuración encendida y RDS `available`; si no, falla: «El entorno está
+  apagado: ejecuta `elearning.sh encender` antes de desplegar») → `elearning.sh imagenes` (build/push **en
+  secuencia**, omite las que ya existen) → `elearning.sh desplegar <sha>` (`migrar`, nuevas revisiones de tareas,
+  `update-service`, `wait services-stable`) → `elearning.sh humo` (en GitHub sin el flujo de inicio de sesión).
 - Nunca ejecuta `terraform`.

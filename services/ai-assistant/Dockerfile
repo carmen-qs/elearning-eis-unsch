@@ -22,6 +22,8 @@ FROM node:22-slim AS runtime
 ENV NODE_ENV=production PORT=3006 EMBEDDING_CACHE_DIR=/models
 WORKDIR /app
 COPY --from=build /out .
+# Tarea de una vez `elearning.sh ingestar` (spec 013).
+COPY services/ai-assistant/scripts/reingestar.mjs ./scripts/reingestar.mjs
 # Modelo incluido; propietario `node` (también hereda permisos el volumen `models` en desarrollo).
 COPY --from=model --chown=node:node /models /models
 USER node

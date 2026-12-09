@@ -59,7 +59,9 @@ tf_vars() { # tf_vars <json>
   if en_github; then
     TF_ARGS+=("-var=aws_profile=")
     # En GitHub la lista de destinatarios de SES viene de la variable del environment (no hay demo.auto.tfvars).
-    [[ -n "${SES_DESTINATARIOS_DEMO:-}" ]] && TF_ARGS+=("-var=ses_destinatarios_demo=$SES_DESTINATARIOS_DEMO")
+    if [[ -n "${SES_DESTINATARIOS_DEMO:-}" ]]; then
+      TF_ARGS+=("-var=ses_destinatarios_demo=$SES_DESTINATARIOS_DEMO")
+    fi
   elif [[ ! -f "$DIR_TF/demo.auto.tfvars" ]]; then
     morir "$SALIDA_ERROR" "Falta infra/aws/terraform/demo.auto.tfvars (copia demo.auto.tfvars.example)."
   fi

@@ -38,6 +38,12 @@ Con costo (piden confirmación, o --aprobado):
   nivel normal|carga         cambia el nivel (réplicas para k6)
   capacidad spot|on-demand   cambia la capacidad de los contenedores
   destruir                   borra todo (solo desde la terminal)
+
+Usadas por GitHub Actions (deploy.yml):
+  comprobar-encendido        falla si el entorno está apagado
+  desplegar <sha>            migra y despliega una etiqueta ya publicada (sin Terraform)
+
+Orden de la primera vez: bootstrap → crear → secretos → imagenes → migrar → encender → humo
 EOF
 }
 
