@@ -48,7 +48,7 @@ resource "aws_iam_role_policy_attachment" "github_lectura" {
 }
 
 # Deploy y operar ejecutan `terraform apply` del demo: PowerUser más IAM restringido a los roles del demo.
-# Riesgo aceptado (cuenta compartida): mitigado por el entorno protegido con revisor y la guardia del CLI.
+# Riesgo aceptado (cuenta compartida con kawsay): ver docs/adr/ADR-022 «Riesgo aceptado».
 resource "aws_iam_role_policy_attachment" "github_poweruser" {
   for_each   = local.github_activo ? toset(["deploy", "operar"]) : toset([])
   role       = aws_iam_role.github[each.key].name

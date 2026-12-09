@@ -80,7 +80,7 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 - [X] T020 [US4] Actualizar `services/purchase/openapi.yaml` con `securitySchemes.culqiWebhookBasic`, seguridad opcional y respuesta 401 con `WWW-Authenticate` (contracts/webhook-basic-auth.md «OpenAPI»)
 - [X] T021 [P] [US4] Escribir pruebas unitarias en `services/purchase/src/http/middleware/webhook-basic-auth.test.ts`: casos 1–7 y comparación en tiempo constante (contracts/webhook-basic-auth.md «Comportamiento verificable»)
 - [X] T022 [P] [US4] Escribir prueba de configuración en `services/purchase/src/infrastructure/config.test.ts`: caso 8 (solo una variable ⇒ no arranca) y validaciones de data-model.md `Credenciales del webhook.usuario`, `Credenciales del webhook.contraseña` y `Credenciales del webhook.coherencia`
-- [ ] T023 [P] [US4] Escribir prueba de integración en `services/purchase/tests/integration/webhook-basic-auth.test.ts` (supertest + gateway Culqi falso): en los rechazos 0 llamadas a Culqi y cuerpo no leído; con credenciales correctas el estado del pago lo fija solo la re-consulta al gateway falso aunque el cuerpo diga otra cosa (FR-030); caso 9: la salida capturada del logger no contiene la cabecera, el usuario ni la contraseña
+- [X] T023 [P] [US4] Escribir prueba de integración en `services/purchase/tests/integration/webhook-basic-auth.test.ts` (supertest + gateway Culqi falso): en los rechazos 0 llamadas a Culqi y cuerpo no leído; con credenciales correctas el estado del pago lo fija solo la re-consulta al gateway falso aunque el cuerpo diga otra cosa (FR-030); caso 9: la salida capturada del logger no contiene la cabecera, el usuario ni la contraseña
 
 ### Implementación
 
@@ -88,7 +88,7 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 - [X] T025 [US4] Implementar `services/purchase/src/http/middleware/webhook-basic-auth.ts` (SHA-256 + `timingSafeEqual`, `AppError` 401 `UNAUTHORIZED` «Aviso no autorizado», `WWW-Authenticate`) y montarlo en `services/purchase/src/http/app.ts` antes de `express.raw` hasta que pasen T021 y T023
 - [X] T026 [P] [US4] Documentar en `services/purchase/README.md` (mecanismo, credenciales distintas en Integración y Producción, URL pública) y añadir los marcadores a `.env.example`
 - [X] T027 [P] [US4] Crear `infra/aws/nginx/ecs.conf` a partir de `infra/nginx/apps.conf`: upstreams `*.elearning.internal` con `resolver 169.254.169.253`, `real_ip_header CF-Connecting-IP` + `set_real_ip_from 10.40.0.0/16`, `limit_req` 5 r/s ráfaga 10 en `/api/purchase/webhooks/payment` (429), `location = /healthz` (research.md R2, R3, R12)
-- [ ] T028 [US4] Ejecutar `pnpm --filter @eis/purchase test`, `lint` y `typecheck` en verde; commit `feat(purchase): optional basic auth for the Culqi webhook`
+- [X] T028 [US4] Ejecutar `pnpm --filter @eis/purchase test`, `lint` y `typecheck` en verde; commit `feat(purchase): optional basic auth for the Culqi webhook`
 
 **Checkpoint**: US4 verificada en local; falta solo el paso en el CulqiPanel tras desplegar (T057).
 
@@ -105,14 +105,14 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 - [X] T029 [P] [US1] Escribir `infra/aws/terraform/tests/borde.tftest.hcl`: los registros de Cloudflare solo pueden ser `elearning`, la validación ACM, los 3 `_domainkey` de SES y `bounce.elearning` (MX+TXT); ninguno en `@` ni `www`; ningún recurso de ajustes de zona ni rulesets; el listener 443 devuelve 404 para hosts ajenos; RDS y Redis sin acceso público (research.md R3, R9; FR-005, FR-012)
 - [X] T030 [P] [US1] Escribir pruebas del adaptador SES en `services/notification-worker/src/infrastructure/email/ses-email-sender.test.ts` con un cliente SESv2 falso (remitente, destinatario, asunto y cuerpo en español; errores de SES ⇒ reintento existente) y de config (`EMAIL_SENDER=ses` exige `SES_REGION` y `MAIL_FROM`)
 - [X] T031 [P] [US1] Escribir `infra/aws/scripts/tests/humo.test.sh` que valide el formato del JSON de humo (data-model.md §6 «Evidencia de despliegue») contra respuestas simuladas, incluido detectar un bucle de 301
-- [ ] T032 [P] [US1] Ampliar `infra/scripts/smoke-image.sh` con la prueba de ai-assistant **sin red de salida** (`--network none`) que genera un embedding con el modelo incluido; debe fallar con el Dockerfile actual (FR-014; sirve a US3 escenario 3)
+- [X] T032 [P] [US1] Ampliar `infra/scripts/smoke-image.sh` con la prueba de ai-assistant **sin red de salida** (`--network none`) que genera un embedding con el modelo incluido; debe fallar con el Dockerfile actual (FR-014; sirve a US3 escenario 3)
 
 ### Implementación: código e imágenes
 
 - [X] T033 [US1] Implementar `services/notification-worker/src/infrastructure/email/ses-email-sender.ts` (puerto `EmailSender`, `@aws-sdk/client-sesv2`, credenciales del rol de la tarea) y la opción `ses` en `services/notification-worker/src/infrastructure/config.ts` y en el contenedor hasta que pase T030 (research.md R9)
 - [X] T034 [P] [US1] Crear `infra/aws/docker/gateway.Dockerfile` (nginx 1.27-alpine + `ecs.conf` + `nginx.conf` y `proxy_params*` existentes) y `infra/aws/docker/pgbouncer.Dockerfile` (`edoburu/pgbouncer` con versión fijada, modo transacción, escucha 6432)
 - [X] T035 [P] [US1] Crear `infra/aws/docker/migrator.Dockerfile`: etapa con dependencias de desarrollo y los `prisma/` de los 7 servicios; entrypoint que crea `vector`, ejecuta `prisma migrate deploy` por servicio con `DIRECT_URL` y las semillas idempotentes de categorías (research.md R16)
-- [ ] T036 [US1] Actualizar `infra/scripts/smoke-image.sh` para construir y comprobar **en secuencia** las imágenes nuevas (gateway, pgbouncer, migrator) en Docker de WSL
+- [X] T036 [US1] Actualizar `infra/scripts/smoke-image.sh` para construir y comprobar **en secuencia** las imágenes nuevas (gateway, pgbouncer, migrator) en Docker de WSL
 - [X] T037 [US1] Modificar `services/ai-assistant/Dockerfile`: etapa que descarga `Xenova/multilingual-e5-small` (q8) a `/models`, `EMBEDDING_CACHE_DIR=/models` y permisos de `node`, hasta que pase T032 (research.md R10)
 
 ### Implementación: Terraform
