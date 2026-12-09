@@ -139,7 +139,7 @@ apps/web/
     ├── tema.spec.ts           # nuevo
     └── rediseno.spec.ts       # nuevo
 docs/roadmap-specs.md          # 014 = rediseño, 015 = observabilidad/k6
-docs/adr/ADR-022-sistema-de-diseno-y-modo-oscuro.md   # nuevo
+docs/adr/ADR-023-sistema-de-diseno-y-modo-oscuro.md   # nuevo
 .local-evidencias/             # (no versionado) cap-ui.mjs, cpu-puntos.mjs, precios-demo.mjs, culqi-10.mjs, ui/
 ```
 
@@ -163,7 +163,7 @@ El detalle y el orden exactos están en [tasks.md](./tasks.md).
    Commit `feat(web): redesign lesson page and assistant panel`.
 4. **US4 Precios de demo y Culqi** — guion local, aprobación, compra de S/ 10 (sin commit: datos
    locales no versionados).
-5. **US5 + pulido** — capturas «después», medición de CPU, ADR-022, README, lint/typecheck/e2e.
+5. **US5 + pulido** — capturas «después», medición de CPU, ADR-023, README, lint/typecheck/e2e.
    Commit `docs(web): add design system ADR and README`.
 
 Las compilaciones se hacen una a la vez (nunca en paralelo).

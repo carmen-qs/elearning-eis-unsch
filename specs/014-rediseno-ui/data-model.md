@@ -81,19 +81,19 @@ Reemplaza los valores de color de la tabla «Token de diseño» (los nombres de 
 los nuevos `--gold`, `--progress` y `--glow`). `:root` y `[data-theme='dark']` llevan el modo oscuro,
 que es el valor por defecto (también sin JavaScript); `[data-theme='light']` lleva el claro.
 
-| Token | Claro | Oscuro |
-|---|---|---|
-| `--bg` | #FAF7F2 | #0B0A08 |
-| `--surface` | #FFFFFF | #15120E |
-| `--line` | #E8E0D3 | #2E271D |
-| `--ink` | #14110D | #F5EFE6 |
-| `--muted` | #5C5246 | #B9AD9A |
+| Token                        | Claro             | Oscuro            |
+| ---------------------------- | ----------------- | ----------------- |
+| `--bg`                       | #FAF7F2           | #0B0A08           |
+| `--surface`                  | #FFFFFF           | #15120E           |
+| `--line`                     | #E8E0D3           | #2E271D           |
+| `--ink`                      | #14110D           | #F5EFE6           |
+| `--muted`                    | #5C5246           | #B9AD9A           |
 | `--primary` / `--on-primary` | #8A6516 / #FFFFFF | #D4A843 / #1A1207 |
-| `--link` | #7A5512 | #E3C275 |
-| `--gold` | #D4A843 | #D4A843 |
-| `--progress` | #8A6516 | #D4A843 |
-| `--cite-bg` / `--cite-ink` | #F3E8DC / #6B4423 | #2A1D12 / #E0B48A |
-| `--warn-bg` / `--warn-ink` | #F7EDD3 / #7A5512 | #2A2210 / #E8C87A |
+| `--link`                     | #7A5512           | #E3C275           |
+| `--gold`                     | #D4A843           | #D4A843           |
+| `--progress`                 | #8A6516           | #D4A843           |
+| `--cite-bg` / `--cite-ink`   | #F3E8DC / #6B4423 | #2A1D12 / #E0B48A |
+| `--warn-bg` / `--warn-ink`   | #F7EDD3 / #7A5512 | #2A2210 / #E8C87A |
 
 - **Tema.resolver**: elección guardada → esa; si no, `dark` (ya no se consulta `prefers-color-scheme`).
 - **Estilo de categoría.tone**: `cafe | oro | grafito | bronce` (antes coral, green, amber, violet).

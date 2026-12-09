@@ -167,10 +167,10 @@ salvo que se indique otra cosa. `.local-evidencias/` no se versiona.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T049 [P] Crear `docs/adr/ADR-022-sistema-de-diseno-y-modo-oscuro.md` (tokens, tema sin parpadeo, axe en ambos modos, ajustes de contraste)
-- [ ] T050 [P] Actualizar `apps/web/README.md` con el sistema de diseño (tokens, componentes, cómo añadir una pantalla sin colores fijos)
-- [ ] T051 Ejecutar `pnpm --filter @eis/web lint`, `typecheck`, `test` y la e2e completa (una compilación a la vez); `pnpm format` sobre los archivos tocados
-- [ ] T052 Commit `docs(web): add design system ADR and README` (incluye roadmap y la spec); sin push
+- [x] T049 [P] Crear `docs/adr/ADR-023-sistema-de-diseno-y-modo-oscuro.md` (tokens, tema sin parpadeo, axe en ambos modos, ajustes de contraste)
+- [x] T050 [P] Actualizar `apps/web/README.md` con el sistema de diseño (tokens, componentes, cómo añadir una pantalla sin colores fijos)
+- [x] T051 Ejecutar `pnpm --filter @eis/web lint`, `typecheck`, `test` y la e2e completa (una compilación a la vez); `pnpm format` sobre los archivos tocados
+- [x] T052 Commit `docs(web): add design system ADR-023 and README` (incluye roadmap y la spec); sin push
 
 ---
 
