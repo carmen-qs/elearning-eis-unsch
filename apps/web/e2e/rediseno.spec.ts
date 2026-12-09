@@ -81,6 +81,18 @@ test('hero: foto del letrero de la Escuela y palabra destacada que cambia', asyn
   await expect.poll(() => word.textContent(), { timeout: 8000 }).not.toBe(first);
 });
 
+test('hero: la palabra deja de cambiar cuando el hero sale de la pantalla (CPU)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const word = page.getByTestId('palabra-rotativa');
+  await expect(word).toHaveAttribute('data-rotando', 'true');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(word).toHaveAttribute('data-rotando', 'false');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(word).toHaveAttribute('data-rotando', 'true');
+});
+
 test('hero: con movimiento reducido la palabra no cambia', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');

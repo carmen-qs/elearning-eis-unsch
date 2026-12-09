@@ -155,8 +155,13 @@ salvo que se indique otra cosa. `.local-evidencias/` no se versiona.
 
 ## Phase 7: User Story 5 - Evidencias después (Priority: P3)
 
-- [ ] T047 [US5] Reconstruir solo la imagen `web` de la pila local (`.local-evidencias/dc.sh up -d --build web`) y ejecutar `FASE=despues node .local-evidencias/cap-ui.mjs`; comprobar que los nombres coinciden con `ui/antes/`
-- [ ] T048 [US5] Crear `.local-evidencias/cpu-puntos.mjs` y medir CPU del fondo animado (visible, pestaña oculta, movimiento reducido) con CDP `Performance.getMetrics`; anotar el resultado (meta SC-005)
+- [x] T047 [US5] Reconstruir solo la imagen `web` de la pila local (`.local-evidencias/dc.sh up -d --build web`) y ejecutar `FASE=despues node .local-evidencias/cap-ui.mjs`; comprobar que los nombres coinciden con `ui/antes/`
+- [x] T048 [US5] Crear `.local-evidencias/cpu-puntos.mjs` y medir CPU del fondo animado (visible, pestaña oculta, movimiento reducido) con CDP `Performance.getMetrics`; anotar el resultado (meta SC-005)
+  - Resultado (2026-12-09, Chromium headless 1366×820, 5 repeticiones de 10 s): **animando 5,3 %** de un núcleo
+    (antes de optimizar: 14,1 %); movimiento reducido 0,02 %; hero fuera de pantalla 0,02 % (antes: 10,2 %).
+    Cambios: líneas agrupadas en 4 trazos por cuadro (`linkBuckets`), color leído una vez por tamaño, 15 fps con
+    `setTimeout` en vez de rAF a 60 Hz, palabra rotativa pausada fuera de pantalla y entrada marfil→dorado sin
+    degradado animado ni `filter: blur`. Datos en `.local-evidencias/ui/cpu-puntos.json`.
 
 ---
 

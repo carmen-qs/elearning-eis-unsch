@@ -52,3 +52,28 @@ export function stepDots(dots: Dot[], dt: number, width: number, height: number)
     return { x, y, vx, vy, r: d.r };
   });
 }
+
+/** Segmento `[x1, y1, x2, y2]` entre dos puntos cercanos. */
+export type Segment = [number, number, number, number];
+
+/**
+ * Agrupa las líneas entre puntos cercanos en `levels` niveles de opacidad (0 = más cercanos, más opacos),
+ * para trazarlas con una llamada por nivel en vez de una por línea (optimización de CPU, US5).
+ */
+export function linkBuckets(dots: Dot[], linkDistance: number, levels: number): Segment[][] {
+  const buckets: Segment[][] = Array.from({ length: levels }, () => []);
+  const max2 = linkDistance * linkDistance;
+  for (let i = 0; i < dots.length; i++) {
+    const a = dots[i]!;
+    for (let j = i + 1; j < dots.length; j++) {
+      const b = dots[j]!;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= max2) continue;
+      const level = Math.min(levels - 1, Math.floor((Math.sqrt(d2) / linkDistance) * levels));
+      buckets[level]!.push([a.x, a.y, b.x, b.y]);
+    }
+  }
+  return buckets;
+}

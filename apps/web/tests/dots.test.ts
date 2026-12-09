@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDots, dotCount, stepDots } from '../src/lib/dots';
+import { createDots, dotCount, stepDots, linkBuckets } from '../src/lib/dots';
 
 describe('dotCount', () => {
   it('es proporcional al área', () => {
@@ -34,5 +34,24 @@ describe('stepDots', () => {
     const [d] = stepDots([{ x: W - 1, y: 10, vx: 30, vy: 0, r: 1 }], 1, W, H);
     expect(d!.vx).toBeLessThan(0);
     expect(d!.x).toBeLessThanOrEqual(W);
+  });
+});
+
+// Optimización de CPU (US5): las líneas se agrupan por nivel de opacidad para trazarlas en pocas llamadas.
+describe('linkBuckets', () => {
+  const dot = (x: number, y: number) => ({ x, y, vx: 0, vy: 0, r: 1 });
+  it('une solo los pares más cercanos que la distancia de enlace, en el nivel según su cercanía', () => {
+    const dots = [dot(0, 0), dot(10, 0), dot(90, 0), dot(500, 500)];
+    const buckets = linkBuckets(dots, 100, 4);
+    expect(buckets).toHaveLength(4);
+    const all = buckets.flat();
+    // (0,1) a 10 px, (0,2) a 90 px, (1,2) a 80 px; el cuarto punto está lejos de todos
+    expect(all).toHaveLength(3);
+    // el par más cercano va al nivel más opaco (0) y el más lejano al último
+    expect(buckets[0]).toContainEqual([0, 0, 10, 0]);
+    expect(buckets[3]).toContainEqual([0, 0, 90, 0]);
+  });
+  it('sin puntos no hay líneas', () => {
+    expect(linkBuckets([], 100, 4).flat()).toEqual([]);
   });
 });
