@@ -135,3 +135,56 @@ test('portada y catálogo caben en 360 px y pasan axe en ambos modos', async ({ 
     await expectNoHorizontalScroll(page);
   }
 });
+
+// US3 (T038): clase con el asistente a la derecha, progreso, chip de cita y aviso «no se trató».
+async function openLesson(page: Page) {
+  await page.goto(`/ingresar?next=${encodeURIComponent('/comprar/curso-3')}`);
+  await page.getByLabel('Correo electrónico', { exact: true }).fill('ana@unsch.edu.pe');
+  await page.getByLabel('Contraseña', { exact: true }).fill('clave-segura-123');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('button', { name: 'Inscribirme gratis' }).click();
+  await expect(page.getByText('¡Listo, estás inscrito!')).toBeVisible();
+  await page.goto('/aprender/curso-3?clase=l1');
+  await expect(page.getByTestId('player')).toBeVisible();
+}
+
+test('clase: video a la izquierda, asistente a la derecha y temario debajo', async ({ page }) => {
+  test.skip(test.info().project.name !== 'escritorio', 'Disposición de escritorio');
+  await resetGateway(page);
+  await openLesson(page);
+  const video = (await page.getByTestId('player').boundingBox())!;
+  const panel = (await page.getByRole('region', { name: 'Asistente de la clase' }).boundingBox())!;
+  const syllabus = (await page
+    .getByRole('complementary', { name: 'Temario del curso' })
+    .boundingBox())!;
+  expect(panel.x).toBeGreaterThan(video.x + video.width - 1);
+  expect(syllabus.y).toBeGreaterThan(video.y + video.height - 1);
+  const bar = page.getByRole('progressbar');
+  await expect(bar).toHaveAttribute('aria-valuenow', /^\d+$/);
+  await expect(page.getByText(/% del curso completado/)).toBeVisible();
+});
+
+test('clase: la cita es un chip «▶ mm:ss» y «no se trató» es un aviso', async ({ page }) => {
+  await resetGateway(page);
+  await openLesson(page);
+  const toggle = page.getByRole('button', { name: /asistente/i }).first();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+
+  await page.getByLabel('Tu pregunta').fill('¿Qué se instala primero?');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  const cite = page.getByRole('button', { name: 'Ir al minuto 02:05 del video' }).first();
+  await expect(cite).toHaveText('▶ 02:05');
+  await cite.click();
+  await expect
+    .poll(() =>
+      page.getByTestId('player').evaluate((v: HTMLVideoElement) => Math.round(v.currentTime)),
+    )
+    .toBe(125);
+
+  await page.getByLabel('Tu pregunta').fill('receta de ceviche');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByTestId('aviso-no-tratado')).toContainText(
+    'Ese tema no se trató en esta clase.',
+  );
+  await expectAccessible(page);
+});

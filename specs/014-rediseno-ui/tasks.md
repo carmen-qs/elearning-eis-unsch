@@ -124,16 +124,16 @@ salvo que se indique otra cosa. `.local-evidencias/` no se versiona.
 
 ### Pruebas primero
 
-- [ ] T037 [P] [US3] Prueba unitaria en `tests/student-lib.test.ts`: `isNotCoveredAnswer` reconoce el texto fijo del servicio y la versión corta del gateway simulado («Ese tema no se trató en esta clase.»), con comillas o espacios alrededor, y rechaza respuestas normales que solo mencionan la frase en medio (research R-010) (debe fallar)
-- [ ] T038 [P] [US3] Ampliar `e2e/rediseno.spec.ts` (clase): en escritorio el asistente queda a la derecha del video (cajas delimitadoras) y el temario debajo; `role="progressbar"` con `aria-valuenow` del avance; la cita se muestra como botón «Ir al minuto mm:ss del video» (nombre actual) con texto «▶ mm:ss» y mueve el video; la respuesta «no se trató» aparece como aviso de advertencia; en 360 px el asistente sigue como hoja inferior (el gateway simulado `e2e/fake-gateway.mjs` ya responde «Ese tema no se trató en esta clase.» a preguntas sin pasaje) (debe fallar)
+- [x] T037 [P] [US3] Prueba unitaria en `tests/student-lib.test.ts`: `isNotCoveredAnswer` reconoce el texto fijo del servicio y la versión corta del gateway simulado («Ese tema no se trató en esta clase.»), con comillas o espacios alrededor, y rechaza respuestas normales que solo mencionan la frase en medio (research R-010) (debe fallar)
+- [x] T038 [P] [US3] Ampliar `e2e/rediseno.spec.ts` (clase): en escritorio el asistente queda a la derecha del video (cajas delimitadoras) y el temario debajo; `role="progressbar"` con `aria-valuenow` del avance; la cita se muestra como botón «Ir al minuto mm:ss del video» (nombre actual) con texto «▶ mm:ss» y mueve el video; la respuesta «no se trató» aparece como aviso de advertencia; en 360 px el asistente sigue como hoja inferior (el gateway simulado `e2e/fake-gateway.mjs` ya responde «Ese tema no se trató en esta clase.» a preguntas sin pasaje) (debe fallar)
 
 ### Implementación
 
-- [ ] T039 [US3] Añadir `isNotCoveredAnswer` a `src/lib/citations.ts`
-- [ ] T040 [US3] Crear `CitationChip` (en `src/components/AssistantPanel.tsx` o archivo propio) con `bg-cite text-cite`, «▶ mm:ss», `aria-label` «Ir al minuto mm:ss del video»
-- [ ] T041 [US3] Rediseñar `src/components/AssistantPanel.tsx`: panel `Card` con encabezado, burbuja del alumno `bg-primary text-on-primary` alineada a la derecha, respuesta en `surface-2`, «no se trató» como `Alert kind="warn"`, errores como `Alert kind="error"`, formulario con `TextArea` y `Button`; misma lógica, textos y hoja inferior en móvil
-- [ ] T042 [US3] Rediseñar `src/components/Learn.tsx`: encabezado con miga, título y `ProgressBar` verde («N % del curso completado»), grid `lg:grid-cols-[minmax(0,1fr)_24rem]` con video (fondo negro, `rounded-card`) y temario debajo a la izquierda y el asistente a la derecha (fijo con `sticky` en escritorio)
-- [ ] T043 [US3] Ejecutar `test`, compilar y `e2e` (flujos + rediseño); commit `feat(web): redesign lesson page and assistant panel`
+- [x] T039 [US3] Añadir `isNotCoveredAnswer` a `src/lib/citations.ts`
+- [x] T040 [US3] Crear `CitationChip` (en `src/components/AssistantPanel.tsx` o archivo propio) con `bg-cite text-cite`, «▶ mm:ss», `aria-label` «Ir al minuto mm:ss del video»
+- [x] T041 [US3] Rediseñar `src/components/AssistantPanel.tsx`: panel `Card` con encabezado, burbuja del alumno `bg-primary text-on-primary` alineada a la derecha, respuesta en `surface-2`, «no se trató» como `Alert kind="warn"`, errores como `Alert kind="error"`, formulario con `TextArea` y `Button`; misma lógica, textos y hoja inferior en móvil
+- [x] T042 [US3] Rediseñar `src/components/Learn.tsx`: encabezado con miga, título y `ProgressBar` verde («N % del curso completado»), grid `lg:grid-cols-[minmax(0,1fr)_24rem]` con video (fondo negro, `rounded-card`) y temario debajo a la izquierda y el asistente a la derecha (fijo con `sticky` en escritorio)
+- [x] T043 [US3] Ejecutar `test`, compilar y `e2e` (flujos + rediseño); commit `feat(web): redesign lesson page and assistant panel`
 
 **Checkpoint**: clase rediseñada; la suite e2e sigue en verde.
 

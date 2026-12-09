@@ -230,7 +230,7 @@ export function ProgressBar({
       aria-label={label}
       className={`h-2.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-line ${className}`}
     >
-      <div className="h-full rounded-full bg-green" style={{ width: `${v}%` }} />
+      <div className="h-full rounded-full bg-progress" style={{ width: `${v}%` }} />
     </div>
   );
 }

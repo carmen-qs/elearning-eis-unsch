@@ -9,7 +9,7 @@ import { formatClock, formatDuration } from '@/lib/format';
 import type { CourseProgress, Playback } from '@/lib/purchase';
 import type { CourseDetail } from '@/lib/types';
 import { AssistantPanel } from './AssistantPanel';
-import { Alert } from './ui';
+import { Alert, ProgressBar, cardClass } from './ui';
 
 const HEARTBEAT_MS = 15_000;
 
@@ -170,24 +170,39 @@ export function Learn({ slug }: { slug: string }) {
   }
   const done = new Map(data.progress?.lessons.map((l) => [l.lessonId, l.completed]));
 
+  const pct = data.progress?.progressPct ?? null;
+
   return (
     <div>
-      <nav aria-label="Ruta de navegación" className="text-sm">
+      <nav aria-label="Ruta de navegación" className="text-sm text-muted">
         <Link href="/mis-cursos">Mis cursos</Link> <span aria-hidden="true">/</span>{' '}
         <Link href={`/cursos/${encodeURIComponent(slug)}`}>{data.course.title}</Link>
       </nav>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight">
-        {lesson?.title ?? data.course.title}
-      </h1>
-      <p className="mt-1 text-sm text-muted">
-        {data.progress ? `${data.progress.progressPct} % del curso completado` : ''}
-        {data.progress?.courseCompleted
-          ? ' · ¡Curso terminado! Tu certificado se emite automáticamente.'
-          : ''}
-      </p>
+      <header className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="etiqueta text-link">{data.course.title}</p>
+          <h1 className="mt-1 text-3xl leading-tight tracking-tight sm:text-4xl">
+            {lesson?.title ?? data.course.title}
+          </h1>
+        </div>
+        {pct !== null ? (
+          <div className="w-full lg:w-80">
+            <p className="mb-1.5 flex justify-between text-sm">
+              <span className="text-muted">{`${pct} % del curso completado`}</span>
+              {data.progress?.courseCompleted ? (
+                <span className="font-semibold text-success">¡Curso terminado!</span>
+              ) : null}
+            </p>
+            <ProgressBar value={pct} label="Avance del curso" />
+            {data.progress?.courseCompleted ? (
+              <p className="mt-1.5 text-sm text-muted">Tu certificado se emite automáticamente.</p>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-4">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="space-y-3 lg:col-start-1 lg:row-start-1">
           {playError ? (
             <Alert kind="error">
               <p>{playError.message}</p>
@@ -201,7 +216,7 @@ export function Learn({ slug }: { slug: string }) {
               ) : null}
             </Alert>
           ) : (
-            <div className="overflow-hidden rounded-lg bg-black">
+            <div className="overflow-hidden rounded-card bg-black shadow-card ring-1 ring-line">
               <video
                 ref={videoRef}
                 controls
@@ -216,18 +231,22 @@ export function Learn({ slug }: { slug: string }) {
           {playback?.completed ? (
             <p className="text-sm font-semibold text-success">Ya completaste esta clase.</p>
           ) : null}
+        </div>
+
+        {/* Asistente a la derecha en escritorio (DA-007); en móvil va tras el video como hoja inferior. */}
+        <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
           <AssistantPanel lessonId={lessonId} onSeek={seek} />
         </div>
 
         <aside
           aria-label="Temario del curso"
-          className="h-fit rounded-card border border-line bg-surface shadow-card p-3"
+          className={`${cardClass} h-fit p-5 lg:col-start-1 lg:row-start-2`}
         >
-          <h2 className="text-lg font-bold">Temario</h2>
+          <h2 className="text-2xl">Temario</h2>
           <div className="mt-2 space-y-3">
             {data.course.sections.map((s) => (
               <section key={s.id} aria-label={s.title}>
-                <h3 className="font-semibold">
+                <h3 className="font-heading text-lg font-semibold">
                   {s.position}. {s.title}
                 </h3>
                 <ol className="mt-1 space-y-1">
@@ -239,7 +258,7 @@ export function Learn({ slug }: { slug: string }) {
                           router.replace(`/aprender/${encodeURIComponent(slug)}?clase=${l.id}`)
                         }
                         aria-current={l.id === lessonId ? 'true' : undefined}
-                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded px-2 text-left hover:bg-surface-2 ${l.id === lessonId ? 'bg-primary-soft font-semibold' : ''}`}
+                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-btn px-3 text-left hover:bg-surface-2 ${l.id === lessonId ? 'bg-primary-soft font-semibold text-link' : ''}`}
                       >
                         <span>
                           <span aria-hidden="true">{done.get(l.id) ? '✓ ' : '○ '}</span>

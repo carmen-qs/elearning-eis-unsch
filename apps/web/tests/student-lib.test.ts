@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/lib/api';
-import { splitCitations } from '../src/lib/citations';
+import { isNotCoveredAnswer, splitCitations } from '../src/lib/citations';
 import {
   reduce,
   retryAfterRejection,
@@ -228,5 +228,27 @@ describe('checkout-state', () => {
     expect(testCardToken('4000000000000002')).toBe('tok_declined');
     expect(testCardToken('4000 0000 0000 0036')).toBe('tok_timeout');
     expect(testCardToken('1234 5678 9012 3456')).toBeNull();
+  });
+});
+
+// research R-010: la respuesta fija «no se trató» se muestra como aviso (DA-008).
+describe('isNotCoveredAnswer', () => {
+  it('reconoce el texto fijo del servicio y la versión corta del gateway simulado', () => {
+    expect(
+      isNotCoveredAnswer(
+        'Ese tema no se trató en esta clase. Prueba reformular la pregunta o revisa otras clases del curso.',
+      ),
+    ).toBe(true);
+    expect(isNotCoveredAnswer('Ese tema no se trató en esta clase.')).toBe(true);
+  });
+  it('tolera espacios y comillas alrededor', () => {
+    expect(isNotCoveredAnswer('  «Ese tema no se trató en esta clase.»  ')).toBe(true);
+    expect(isNotCoveredAnswer('"Ese tema no se trató en esta clase"')).toBe(true);
+  });
+  it('rechaza respuestas normales que solo mencionan la frase en medio', () => {
+    expect(isNotCoveredAnswer('Según la clase [02:05], ese tema no se trató en esta clase.')).toBe(
+      false,
+    );
+    expect(isNotCoveredAnswer('')).toBe(false);
   });
 });
