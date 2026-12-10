@@ -54,6 +54,14 @@ test('docente: «Ver clase» abre la clase publicada sin inscribirse (spec 015)'
 }) => {
   await login(page, 'docente@unsch.edu.pe', '/docente');
   await page.getByRole('link', { name: /Abrir el curso Introducción a SQL/ }).click();
+  // Spec 015 (US3): subtítulos fallidos → motivo y reintento
+  const subs = page.getByTestId('subtitulos-l1');
+  await expect(subs).toContainText('Subtítulos: no se pudieron generar');
+  await expect(subs).toContainText('Motivo: HTTP 503');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Reintentar subtítulos de «Bienvenida»' }).click();
+  await expect(subs).toContainText('Subtítulos: en cola');
+  await expect(page.getByRole('button', { name: /Reintentar subtítulos/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Ver clase «Bienvenida»' }).click();
   await expect(page).toHaveURL(/\/aprender\/curso-1\?clase=l1/);
   await expect(page.getByTestId('player')).toHaveAttribute('src', /fake-video\.mp4/);

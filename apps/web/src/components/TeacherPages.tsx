@@ -17,6 +17,7 @@ import {
 } from '@/lib/teacher';
 import type { Category, Section } from '@/lib/types';
 import { Alert, Button, Field, PageTitle, buttonClass, secondaryButtonClass } from './ui';
+import { LessonCaptions, useCourseCaptions } from './LessonCaptions';
 import { LessonVideos } from './LessonVideos';
 
 interface ManagedSummary {
@@ -531,6 +532,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
     );
   }, [authedApi, courseId, apply]);
   useEffect(load, [load]);
+  const captions = useCourseCaptions(courseId, authedApi);
 
   const guarded = async (fn: () => Promise<void>) => {
     setNotice(null);
@@ -860,6 +862,17 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           course.status === 'published'
             ? (id) => `/aprender/${encodeURIComponent(course.slug)}?clase=${encodeURIComponent(id)}`
             : undefined
+        }
+        extra={(lessonId, view) =>
+          view?.video.status === 'ready' ? (
+            <LessonCaptions
+              courseId={course.id}
+              lesson={{ id: lessonId, title: lessonTitles.get(lessonId) ?? '' }}
+              view={captions.byLesson[lessonId]}
+              authedApi={authedApi}
+              onChanged={captions.reload}
+            />
+          ) : null
         }
       />
 

@@ -121,6 +121,15 @@ const initialAdmin = () => ({
       lastRejection: null,
     },
   },
+  // Spec 015 (US3): subtítulos por clase
+  captions: {
+    l1: {
+      status: 'failed',
+      attempts: 6,
+      nextAttemptAt: null,
+      lastError: 'HTTP 503: el proveedor de transcripción no respondió',
+    },
+  },
   managed: [
     {
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
@@ -382,6 +391,39 @@ const server = createServer(async (req, res) => {
       };
       a.managed.push(c);
       return json(res, 201, c);
+    }
+    // Spec 015 (US3): estado y reintento de subtítulos
+    let cm2 = /^\/api\/ai-assistant\/teacher\/courses\/([^/]+)\/captions$/.exec(path);
+    if (cm2 && req.method === 'GET') {
+      const c = find(cm2[1]);
+      const ids = c ? c.sections.flatMap((x) => x.lessons.map((l) => l.id)) : [];
+      return json(res, 200, {
+        lessons: ids
+          .filter((id) => a.captions[id])
+          .map((id) => ({ lessonId: id, ...a.captions[id] })),
+      });
+    }
+    cm2 =
+      /^\/api\/ai-assistant\/teacher\/courses\/([^/]+)\/lessons\/([^/]+)\/captions\/retry$/.exec(
+        path,
+      );
+    if (cm2 && req.method === 'POST') {
+      const cap = a.captions[cm2[2]];
+      if (!cap) return err(res, 404, 'NOT_FOUND', 'Esta clase no tiene subtítulos en proceso');
+      if (cap.status !== 'failed')
+        return err(
+          res,
+          409,
+          'CAPTIONS_NOT_FAILED',
+          'Solo se pueden reintentar subtítulos que fallaron',
+        );
+      Object.assign(cap, {
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: new Date().toISOString(),
+        lastError: null,
+      });
+      return json(res, 202, { status: 'pending' });
     }
     // Spec 015: subida directa del video de una clase (contracts/catalog-video-upload.md)
     let vm = /^\/api\/catalog\/teacher\/courses\/([^/]+)\/videos$/.exec(path);
