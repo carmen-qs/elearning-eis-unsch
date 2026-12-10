@@ -181,6 +181,23 @@ describe('PlaybackUseCase', () => {
       ).toBe('NOT_FOUND');
     }
   });
+  it('si la copia del temario dice «sin video», lo vuelve a pedir: el video recién listo se ve al momento', async () => {
+    const lesson = s.course.lessons[0]!;
+    s.outlines.stale.set(s.course.courseId, {
+      ...s.course,
+      lessons: s.course.lessons.map((l) => ({ ...l, videoUid: null, videoPending: true })),
+    });
+    expect((await play()).url).toContain('abcdef1234567890');
+    expect(s.outlines.freshCalls).toBe(1);
+    // con video en la copia no se vuelve a pedir
+    s.outlines.stale.clear();
+    await play();
+    expect(s.outlines.freshCalls).toBe(1);
+    // sin video de verdad: un solo reintento y el aviso de siempre
+    lesson.videoUid = null;
+    expect(await code(play())).toBe('VIDEO_NOT_AVAILABLE');
+    expect(s.outlines.freshCalls).toBe(2);
+  });
   it('video en proceso: VIDEO_PROCESSING', async () => {
     const pending = s.outlines.add(1, 75, null);
     pending.lessons[0]!.videoPending = true;

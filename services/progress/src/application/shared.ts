@@ -6,6 +6,7 @@ import {
   type Clock,
   type OutlineLesson,
   type OutlineSource,
+  type OutlineOptions,
 } from './ports/index.js';
 
 export const unavailable = () =>
@@ -17,7 +18,7 @@ export const unavailable = () =>
 export async function loadOutline(
   source: OutlineSource,
   courseId: string,
-  opts: { review?: boolean } = {},
+  opts: OutlineOptions = {},
 ): Promise<CourseOutline> {
   let outline: CourseOutline | null;
   try {

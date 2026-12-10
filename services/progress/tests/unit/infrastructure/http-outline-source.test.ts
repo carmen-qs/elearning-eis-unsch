@@ -46,3 +46,41 @@ describe('HttpOutlineSource con revisión', () => {
     expect(urls).toHaveLength(2);
   });
 });
+
+describe('HttpOutlineSource con `fresh`', () => {
+  it('relee el catálogo si la copia tiene más de 10 s; si es más nueva, la usa', async () => {
+    let now = 1_000_000;
+    const store = new Map<string, string>();
+    const redis = {
+      get: async (k: string) => store.get(k) ?? null,
+      set: async (k: string, v: string) => {
+        store.set(k, v);
+        return 'OK';
+      },
+    } as unknown as Redis;
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response(JSON.stringify(outline('published')), { status: 200 });
+    }) as unknown as typeof fetch;
+    const src = new HttpOutlineSource(
+      'http://catalog',
+      'tok',
+      redis,
+      silentLogger,
+      fetchImpl,
+      3_000,
+      () => now,
+    );
+    await src.get(ID);
+    await src.get(ID, { fresh: true }); // copia de 0 s: sirve
+    expect(calls).toBe(1);
+    now += 11_000;
+    await src.get(ID); // sin `fresh`, la copia vale 5 min
+    expect(calls).toBe(1);
+    await src.get(ID, { fresh: true });
+    expect(calls).toBe(2);
+    await src.get(ID, { fresh: true }); // recién releída
+    expect(calls).toBe(2);
+  });
+});

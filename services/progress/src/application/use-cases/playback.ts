@@ -62,7 +62,15 @@ export class PlaybackUseCase {
       }
       if (!outline) throw new DomainError('NOT_FOUND', 'El curso no está disponible');
     }
-    const lesson = findLesson(outline, input.lessonId);
+    let lesson = findLesson(outline, input.lessonId);
+    if (!lesson.videoUid) {
+      // La copia del temario puede ser de antes de que el video quedara listo: se relee (con tope) antes de avisar.
+      const fresh = await loadOutline(this.d.outlines, input.courseId, {
+        fresh: true,
+        ...(role === 'director' ? { review: true } : {}),
+      }).catch(() => null);
+      if (fresh) lesson = findLesson(fresh, input.lessonId);
+    }
     if (!lesson.videoUid) {
       if (lesson.videoPending) {
         throw new DomainError('VIDEO_PROCESSING', 'El video se está procesando');

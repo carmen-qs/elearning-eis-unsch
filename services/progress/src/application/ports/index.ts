@@ -44,7 +44,16 @@ export interface OutlineSource {
    * Sin opciones: solo cursos publicados. `review` (spec 015, FR-030; solo para la Dirección): también borradores y
    * cursos en revisión, con su `status`, con una caché aparte.
    */
-  get(courseId: string, opts?: { review?: boolean }): Promise<CourseOutline | null>;
+  get(courseId: string, opts?: OutlineOptions): Promise<CourseOutline | null>;
+}
+
+export interface OutlineOptions {
+  review?: boolean;
+  /**
+   * Spec 015: la copia guardada puede ser de antes de que un video quedara listo. Con `fresh` se relee el catálogo si
+   * la copia tiene más de unos segundos (tope por curso, para no saturarlo con clases que de verdad no tienen video).
+   */
+  fresh?: boolean;
 }
 
 export interface SignedPlayback {
