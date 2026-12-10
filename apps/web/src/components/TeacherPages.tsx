@@ -856,6 +856,11 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           s.lessons.map((l) => ({ id: l.id, title: l.title })),
         )}
         authedApi={authedApi}
+        viewHref={
+          course.status === 'published'
+            ? (id) => `/aprender/${encodeURIComponent(course.slug)}?clase=${encodeURIComponent(id)}`
+            : undefined
+        }
       />
 
       {course.status === 'published' ? (

@@ -49,6 +49,16 @@ test('docente: crea un borrador, lo envía a revisión y ve las estadísticas', 
   await expect(page.getByText('¿Qué es una clave primaria?')).toBeVisible();
 });
 
+test('docente: «Ver clase» abre la clase publicada sin inscribirse (spec 015)', async ({
+  page,
+}) => {
+  await login(page, 'docente@unsch.edu.pe', '/docente');
+  await page.getByRole('link', { name: /Abrir el curso Introducción a SQL/ }).click();
+  await page.getByRole('link', { name: 'Ver clase «Bienvenida»' }).click();
+  await expect(page).toHaveURL(/\/aprender\/curso-1\?clase=l1/);
+  await expect(page.getByTestId('player')).toHaveAttribute('src', /fake-video\.mp4/);
+});
+
 test('docente: un estudiante no entra al área del docente', async ({ page }) => {
   await login(page, 'ana@unsch.edu.pe', '/docente');
   await expect(page.getByText(/no tienes permiso|Solo para docentes/i).first()).toBeVisible();

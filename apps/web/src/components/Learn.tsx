@@ -12,6 +12,14 @@ import { AssistantPanel } from './AssistantPanel';
 import { Alert, ProgressBar, cardClass } from './ui';
 
 const HEARTBEAT_MS = 15_000;
+/** Spec 015: la URL firmada se renueva 60 s antes de vencer, sin cortar el video. */
+const RENEW_BEFORE_MS = 60_000;
+/** Si el reloj del equipo va adelantado respecto al servidor, no renovar en bucle: como mucho cada 30 s. */
+const RENEW_MIN_WAIT_MS = 30_000;
+/** Códigos de «la clase no tiene video» (aviso informativo, no error). */
+const NO_VIDEO = new Set(['VIDEO_NOT_AVAILABLE', 'VIDEO_PROCESSING']);
+
+type LoadedPlayback = Playback & { renewed?: boolean };
 
 interface Loaded {
   course: CourseDetail;
@@ -24,8 +32,12 @@ export function Learn({ slug }: { slug: string }) {
   const params = useSearchParams();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string>('');
-  const [playback, setPlayback] = useState<Playback | null>(null);
-  const [playError, setPlayError] = useState<{ message: string; noAccess: boolean } | null>(null);
+  const [playback, setPlayback] = useState<LoadedPlayback | null>(null);
+  const [playError, setPlayError] = useState<{
+    message: string;
+    noAccess: boolean;
+    noVideo: boolean;
+  } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<{ destroy(): void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -56,38 +68,74 @@ export function Learn({ slug }: { slug: string }) {
     };
   }, [slug, loadProgress]);
 
-  // 2) Reproducción (URL firmada de 1 h y posición de retoma)
+  // 2) Reproducción (URL firmada de 15 min y posición de retoma)
+  const requestPlayback = useCallback(
+    (id: string, lesson: string) =>
+      authedApi<Playback>(`/api/progress/playback/courses/${id}/lessons/${lesson}`, {
+        method: 'POST',
+      }),
+    [authedApi],
+  );
   useEffect(() => {
     if (!courseId || !lessonId) return;
     let alive = true;
     setPlayback(null);
     setPlayError(null);
-    authedApi<Playback>(`/api/progress/playback/courses/${courseId}/lessons/${lessonId}`, {
-      method: 'POST',
-    }).then(
+    requestPlayback(courseId, lessonId).then(
       (p) => alive && setPlayback(p),
       (err: unknown) => {
         if (!alive) return;
         if (err instanceof ApiError)
-          setPlayError({ message: err.message, noAccess: err.code === 'NO_ACCESS' });
-        else setPlayError({ message: 'No pudimos preparar la clase.', noAccess: false });
+          setPlayError({
+            message: err.message,
+            noAccess: err.code === 'NO_ACCESS',
+            noVideo: NO_VIDEO.has(err.code),
+          });
+        else
+          setPlayError({
+            message: 'No pudimos preparar la clase.',
+            noAccess: false,
+            noVideo: false,
+          });
       },
     );
     return () => {
       alive = false;
     };
-  }, [courseId, lessonId, authedApi]);
+  }, [courseId, lessonId, requestPlayback]);
+
+  // 2b) Renovar la URL antes de que venza (el enlace dura poco: copiarlo no sirve)
+  useEffect(() => {
+    if (!playback || !courseId || !lessonId) return;
+    const wait = Math.max(
+      RENEW_MIN_WAIT_MS,
+      new Date(playback.expiresAt).getTime() - Date.now() - RENEW_BEFORE_MS,
+    );
+    const t = setTimeout(() => {
+      requestPlayback(courseId, lessonId).then(
+        (p) => setPlayback({ ...p, renewed: true }),
+        () => undefined, // si falla, el video sigue hasta que venza y el error lo muestra el navegador
+      );
+    }, wait);
+    return () => clearTimeout(t);
+  }, [playback, courseId, lessonId, requestPlayback]);
 
   // 3) Conectar el video (hls.js si hace falta) y retomar
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playback) return;
     let cancelled = false;
+    // Al renovar se conserva el punto y si se estaba reproduciendo.
+    const at = playback.renewed ? video.currentTime : playback.resumePositionSeconds;
+    const wasPlaying = playback.renewed && !video.paused;
     const resume = () => {
-      if (playback.resumePositionSeconds > 0) video.currentTime = playback.resumePositionSeconds;
+      if (at > 0) video.currentTime = at;
+      if (wasPlaying) void video.play().catch(() => undefined);
     };
     (async () => {
-      if (playback.url.includes('.m3u8') && !video.canPlayType('application/vnd.apple.mpegurl')) {
+      if (playback.kind === 'file') {
+        video.src = playback.url;
+      } else if (!video.canPlayType('application/vnd.apple.mpegurl')) {
         const { default: Hls } = await import('hls.js');
         if (cancelled) return;
         if (Hls.isSupported()) {
@@ -203,7 +251,11 @@ export function Learn({ slug }: { slug: string }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-3 lg:col-start-1 lg:row-start-1">
-          {playError ? (
+          {playError?.noVideo ? (
+            <Alert kind="info">
+              <p>{playError.message}</p>
+            </Alert>
+          ) : playError ? (
             <Alert kind="error">
               <p>{playError.message}</p>
               {playError.noAccess ? (
@@ -222,10 +274,22 @@ export function Learn({ slug }: { slug: string }) {
                 controls
                 playsInline
                 preload="metadata"
+                // Los subtítulos vienen de otro origen (CloudFront o MinIO) con CORS.
+                crossOrigin="anonymous"
                 aria-label={`Video de la clase ${lesson?.title ?? ''}`}
                 className="aspect-video w-full"
                 data-testid="player"
-              />
+              >
+                {playback?.captionsUrl ? (
+                  <track
+                    key={playback.captionsUrl}
+                    kind="subtitles"
+                    srcLang="es"
+                    label="Español"
+                    src={playback.captionsUrl}
+                  />
+                ) : null}
+              </video>
             </div>
           )}
           {playback?.completed ? (

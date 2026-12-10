@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
 import { formatDuration } from '@/lib/format';
@@ -38,11 +39,21 @@ interface RowProps {
   view: LessonVideoView | undefined;
   authedApi: AuthedApi;
   onChanged: () => void;
+  /** Enlace a la clase como la ve el alumno (solo cursos publicados). */
+  viewHref?: string | undefined;
   /** Extra por clase (p. ej. el estado de los subtítulos). */
   children?: React.ReactNode;
 }
 
-function LessonVideoRow({ courseId, lesson, view, authedApi, onChanged, children }: RowProps) {
+function LessonVideoRow({
+  courseId,
+  lesson,
+  view,
+  authedApi,
+  onChanged,
+  viewHref,
+  children,
+}: RowProps) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -180,6 +191,11 @@ function LessonVideoRow({ courseId, lesson, view, authedApi, onChanged, children
                   void choose(f);
                 }}
               />
+              {view?.video.status === 'ready' && viewHref ? (
+                <Link href={viewHref} className={secondaryButtonClass}>
+                  Ver clase<span className="sr-only"> «{lesson.title}»</span>
+                </Link>
+              ) : null}
               {view?.video.status === 'ready' ? (
                 <button
                   type="button"
@@ -238,10 +254,13 @@ export function LessonVideos({
   lessons,
   authedApi,
   extra,
+  viewHref,
 }: {
   courseId: string;
   lessons: Array<{ id: string; title: string }>;
   authedApi: AuthedApi;
+  /** Spec 015 (US2): ver la clase desde el panel, sin inscribirse. */
+  viewHref?: (lessonId: string) => string | undefined;
   extra?: (lessonId: string, view: LessonVideoView | undefined) => React.ReactNode;
 }) {
   const [views, setViews] = useState<Record<string, LessonVideoView>>({});
@@ -291,6 +310,7 @@ export function LessonVideos({
             view={views[l.id]}
             authedApi={authedApi}
             onChanged={load}
+            viewHref={viewHref?.(l.id)}
           >
             {extra?.(l.id, views[l.id])}
           </LessonVideoRow>

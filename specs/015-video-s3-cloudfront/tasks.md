@@ -98,21 +98,27 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T031 [P] [US2] Pruebas en `services/progress/tests/infrastructure/cloudfront-signer.test.ts`: firma _canned_ verificable con la llave pública de prueba, `Expires` = ahora + 900 s, `captionsUrl` para `captions.es.vtt`, `kind = file`; la llave nunca aparece en errores
-- [ ] T032 [P] [US2] Pruebas de integración en `services/progress/tests/integration/s3-presign-signer.test.ts` con MinIO: GET firmado → 200/206 con `Range`; tras vencer → 403
-- [ ] T033 [P] [US2] Pruebas del caso de uso en `services/progress/tests/application/playback.test.ts`: dueña (`outline.teacherId`) y Dirección acceden sin inscripción; otros 403; sin video → `VIDEO_NOT_AVAILABLE`
-- [ ] T034a [P] [US2] Prueba HTTP en `services/progress/tests/http/playback.routes.test.ts`: respuesta con `kind` y `captionsUrl`, dueña/Dirección 200, no inscrito 403, `VIDEO_NOT_AVAILABLE` y `VIDEO_PROCESSING` 409 (contracts/playback-captions-events.md)
-- [ ] T034 [P] [US2] e2e de UI en `apps/web/e2e/reproductor.spec.ts`: video de archivo sin hls.js, `<track>` con `crossorigin`, renovación a `expiresAt − 60 s` conservando `currentTime` (reloj simulado), «Esta clase aún no tiene video» y «El video se está procesando»
+- [x] T031 [P] [US2] Pruebas en `services/progress/tests/infrastructure/cloudfront-signer.test.ts`: firma _canned_ verificable con la llave pública de prueba, `Expires` = ahora + 900 s, `captionsUrl` para `captions.es.vtt`, `kind = file`; la llave nunca aparece en errores
+- [x] T032 [P] [US2] Pruebas de integración en `services/progress/tests/integration/s3-presign-signer.test.ts` con MinIO: GET firmado → 200/206 con `Range`; tras vencer → 403
+- [x] T033 [P] [US2] Pruebas del caso de uso en `services/progress/tests/application/playback.test.ts`: dueña (`outline.teacherId`) y Dirección acceden sin inscripción; otros 403; sin video → `VIDEO_NOT_AVAILABLE`
+- [x] T034a [P] [US2] Prueba HTTP en `services/progress/tests/http/playback.routes.test.ts`: respuesta con `kind` y `captionsUrl`, dueña/Dirección 200, no inscrito 403, `VIDEO_NOT_AVAILABLE` y `VIDEO_PROCESSING` 409 (contracts/playback-captions-events.md)
+- [x] T034 [P] [US2] e2e de UI en `apps/web/e2e/reproductor.spec.ts`: video de archivo sin hls.js, `<track>` con `crossorigin`, renovación a `expiresAt − 60 s` conservando `currentTime` (reloj simulado), «Esta clase aún no tiene video» y «El video se está procesando»
 
 ### Implementation for User Story 2
 
-- [ ] T035 [P] [US2] Adaptador `services/progress/src/infrastructure/video/cloudfront-signer.ts` (`@aws-sdk/cloudfront-signer`, `CLOUDFRONT_DOMAIN`, `CLOUDFRONT_KEY_PAIR_ID`, `CLOUDFRONT_PRIVATE_KEY`)
-- [ ] T036 [P] [US2] Adaptador `services/progress/src/infrastructure/video/s3-presign-signer.ts` (MinIO, `S3_PUBLIC_ENDPOINT`)
-- [ ] T037 [US2] Ampliar `services/progress/src/application/ports/index.ts` (`SignedPlayback.captionsUrl`, `kind`) y `use-cases/playback.ts` (acceso dueña/Dirección, TTL 900); adaptar `cloudflare-signer.ts` y `fake-signer.ts` (`kind = stream`/`file`); cablear según `VIDEO_SIGNER` en `src/main.ts`
-- [ ] T037a [US2] `videoPending` en el temario interno de catalog (`services/catalog/src/infrastructure/prisma/lesson-video-store.ts` y su prueba) y error `VIDEO_PROCESSING` en `services/progress/src/application/use-cases/playback.ts`
-- [ ] T038 [US2] Reproductor en `apps/web/src/components/Learn.tsx`: `kind = file` sin hls.js, `<track kind="subtitles" srclang="es">`, renovación sin corte, estados sin video/procesando con texto en español
-- [ ] T038a [US2] Enlace «Ver clase» desde el panel docente y la revisión de la Dirección hacia `/aprender/[slug]?clase=…` (`apps/web/src/components/TeacherPages.tsx`, páginas de Dirección), con prueba e2e en `apps/web/e2e/docente-direccion.spec.ts`
-- [ ] T039 [US2] Ejecutar pruebas de progress y web; commit `feat(progress): CloudFront and S3 signed playback for owners and enrolled students` y `feat(web): file video player with captions and URL renewal`
+- [x] T035 [P] [US2] Adaptador `services/progress/src/infrastructure/video/cloudfront-signer.ts` (`@aws-sdk/cloudfront-signer`, `CLOUDFRONT_DOMAIN`, `CLOUDFRONT_KEY_PAIR_ID`, `CLOUDFRONT_PRIVATE_KEY`)
+- [x] T036 [P] [US2] Adaptador `services/progress/src/infrastructure/video/s3-presign-signer.ts` (MinIO, `S3_PUBLIC_ENDPOINT`)
+- [x] T037 [US2] Ampliar `services/progress/src/application/ports/index.ts` (`SignedPlayback.captionsUrl`, `kind`) y `use-cases/playback.ts` (acceso dueña/Dirección, TTL 900); adaptar `cloudflare-signer.ts` y `fake-signer.ts` (`kind = stream`/`file`); cablear según `VIDEO_SIGNER` en `src/main.ts`
+- [x] T037a [US2] `videoPending` en el temario interno de catalog (`services/catalog/src/infrastructure/prisma/lesson-video-store.ts` y su prueba) y error `VIDEO_PROCESSING` en `services/progress/src/application/use-cases/playback.ts`
+- [x] T038 [US2] Reproductor en `apps/web/src/components/Learn.tsx`: `kind = file` sin hls.js, `<track kind="subtitles" srclang="es">`, renovación sin corte, estados sin video/procesando con texto en español
+- [x] T038a [US2] Enlace «Ver clase» desde el panel docente y la revisión de la Dirección hacia `/aprender/[slug]?clase=…` (`apps/web/src/components/TeacherPages.tsx`, páginas de Dirección), con prueba e2e en `apps/web/e2e/docente-direccion.spec.ts`
+> Nota de implementación (US2): pruebas en `tests/unit/{application,infrastructure}/` y
+> `tests/integration/{progress,s3-presign-signer}.test.ts`. La «Ver clase» solo aparece en cursos **publicados**:
+> `/aprender` carga el curso del catálogo público, así que la revisión de la Dirección (cursos en revisión) no
+> enlaza todavía; queda como mejora. Si el reloj del equipo va adelantado, el reproductor renueva como mucho cada
+> 30 s (las e2e lo encontraron). `POST …/complete` se retiró del OpenAPI de progress hasta US6.
+
+- [x] T039 [US2] Ejecutar pruebas de progress y web; commit `feat(progress): CloudFront and S3 signed playback for owners and enrolled students` y `feat(web): file video player with captions and URL renewal`
 
 ---
 
@@ -183,7 +189,7 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [ ] T066 [P] [US6] Prueba de la migración en `services/catalog/tests/integration/demo-sin-video.test.ts`: `Lesson.videoUid` con patrón `^demo[A-Za-z0-9]*x$` → NULL y un `lesson.video.removed` por clase en el outbox; idempotente; otras clases intactas (data-model.md §1.3)
 - [ ] T067 [P] [US6] Pruebas en `services/progress/tests/application/complete-lesson.test.ts` y `tests/http/complete.routes.test.ts`: sin video → completa y emite como por latidos; con video → 409 `LESSON_HAS_VIDEO`; sin inscripción → 403
 - [ ] T068 [P] [US6] Pruebas de `lessonsWithoutVideo` en `services/catalog/tests/http/submit.routes.test.ts` y en la revisión de la Dirección
-- [ ] T069 [US6] Migración `services/catalog/prisma/migrations/*_demo_sin_video/migration.sql`; caso de uso y ruta `services/progress/src/application/use-cases/complete-lesson.ts`; `lessonsWithoutVideo` en el envío y la revisión
+- [ ] T069 [US6] Migración `services/catalog/prisma/migrations/*_demo_sin_video/migration.sql`; caso de uso y ruta `services/progress/src/application/use-cases/complete-lesson.ts` (y volver a documentar `POST …/complete` en `services/progress/openapi.yaml`: se retiró en US2 para que el contrato reflejara solo rutas existentes); `lessonsWithoutVideo` en el envío y la revisión
 - [ ] T070 [US6] Web: botón «Marcar como vista» en clases sin video (`apps/web/src/components/Learn.tsx`), aviso al enviar (`TeacherPages.tsx`) y número en la revisión de la Dirección; quitar asignación de IDs en `.local-evidencias/seed-demo.mjs` (no versionado)
 - [ ] T071 [US6] Aplicar la migración en la base local, verificar 0 clases con IDs de prueba y commit `feat(catalog,progress,web): mark demo lessons without video and allow manual completion`
 

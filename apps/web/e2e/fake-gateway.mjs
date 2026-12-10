@@ -92,6 +92,8 @@ const state = {
   questions: 0,
   certificate: false,
   pendingPolls: 0,
+  // Spec 015: reproducción firmada (vigencia, llamadas y clases sin video o en proceso)
+  playback: { ttlSeconds: 900, calls: 0, video: {} },
 };
 const ANA_ID = '33333333-3333-4333-8333-333333333333';
 const TEACHER_ID = '22222222-2222-4222-8222-222222222222';
@@ -112,7 +114,13 @@ for (const [email, id, name, role] of [
 const KEEP_USERS = new Set(['ana@unsch.edu.pe', 'docente@unsch.edu.pe', 'direccion@unsch.edu.pe']);
 const initialAdmin = () => ({
   // Spec 015: video por clase { [lessonId]: { video, pending, lastRejection, fileName } }
-  videos: {},
+  videos: {
+    l1: {
+      video: { durationSeconds: 125, readyAt: '2026-11-10T10:00:00Z' },
+      pending: null,
+      lastRejection: null,
+    },
+  },
   managed: [
     {
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
@@ -129,7 +137,14 @@ const initialAdmin = () => ({
       priceCents: 4900,
       accessWindow: null,
       durationSeconds: 1625,
-      sections: [],
+      sections: [
+        {
+          id: 'sp1',
+          title: 'Fundamentos',
+          position: 1,
+          lessons: [{ id: 'l1', title: 'Bienvenida', durationSeconds: 125, position: 1 }],
+        },
+      ],
       pendingChange: null,
       lastChangeDecision: null,
     },
@@ -271,6 +286,7 @@ const server = createServer(async (req, res) => {
     state.questions = 0;
     state.certificate = false;
     state.pendingPolls = 0;
+    state.playback = { ttlSeconds: 900, calls: 0, video: {} };
     state.failures = 0;
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
@@ -279,12 +295,19 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  // Spec 015: ?ttl=70 acorta la vigencia; ?lesson=l2&video=none|processing|ready cambia el video de una clase
+  if (path === '/__control/playback') {
+    if (q.get('ttl')) state.playback.ttlSeconds = Number(q.get('ttl'));
+    if (q.get('lesson')) state.playback.video[q.get('lesson')] = q.get('video') ?? 'ready';
+    return json(res, 200, { ok: true });
+  }
   if (path === '/__control/state')
     return json(res, 200, {
       charges: state.charges,
       purchases: state.purchases.length,
       heartbeats: state.heartbeats,
       enrollments: state.enrollments.length,
+      playbackCalls: state.playback.calls,
     });
   if (path === '/__control/admin-state')
     return json(res, 200, {
@@ -871,20 +894,30 @@ const server = createServer(async (req, res) => {
     const pm = /^\/playback\/courses\/([^/]+)\/lessons\/([^/]+)$/.exec(rest);
     if (pm && req.method === 'POST') {
       const c = courseById(pm[1]);
-      if (!c || !state.enrollments.some((e) => e.courseId === c.id))
+      // Spec 015: la docente (dueña de los cursos de prueba) y la Dirección ven sin inscripción
+      const reviewer = ['teacher', 'director'].includes(roleOf());
+      if (!c || (!reviewer && !state.enrollments.some((e) => e.courseId === c.id)))
         return err(
           res,
           403,
           'NO_ACCESS',
           'No tienes acceso a este curso. Inscríbete o renueva tu acceso para ver las clases.',
         );
+      const video = state.playback.video[pm[2]] ?? 'ready';
+      if (video === 'none')
+        return err(res, 409, 'VIDEO_NOT_AVAILABLE', 'Esta clase aún no tiene video');
+      if (video === 'processing')
+        return err(res, 409, 'VIDEO_PROCESSING', 'El video se está procesando');
+      const n = ++state.playback.calls;
       const pos = state.positions.get(pm[2]) ?? 0;
       const completed = pos >= 0.9 * (lessonDurations[pm[2]] ?? 600);
       return json(res, 200, {
         lessonId: pm[2],
-        url: '/fake-video.mp4',
-        embedUrl: '/fake-video.mp4',
-        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        kind: 'file',
+        url: `/fake-video.mp4?firma=${n}`,
+        embedUrl: null,
+        captionsUrl: `/fake-captions.vtt?firma=${n}`,
+        expiresAt: new Date(Date.now() + state.playback.ttlSeconds * 1000).toISOString(),
         resumePositionSeconds: completed ? 0 : pos,
         completed,
       });
