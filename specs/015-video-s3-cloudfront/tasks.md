@@ -54,30 +54,37 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T011 [P] [US1] Pruebas de dominio en `services/catalog/tests/domain/lesson-video.test.ts`: transiciones válidas e inválidas de `LessonVideo.status`, límites de `LessonVideo.contentType`, `LessonVideo.sizeBytes` y `LessonVideo.declaredDurationSeconds`, cálculo de `LessonVideo.partSizeBytes` y del modo simple/multipart (data-model.md §1.2)
-- [ ] T012 [P] [US1] Pruebas de casos de uso en `services/catalog/tests/application/video-upload.test.ts` con `FakeVideoStorage`: crear (cancela otras `uploading`), partes (1–20, rango), estado con `ListParts`, completar (tamaño distinto → `UPLOAD_INCOMPLETE`), cancelar, permisos dueña/Dirección/otros (403), clase inexistente (404)
-- [ ] T013 [P] [US1] Pruebas del trabajo de validación en `services/catalog/tests/application/validate-video.test.ts` con `FakeProbe`: H.264+AAC y VP9+Opus → `ready` (actualiza `Lesson.videoUid` y `Lesson.durationSeconds` según data-model.md §1.1, outbox `lesson.video.ready` con `replacedVideoId`); H.265, duración > 3 602 s o contenedor falso → `rejected` con `LessonVideo.rejectionReason` en español y objeto borrado; vigente anterior intacto; _lease_ vencido se reclama
-- [ ] T014 [P] [US1] Pruebas del trabajo de limpieza en `services/catalog/tests/application/cleanup-videos.test.ts`: `uploading` con `LessonVideo.uploadExpiresAt` vencido → `expired` y objeto borrado; objetos de `replacedVideoId` borrados
-- [ ] T015 [P] [US1] Prueba de integración con MinIO real en `services/catalog/tests/integration/s3-video-storage.test.ts`: presign PUT, multipart (crear, presign de partes, subir, `ListParts`, completar, abortar), `head`, `readRange`, `deletePrefix`; un GET sin firma → 403
-- [ ] T016 [P] [US1] Prueba de integración en `services/catalog/tests/integration/mediainfo-probe.test.ts`: video de 20 s generado con `ffmpeg-static` (H.264+AAC y VP9+Opus) leído por rangos desde MinIO; duración ±0,5 s; tope de lectura de 32 MB
-- [ ] T017 [P] [US1] Pruebas HTTP (supertest) en `services/catalog/tests/http/video-upload.routes.test.ts` para cada ruta de contracts/catalog-video-upload.md, incluidos 401/403/404/409/422 y `PUT …/video` → 409 `VIDEO_UPLOAD_REQUIRED` con `VIDEO_STORAGE=s3`
-- [ ] T018 [P] [US1] Pruebas unitarias de la librería del navegador en `apps/web/tests/video-upload.test.ts`: validación local (tipo, 2 GB, 60 min), división en partes, reintento por parte, reanudación con `completedParts`, cancelación
-- [ ] T019 [P] [US1] e2e de UI en `apps/web/e2e/video.spec.ts` (gateway falso con endpoints de subida simulados): elegir archivo, avance accesible, rechazo de `.mov` sin subir, «procesando» → «listo», rechazo con motivo; axe en claro y oscuro
+- [x] T011 [P] [US1] Pruebas de dominio en `services/catalog/tests/domain/lesson-video.test.ts`: transiciones válidas e inválidas de `LessonVideo.status`, límites de `LessonVideo.contentType`, `LessonVideo.sizeBytes` y `LessonVideo.declaredDurationSeconds`, cálculo de `LessonVideo.partSizeBytes` y del modo simple/multipart (data-model.md §1.2)
+- [x] T012 [P] [US1] Pruebas de casos de uso en `services/catalog/tests/application/video-upload.test.ts` con `FakeVideoStorage`: crear (cancela otras `uploading`), partes (1–20, rango), estado con `ListParts`, completar (tamaño distinto → `UPLOAD_INCOMPLETE`), cancelar, permisos dueña/Dirección/otros (403), clase inexistente (404)
+- [x] T013 [P] [US1] Pruebas del trabajo de validación en `services/catalog/tests/application/validate-video.test.ts` con `FakeProbe`: H.264+AAC y VP9+Opus → `ready` (actualiza `Lesson.videoUid` y `Lesson.durationSeconds` según data-model.md §1.1, outbox `lesson.video.ready` con `replacedVideoId`); H.265, duración > 3 602 s o contenedor falso → `rejected` con `LessonVideo.rejectionReason` en español y objeto borrado; vigente anterior intacto; _lease_ vencido se reclama
+- [x] T014 [P] [US1] Pruebas del trabajo de limpieza en `services/catalog/tests/application/cleanup-videos.test.ts`: `uploading` con `LessonVideo.uploadExpiresAt` vencido → `expired` y objeto borrado; objetos de `replacedVideoId` borrados
+- [x] T015 [P] [US1] Prueba de integración con MinIO real en `services/catalog/tests/integration/s3-video-storage.test.ts`: presign PUT, multipart (crear, presign de partes, subir, `ListParts`, completar, abortar), `head`, `readRange`, `deletePrefix`; un GET sin firma → 403
+- [x] T016 [P] [US1] Prueba de integración en `services/catalog/tests/integration/mediainfo-probe.test.ts`: video de 20 s generado con `ffmpeg-static` (H.264+AAC y VP9+Opus) leído por rangos desde MinIO; duración ±0,5 s; tope de lectura de 32 MB
+- [x] T017 [P] [US1] Pruebas HTTP (supertest) en `services/catalog/tests/http/video-upload.routes.test.ts` para cada ruta de contracts/catalog-video-upload.md, incluidos 401/403/404/409/422 y `PUT …/video` → 409 `VIDEO_UPLOAD_REQUIRED` con `VIDEO_STORAGE=s3`
+- [x] T018 [P] [US1] Pruebas unitarias de la librería del navegador en `apps/web/tests/video-upload.test.ts`: validación local (tipo, 2 GB, 60 min), división en partes, reintento por parte, reanudación con `completedParts`, cancelación
+- [x] T019 [P] [US1] e2e de UI en `apps/web/e2e/video.spec.ts` (gateway falso con endpoints de subida simulados): elegir archivo, avance accesible, rechazo de `.mov` sin subir, «procesando» → «listo», rechazo con motivo; axe en claro y oscuro
 
 ### Implementation for User Story 1
 
-- [ ] T020 [P] [US1] Dominio `services/catalog/src/domain/lesson-video.ts`: estados y transiciones de `LessonVideo.status`, límites y `partSizeFor(sizeBytes)` según data-model.md §1.2
-- [ ] T021 [P] [US1] Puertos `services/catalog/src/application/ports/video-storage.ts` y `media-probe.ts` según contracts/playback-captions-events.md
-- [ ] T022 [US1] Casos de uso `services/catalog/src/application/use-cases/teacher/video-upload.ts` (crear, partes, estado, completar, cancelar, quitar video con outbox `lesson.video.removed`) con permisos dueña/Dirección
-- [ ] T023 [US1] Trabajos `services/catalog/src/application/use-cases/jobs/validate-video.ts` (reclama con _lease_ `LessonVideo.leaseUntil`, sondea, `ready`/`rejected` en una transacción con outbox) y `cleanup-videos.ts`
-- [ ] T024 [P] [US1] Adaptadores `services/catalog/src/infrastructure/storage/s3-video-storage.ts` (cliente operativo con `S3_ENDPOINT` y prefirmador con `S3_PUBLIC_ENDPOINT`, `forcePathStyle` en MinIO) y `fake-video-storage.ts`
-- [ ] T025 [P] [US1] Adaptadores `services/catalog/src/infrastructure/media/mediainfo-probe.ts` (lectura por rangos, tope 32 MB, mensaje de _faststart_) y `fake-probe.ts`
-- [ ] T025a [US1] Al reemplazar el temario o borrar un curso, emitir `lesson.video.removed` por clase con video y borrar sus objetos antes del `CASCADE` (`services/catalog/src/application/use-cases/teacher/replace-syllabus.ts` y borrado de curso), con prueba primero en `services/catalog/tests/application/replace-syllabus-videos.test.ts`
-- [ ] T026 [US1] Repositorio Prisma `services/catalog/src/infrastructure/prisma/lesson-video-repository.ts` (lecturas del panel por réplica, escrituras al primario)
-- [ ] T027 [US1] Rutas `services/catalog/src/http/routes/video-upload.routes.ts` y cableado en `services/catalog/src/http/app.ts` y `src/main.ts`; tareas periódicas en `src/infrastructure/jobs/` (validación cada 10 s, limpieza cada 15 min); `PUT …/video` condicionado a `VIDEO_STORAGE`
-- [ ] T028 [US1] Librería `apps/web/src/lib/video-upload.ts` (duración con `<video>` de metadatos, simple/multipart, 3 partes en paralelo, `ETag`, reintento y reanudación) y componente `apps/web/src/components/VideoUpload.tsx` (avance `role="progressbar"`, cancelar, reintentar, mensajes en español, tokens del sistema de diseño)
-- [ ] T029 [US1] Integrar en `apps/web/src/components/TeacherPages.tsx`: reemplazar el campo de UID por `VideoUpload`, mostrar estado por clase (`GET …/videos`) y quitar video
-- [ ] T030 [US1] Ejecutar `pnpm --filter @eis/catalog test`, `test:integration`, `pnpm --filter @eis/web test` y e2e; lint y typecheck; commit `feat(catalog): direct S3 video upload with server-side validation` y `feat(web): video upload in teacher panel`
+- [x] T020 [P] [US1] Dominio `services/catalog/src/domain/lesson-video.ts`: estados y transiciones de `LessonVideo.status`, límites y `partSizeFor(sizeBytes)` según data-model.md §1.2
+- [x] T021 [P] [US1] Puertos `services/catalog/src/application/ports/video-storage.ts` y `media-probe.ts` según contracts/playback-captions-events.md
+- [x] T022 [US1] Casos de uso `services/catalog/src/application/use-cases/teacher/video-upload.ts` (crear, partes, estado, completar, cancelar, quitar video con outbox `lesson.video.removed`) con permisos dueña/Dirección
+- [x] T023 [US1] Trabajos `services/catalog/src/application/use-cases/jobs/validate-video.ts` (reclama con _lease_ `LessonVideo.leaseUntil`, sondea, `ready`/`rejected` en una transacción con outbox) y `cleanup-videos.ts`
+- [x] T024 [P] [US1] Adaptadores `services/catalog/src/infrastructure/storage/s3-video-storage.ts` (cliente operativo con `S3_ENDPOINT` y prefirmador con `S3_PUBLIC_ENDPOINT`, `forcePathStyle` en MinIO) y `fake-video-storage.ts`
+- [x] T025 [P] [US1] Adaptadores `services/catalog/src/infrastructure/media/mediainfo-probe.ts` (lectura por rangos, tope 32 MB, mensaje de _faststart_) y `fake-probe.ts`
+- [x] T025a [US1] Al reemplazar el temario o borrar un curso, emitir `lesson.video.removed` por clase con video y borrar sus objetos antes del `CASCADE` (`services/catalog/src/application/use-cases/teacher/replace-syllabus.ts` y borrado de curso), con prueba primero en `services/catalog/tests/application/replace-syllabus-videos.test.ts`
+- [x] T026 [US1] Repositorio Prisma `services/catalog/src/infrastructure/prisma/lesson-video-repository.ts` (lecturas del panel por réplica, escrituras al primario)
+- [x] T027 [US1] Rutas `services/catalog/src/http/routes/video-upload.routes.ts` y cableado en `services/catalog/src/http/app.ts` y `src/main.ts`; tareas periódicas en `src/infrastructure/jobs/` (validación cada 10 s, limpieza cada 15 min); `PUT …/video` condicionado a `VIDEO_STORAGE`
+- [x] T028 [US1] Librería `apps/web/src/lib/video-upload.ts` (duración con `<video>` de metadatos, simple/multipart, 3 partes en paralelo, `ETag`, reintento y reanudación) y componente `apps/web/src/components/VideoUpload.tsx` (avance `role="progressbar"`, cancelar, reintentar, mensajes en español, tokens del sistema de diseño)
+- [x] T029 [US1] Integrar en `apps/web/src/components/TeacherPages.tsx`: reemplazar el campo de UID por `VideoUpload`, mostrar estado por clase (`GET …/videos`) y quitar video
+> Nota de implementación (US1): las pruebas quedaron en `tests/unit/{domain,application}/` y
+> `tests/integration/` (sondeo y almacenamiento juntos en `s3-video-storage.test.ts`; rutas HTTP contra
+> Postgres y MinIO reales en `video-upload-routes.test.ts`); los casos de uso en `use-cases/video/`; los
+> dobles en `tests/support/fakes/video.ts`; el componente web se llama `LessonVideos.tsx`. T025a se resolvió
+> con disparadores en la base (`lessons_video_removed` y la cola `video_deletions`, data-model.md), así que
+> reemplazar el temario o borrar un curso no necesita cambios en la aplicación. La limpieza corre cada 60 s.
+
+- [x] T030 [US1] Ejecutar `pnpm --filter @eis/catalog test`, `test:integration`, `pnpm --filter @eis/web test` y e2e; lint y typecheck; commit `feat(catalog): direct S3 video upload with server-side validation` y `feat(web): video upload in teacher panel`
 
 **Checkpoint**: US1 funciona sola en local.
 

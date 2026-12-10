@@ -17,6 +17,7 @@ import {
 } from '@/lib/teacher';
 import type { Category, Section } from '@/lib/types';
 import { Alert, Button, Field, PageTitle, buttonClass, secondaryButtonClass } from './ui';
+import { LessonVideos } from './LessonVideos';
 
 interface ManagedSummary {
   id: string;
@@ -508,7 +509,6 @@ export function CourseEditor({ courseId }: { courseId: string }) {
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(
     null,
   );
-  const [videos, setVideos] = useState<Record<string, string>>({});
   let keyN = 0;
 
   const apply = useCallback((c: Managed) => {
@@ -591,18 +591,6 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         kind: 'ok',
         text: `Temario guardado. Duración total: ${formatDuration(next.durationSeconds)}.`,
       });
-    });
-  const setVideo = (lessonId: string, uid: string | null) =>
-    guarded(async () => {
-      await authedApi(`/api/catalog/teacher/courses/${course.id}/lessons/${lessonId}/video`, {
-        method: 'PUT',
-        json: { streamVideoUid: uid },
-      });
-      setNotice({
-        kind: 'ok',
-        text: uid ? 'Video asignado a la clase.' : 'Video quitado de la clase.',
-      });
-      if (!uid) setVideos((x) => ({ ...x, [lessonId]: '' }));
     });
   const action = (path: 'submit' | 'withdraw', okText: string) =>
     guarded(async () => {
@@ -820,7 +808,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                   className={secondaryButtonClass}
                   disabled={i === 0}
                   onClick={() => setDraft((d) => moveItem(d, i, -1))}
-                  aria-label={`Subir la sección ${i + 1}`}
+                  aria-label={`Subir sección ${i + 1}`}
                 >
                   Subir sección
                 </button>
@@ -829,7 +817,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                   className={secondaryButtonClass}
                   disabled={i === draft.length - 1}
                   onClick={() => setDraft((d) => moveItem(d, i, 1))}
-                  aria-label={`Bajar la sección ${i + 1}`}
+                  aria-label={`Bajar sección ${i + 1}`}
                 >
                   Bajar sección
                 </button>
@@ -837,7 +825,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
                   type="button"
                   className={secondaryButtonClass}
                   onClick={() => setDraft((d) => d.filter((_, a) => a !== i))}
-                  aria-label={`Quitar la sección ${i + 1}`}
+                  aria-label={`Quitar sección ${i + 1}`}
                 >
                   Quitar sección
                 </button>
@@ -862,55 +850,13 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         </div>
       </section>
 
-      <section aria-labelledby="videos">
-        <h2 id="videos" className="text-2xl font-bold">
-          Videos de Cloudflare Stream
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Sube el video en tu cuenta de Stream y pega aquí su identificador (UID) de 8 a 64 letras y
-          números. Guarda el temario antes de asignar videos a clases nuevas.
-        </p>
-        <ul className="mt-4 space-y-3">
-          {course.sections.flatMap((s) =>
-            s.lessons.map((l) => (
-              <li
-                key={l.id}
-                className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface shadow-card p-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <Field
-                    id={`v-${l.id}`}
-                    name={`v-${l.id}`}
-                    label={`UID del video de «${l.title}»`}
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={videos[l.id] ?? ''}
-                    onChange={(e) => setVideos((x) => ({ ...x, [l.id]: e.target.value }))}
-                  />
-                </div>
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
-                  onClick={() => setVideo(l.id, (videos[l.id] ?? '').trim())}
-                  disabled={!/^[A-Za-z0-9]{8,64}$/.test((videos[l.id] ?? '').trim())}
-                  aria-label={`Asignar el video a «${l.title}»`}
-                >
-                  Asignar
-                </button>
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
-                  onClick={() => setVideo(l.id, null)}
-                  aria-label={`Quitar el video de «${l.title}»`}
-                >
-                  Quitar
-                </button>
-              </li>
-            )),
-          )}
-        </ul>
-        {course.sections.length === 0 ? <p className="mt-2">Primero arma el temario.</p> : null}
-      </section>
+      <LessonVideos
+        courseId={course.id}
+        lessons={course.sections.flatMap((s) =>
+          s.lessons.map((l) => ({ id: l.id, title: l.title })),
+        )}
+        authedApi={authedApi}
+      />
 
       {course.status === 'published' ? (
         <CourseStats courseId={course.id} lessonTitles={lessonTitles} />
