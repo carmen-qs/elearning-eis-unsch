@@ -213,4 +213,22 @@ describe('eventos del catálogo', () => {
       'ignored',
     );
   });
+
+  it('removed de una clase demo (UID de prueba de Stream, FR-026): borra la transcripción sin tocar el almacén', async () => {
+    const s = setup();
+    await s.chunks.replaceLesson({
+      lessonId: LESSON,
+      courseId: COURSE,
+      sourceHash: 'h',
+      embeddingModel: 'm',
+      chunks: [],
+    });
+    expect(
+      await applyCatalogEvent(s.events, {
+        type: 'lesson.video.removed',
+        payload: { lessonId: LESSON, courseId: COURSE, videoId: 'demo0a1b0001x' },
+      }),
+    ).toBe('removed');
+    expect(s.chunks.transcripts.has(LESSON)).toBe(false);
+  });
 });

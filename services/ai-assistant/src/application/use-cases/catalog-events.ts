@@ -13,6 +13,8 @@ export interface CatalogEventDeps {
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+/** Ids de video del almacenamiento propio (spec 015); los UID de Stream (p. ej. los de prueba de la demo) no tienen VTT. */
+const STORAGE_VIDEO_ID = /^[0-9a-f]{32}$/;
 
 /**
  * Eventos del catálogo para los subtítulos (idempotentes): `lesson.video.ready` crea o reinicia el trabajo;
@@ -41,7 +43,7 @@ export async function applyCatalogEvent(
     const had = await d.repo.removeLesson(lessonId);
     await d.chunks.removeLesson(lessonId);
     const videoId = str(e.payload['videoId']) ?? had;
-    if (videoId) await d.store.remove(videoId);
+    if (videoId && STORAGE_VIDEO_ID.test(videoId)) await d.store.remove(videoId);
     return 'removed';
   }
   return 'ignored';

@@ -117,6 +117,8 @@ export class MemoryCaptionsStore implements CaptionsStore {
     this.vtts.set(videoId, vtt);
   }
   async remove(videoId: string) {
+    // igual que el almacén real: solo ids de 32 hex
+    if (!/^[0-9a-f]{32}$/.test(videoId)) throw new Error('Id de video inválido');
     this.vtts.delete(videoId);
   }
   async sourceUrl(videoId: string) {

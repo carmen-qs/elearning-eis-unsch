@@ -66,8 +66,30 @@ export class CatalogEventsConsumer {
     await this.o.redis.xack(CATALOG_STREAM, GROUP, id);
   }
 
+  /** Un mensaje que falla queda sin confirmar (se reclama luego) sin frenar al resto del lote. */
+  private async handleSafe(id: string, fields: string[]): Promise<void> {
+    try {
+      await this.handle(id, fields);
+    } catch (err) {
+      this.o.logger.warn(
+        { id, err: String(err) },
+        'catalog:events: mensaje con error, se reintentará',
+      );
+    }
+  }
+
   /** Procesa lo reclamable y lo nuevo una vez. Devuelve cuántos mensajes se leyeron. */
   async runOnce(block = false): Promise<number> {
+    try {
+      return await this.readOnce(block);
+    } catch (err) {
+      // Redis reiniciado sin persistencia: el grupo desapareció; se vuelve a crear en la siguiente vuelta.
+      if (String(err).includes('NOGROUP')) this.groupReady = false;
+      throw err;
+    }
+  }
+
+  private async readOnce(block: boolean): Promise<number> {
     await this.ensureGroup();
     let n = 0;
     const claimed = (await this.o.redis.xautoclaim(
@@ -81,7 +103,7 @@ export class CatalogEventsConsumer {
     )) as [string, Array<[string, string[]]>, ...unknown[]];
     for (const [id, fields] of claimed[1] ?? []) {
       if (!fields) continue;
-      await this.handle(id, fields);
+      await this.handleSafe(id, fields);
       n++;
     }
     const args: Array<string | number> = [
@@ -98,7 +120,7 @@ export class CatalogEventsConsumer {
     ).xreadgroup(...args)) as Array<[string, Array<[string, string[]]>]> | null;
     for (const [, entries] of res ?? []) {
       for (const [id, fields] of entries) {
-        await this.handle(id, fields);
+        await this.handleSafe(id, fields);
         n++;
       }
     }

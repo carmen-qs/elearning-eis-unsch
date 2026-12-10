@@ -299,6 +299,36 @@ describe('flujo: evento → transcripción → VTT y RAG → estado por HTTP', (
     ).rejects.toMatchObject({ name: 'NoSuchKey' });
   });
 
+  it('un mensaje que falla no frena a los demás del lote; los de clases demo se confirman', async () => {
+    const jobs = h.container.captions!;
+    const courseId = randomUUID();
+    const lessonId = randomUUID();
+    // Redis se vació entre pruebas (como tras un reinicio sin persistencia): el consumidor recrea su grupo
+    await expect(jobs.consumer.runOnce()).rejects.toThrow(/NOGROUP/);
+    await publish('lesson.video.removed', {
+      lessonId: randomUUID(),
+      courseId,
+      videoId: 'demo0a1b0001x',
+    });
+    await publish('lesson.video.ready', {
+      lessonId,
+      courseId,
+      videoId: VIDEO,
+      durationSeconds: 25,
+      replacedVideoId: null,
+    });
+    expect(await jobs.consumer.runOnce()).toBe(2);
+    const rows = await h.db.$queryRawUnsafe<Array<{ status: string }>>(
+      `SELECT status::text FROM ai.lesson_captions WHERE lesson_id = '${lessonId}'::uuid`,
+    );
+    expect(rows).toEqual([{ status: 'pending' }]);
+    const pending = (await h.redis.xpending(CATALOG_STREAM, 'ai-assistant')) as [
+      number,
+      ...unknown[],
+    ];
+    expect(pending[0]).toBe(0);
+  });
+
   it('reintento manual desde `failed` → 202; el webhook de Stream no existe con subtítulos propios', async () => {
     const courseId = randomUUID();
     const lessonId = randomUUID();
