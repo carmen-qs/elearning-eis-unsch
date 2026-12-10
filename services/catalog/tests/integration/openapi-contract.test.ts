@@ -79,7 +79,7 @@ const UNKNOWN = randomUUID();
 describe('openapi.yaml', () => {
   it('es OpenAPI 3.1, cada operación tiene operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(25);
+    expect(operations).toHaveLength(32);
     const ids = operations.map((o) => o.op.operationId);
     expect(new Set(ids).size).toBe(operations.length);
     for (const { op, method, path } of operations) {
@@ -119,7 +119,7 @@ describe('openapi.yaml', () => {
       [...documented].filter((d) => !registered.has(d)).sort(),
       'rutas documentadas que no existen',
     ).toEqual([]);
-    expect(registered.size).toBe(25);
+    expect(registered.size).toBe(32);
   });
 });
 

@@ -9,6 +9,8 @@ const { logger } = container;
 // ADR-016: cada instancia corre un relé; el arriendo de filas evita el trabajo duplicado.
 container.relay.start();
 container.enrollmentConsumer?.start();
+// Spec 015: validación y limpieza de videos (lease en la base; cualquier instancia puede tomarlos).
+container.videoJobs?.start();
 
 const server = createApp(container).listen(config.port, () => {
   logger.info({ port: config.port }, 'servicio iniciado');

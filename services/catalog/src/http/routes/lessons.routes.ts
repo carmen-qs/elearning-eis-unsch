@@ -34,7 +34,13 @@ const tokenMatches = (given: string | undefined, expected: string) => {
  */
 export function lessonVideoRoutes(
   store: PrismaLessonVideoStore,
-  opts: { guard: RequestHandler; headers: CacheHeaders; internalToken: string | undefined },
+  opts: {
+    guard: RequestHandler;
+    headers: CacheHeaders;
+    internalToken: string | undefined;
+    /** Spec 015: con almacenamiento propio el video se sube; asignar un UID responde 409. */
+    uploadsOnly?: boolean;
+  },
 ): Router {
   const r = Router();
 
@@ -44,6 +50,16 @@ export function lessonVideoRoutes(
     opts.guard,
     requireRole('teacher'),
     requireVerifiedEmail,
+    (_req, _res, next) =>
+      opts.uploadsOnly
+        ? next(
+            new AppError(
+              'Sube el archivo del video desde el panel: esta plataforma guarda los videos en su almacenamiento',
+              409,
+              'VIDEO_UPLOAD_REQUIRED',
+            ),
+          )
+        : next(),
     validate({ params: videoParams, body: videoBody }),
     async (req, res) => {
       const { courseId, lessonId } = validated(res, 'params', videoParams);
