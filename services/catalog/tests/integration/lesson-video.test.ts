@@ -119,6 +119,26 @@ describe('GET /internal/courses/{courseId}/outline', () => {
           .set('X-Internal-Token', TOKEN)
       ).status,
     ).toBe(404);
+    // Spec 015: con `include=unpublished` sí llegan borradores y cursos en revisión, con su estado
+    const review = await seedPublishedCourse(h, { status: 'in_review' });
+    for (const [c, status] of [
+      [draft, 'draft'],
+      [review, 'in_review'],
+      [course, 'published'],
+    ] as const) {
+      const r = await request(h.app)
+        .get(`/internal/courses/${c.id}/outline?include=unpublished`)
+        .set('X-Internal-Token', TOKEN);
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe(status);
+    }
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/courses/${draft.id}/outline?include=todo`)
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(400);
     expect(
       (
         await request(h.app)

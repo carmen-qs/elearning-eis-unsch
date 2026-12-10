@@ -735,6 +735,11 @@ paths:
       operationId: getInternalOutline
       parameters:
         - { $ref: '#/components/parameters/CourseId' }
+        - name: include
+          in: query
+          required: false
+          description: '`unpublished` también devuelve borradores y cursos en revisión (spec 015)'
+          schema: { type: string, enum: [unpublished] }
         - name: X-Internal-Token
           in: header
           required: true
@@ -746,9 +751,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [courseId, slug, title, teacherId, teacherName, minProgressPct, lessons]
+                required:
+                  [courseId, status, slug, title, teacherId, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
+                  status: { type: string, enum: [draft, in_review, published, rejected] }
                   slug: { type: string }
                   title: { type: string }
                   teacherId: { type: string, format: uuid }

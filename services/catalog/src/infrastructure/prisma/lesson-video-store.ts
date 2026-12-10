@@ -3,6 +3,8 @@ import type { ReadExecutor } from './read-executor.js';
 
 export interface CourseOutline {
   courseId: string;
+  /** Spec 015: `published` salvo que se pidan los no publicados. */
+  status: 'draft' | 'in_review' | 'published' | 'rejected';
   slug: string;
   title: string;
   teacherId: string;
@@ -54,7 +56,11 @@ export class PrismaLessonVideoStore {
   }
 
   /** Temario de un curso **publicado** en orden de reproducción; `null` si no existe o no está publicado. */
-  outline(courseId: string): Promise<CourseOutline | null> {
+  outline(
+    courseId: string,
+    opts: { includeUnpublished?: boolean } = {},
+  ): Promise<CourseOutline | null> {
+    const any = opts.includeUnpublished === true;
     return this.reads.run(async (db) => {
       const course = await db.$queryRaw<
         Array<{
@@ -64,9 +70,11 @@ export class PrismaLessonVideoStore {
           teacher_id: string;
           teacher_name: string;
           min_progress_pct: number | null;
+          status: CourseOutline['status'];
         }>
-      >`SELECT id, slug, title, teacher_id, teacher_name, min_progress_pct FROM catalog.courses
-         WHERE id = ${courseId}::uuid AND status = 'published'`;
+      >`SELECT id, slug, title, teacher_id, teacher_name, min_progress_pct, status::text AS status
+          FROM catalog.courses
+         WHERE id = ${courseId}::uuid AND (${any} OR status = 'published')`;
       const c = course[0];
       if (!c) return null;
       const lessons = await db.$queryRaw<
@@ -86,6 +94,7 @@ export class PrismaLessonVideoStore {
          ORDER BY s.position, l.position`;
       return {
         courseId: c.id,
+        status: c.status,
         slug: c.slug,
         title: c.title,
         teacherId: c.teacher_id,
