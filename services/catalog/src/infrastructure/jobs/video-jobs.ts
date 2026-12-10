@@ -56,7 +56,10 @@ export class VideoJobs {
           this.deps.logger.info(r, 'video: limpieza');
         }
       } catch (err) {
-        this.deps.logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'video: limpieza falló');
+        this.deps.logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'video: limpieza falló',
+        );
       }
     });
   }

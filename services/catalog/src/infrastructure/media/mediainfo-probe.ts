@@ -7,7 +7,12 @@ export const PROBE_READ_LIMIT_BYTES = 32 * 1024 * 1024;
 
 class ReadLimitExceeded extends Error {}
 
-const EMPTY: ProbeResult = { container: null, videoCodec: null, audioCodec: null, durationSeconds: null };
+const EMPTY: ProbeResult = {
+  container: null,
+  videoCodec: null,
+  audioCodec: null,
+  durationSeconds: null,
+};
 
 /**
  * MediaInfo compilado a WebAssembly (sin binarios del sistema). Lee por rangos desde el almacenamiento; una

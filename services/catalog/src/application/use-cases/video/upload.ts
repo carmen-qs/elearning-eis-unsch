@@ -50,7 +50,8 @@ interface UploadInput extends LessonInput {
   uploadId: string;
 }
 
-const FORBIDDEN = () => new DomainError('FORBIDDEN', 'No tienes permiso para cambiar el video de esta clase');
+const FORBIDDEN = () =>
+  new DomainError('FORBIDDEN', 'No tienes permiso para cambiar el video de esta clase');
 
 const allowed = (actor: VideoActor, teacherId: string) =>
   actor.role === 'director' || (actor.role === 'teacher' && actor.id === teacherId);
@@ -176,10 +177,18 @@ export async function presignUploadParts(
   const parts = await Promise.all(
     i.partNumbers.map(async (partNumber) => ({
       partNumber,
-      url: await deps.storage.presignPart(key, up.multipartUploadId!, partNumber, deps.presignTtlSeconds),
+      url: await deps.storage.presignPart(
+        key,
+        up.multipartUploadId!,
+        partNumber,
+        deps.presignTtlSeconds,
+      ),
     })),
   );
-  return { parts, expiresAt: new Date(now.getTime() + deps.presignTtlSeconds * 1000).toISOString() };
+  return {
+    parts,
+    expiresAt: new Date(now.getTime() + deps.presignTtlSeconds * 1000).toISOString(),
+  };
 }
 
 export interface UploadState {
@@ -225,7 +234,8 @@ export async function completeVideoUpload(
     const complete = numbers.size === count && [...numbers].every((n) => n >= 1 && n <= count);
     if (!complete) throw incomplete();
     const sorted = [...i.parts].sort((a, b) => a.partNumber - b.partNumber);
-    if (!(await deps.storage.completeMultipart(key, up.multipartUploadId, sorted))) throw incomplete();
+    if (!(await deps.storage.completeMultipart(key, up.multipartUploadId, sorted)))
+      throw incomplete();
   }
   const head = await deps.storage.head(key);
   if (!head || head.sizeBytes !== up.sizeBytes) throw incomplete();

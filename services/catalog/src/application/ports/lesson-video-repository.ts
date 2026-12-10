@@ -65,7 +65,12 @@ export interface LessonVideoRepository {
    * `processing` → `ready` en una transacción: vigente de la clase, duración de la clase y del curso, borrado del
    * vigente anterior y outbox `lesson.video.ready` (y caché si el curso está publicado). `null` si ya no aplica.
    */
-  markReady(id: string, durationSeconds: number, now: Date, requestId: string): Promise<ReadyResult | null>;
+  markReady(
+    id: string,
+    durationSeconds: number,
+    now: Date,
+    requestId: string,
+  ): Promise<ReadyResult | null>;
   /** `processing` → `rejected` con su motivo; el objeto va a la cola de borrado. */
   markRejected(id: string, reason: string): Promise<boolean>;
   /** `uploading` vencidas → `expired` (a la cola de borrado). Devuelve cuántas. */

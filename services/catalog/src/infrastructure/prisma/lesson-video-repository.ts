@@ -68,7 +68,12 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
        WHERE l.id = ${lessonId}::uuid AND l.course_id = ${courseId}::uuid`;
     const r = rows[0];
     return r
-      ? { lessonId: r.lesson_id, courseId: r.course_id, teacherId: r.teacher_id, currentVideoId: r.uid }
+      ? {
+          lessonId: r.lesson_id,
+          courseId: r.course_id,
+          teacherId: r.teacher_id,
+          currentVideoId: r.uid,
+        }
       : null;
   }
 
@@ -182,7 +187,10 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
             readyAt: r.cur_ready_at,
           }
         : null,
-      pending: r.pending_id && r.pending_status ? { uploadId: r.pending_id, status: r.pending_status } : null,
+      pending:
+        r.pending_id && r.pending_status
+          ? { uploadId: r.pending_id, status: r.pending_status }
+          : null,
       lastRejection: r.rej_reason && r.rej_at ? { reason: r.rej_reason, at: r.rej_at } : null,
     }));
   }
@@ -201,7 +209,12 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
     return rows[0] ? toRecord(rows[0]) : null;
   }
 
-  markReady(id: string, durationSeconds: number, now: Date, requestId: string): Promise<ReadyResult | null> {
+  markReady(
+    id: string,
+    durationSeconds: number,
+    now: Date,
+    requestId: string,
+  ): Promise<ReadyResult | null> {
     return this.w.$transaction(async (tx) => {
       const done = await tx.$queryRaw<Array<{ lesson_id: string; course_id: string }>>`
         UPDATE catalog.lesson_videos
@@ -220,7 +233,9 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
          WHERE id = ${v.lesson_id}::uuid`;
       // El reemplazado (si era un video propio) se borra: el trigger encola sus objetos.
       if (replaced) await tx.$executeRaw`DELETE FROM catalog.lesson_videos WHERE id = ${replaced}`;
-      const course = await tx.$queryRaw<Array<{ status: string; slug: string; category_slug: string }>>`
+      const course = await tx.$queryRaw<
+        Array<{ status: string; slug: string; category_slug: string }>
+      >`
         UPDATE catalog.courses c
            SET duration_seconds = (SELECT COALESCE(SUM(duration_seconds), 0) FROM catalog.lessons
                                     WHERE course_id = c.id)

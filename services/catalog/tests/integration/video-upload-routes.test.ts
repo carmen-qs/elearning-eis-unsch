@@ -72,13 +72,20 @@ describe('subida simple → validación → listo', () => {
       lesson,
     );
     expect(row[0]).toEqual({ uid: id, d: 20 });
-    const events = await h.db.write.$queryRawUnsafe<Array<{ payload: { type: string; payload: Record<string, unknown> } }>>(
-      `SELECT payload FROM catalog.outbox WHERE kind = 'event' ORDER BY id`,
-    );
+    const events = await h.db.write.$queryRawUnsafe<
+      Array<{ payload: { type: string; payload: Record<string, unknown> } }>
+    >(`SELECT payload FROM catalog.outbox WHERE kind = 'event' ORDER BY id`);
     expect(events.map((e) => e.payload.type)).toEqual(['lesson.video.ready']);
-    expect(events[0]?.payload.payload).toMatchObject({ lessonId: lesson, courseId: course.id, videoId: id });
+    expect(events[0]?.payload.payload).toMatchObject({
+      lessonId: lesson,
+      courseId: course.id,
+      videoId: id,
+    });
 
-    const panel = await request(h.app).get(`/teacher/courses/${course.id}/videos`).set(auth(t)).expect(200);
+    const panel = await request(h.app)
+      .get(`/teacher/courses/${course.id}/videos`)
+      .set(auth(t))
+      .expect(200);
     expect(panel.body.lessons[0]).toMatchObject({
       lessonId: lesson,
       video: { status: 'ready' },
@@ -97,7 +104,10 @@ describe('subida simple → validación → listo', () => {
     await h.container.videoJobs!.runOnce();
     const s = await request(h.app).get(`${base}/uploads/${id}`).set(auth(t)).expect(200);
     expect(s.body).toMatchObject({ status: 'rejected', rejectionReason: REJECT_CODEC });
-    const panel = await request(h.app).get(`/teacher/courses/${course.id}/videos`).set(auth(t)).expect(200);
+    const panel = await request(h.app)
+      .get(`/teacher/courses/${course.id}/videos`)
+      .set(auth(t))
+      .expect(200);
     expect(panel.body.lessons[0]).toMatchObject({
       lessonId: lesson,
       video: { status: 'none' },
@@ -118,7 +128,12 @@ describe('multipart y reanudación', () => {
     const created = await request(h.app)
       .post(`${base}/uploads`)
       .set(auth(t))
-      .send({ fileName: 'larga.webm', contentType: 'video/webm', sizeBytes: size, durationSeconds: 1800 })
+      .send({
+        fileName: 'larga.webm',
+        contentType: 'video/webm',
+        sizeBytes: size,
+        durationSeconds: 1800,
+      })
       .expect(201);
     expect(created.body).toMatchObject({ mode: 'multipart', partSize: 10_485_760, partCount: 11 });
     const id = created.body.uploadId as string;
@@ -138,23 +153,41 @@ describe('multipart y reanudación', () => {
       .set(auth(t))
       .send({ parts: [{ partNumber: 1, etag: r1.etag }] })
       .expect(422);
-    await request(h.app).post(`${base}/uploads/${id}/parts`).set(auth(t)).send({ partNumbers: [12] }).expect(400);
+    await request(h.app)
+      .post(`${base}/uploads/${id}/parts`)
+      .set(auth(t))
+      .send({ partNumbers: [12] })
+      .expect(400);
     // cancelar aborta y luego ya no se puede completar
     await request(h.app).delete(`${base}/uploads/${id}`).set(auth(t)).expect(204);
-    await request(h.app).post(`${base}/uploads/${id}/complete`).set(auth(t)).send({ parts: [] }).expect(409);
+    await request(h.app)
+      .post(`${base}/uploads/${id}/complete`)
+      .set(auth(t))
+      .send({ parts: [] })
+      .expect(409);
   });
 });
 
 describe('validación y permisos', () => {
   it('422 por tipo, tamaño y duración; 403 a otra docente y a estudiantes; la Dirección sí puede', async () => {
     const { base } = await setup();
-    const t = (await h.db.write.$queryRawUnsafe<Array<{ teacher_id: string }>>(
-      `SELECT teacher_id FROM catalog.courses LIMIT 1`,
-    ))[0]!.teacher_id;
+    const t = (
+      await h.db.write.$queryRawUnsafe<Array<{ teacher_id: string }>>(
+        `SELECT teacher_id FROM catalog.courses LIMIT 1`,
+      )
+    )[0]!.teacher_id;
     const owner = await h.session({ sub: t, role: 'teacher' });
-    const post = (u: TestUser, body: object) => request(h.app).post(`${base}/uploads`).set(auth(u)).send(body);
-    const ok = { fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 1000, durationSeconds: 10 };
-    expect((await post(owner, { ...ok, contentType: 'video/quicktime' })).body.error.code).toBe('VIDEO_TYPE');
+    const post = (u: TestUser, body: object) =>
+      request(h.app).post(`${base}/uploads`).set(auth(u)).send(body);
+    const ok = {
+      fileName: 'a.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 1000,
+      durationSeconds: 10,
+    };
+    expect((await post(owner, { ...ok, contentType: 'video/quicktime' })).body.error.code).toBe(
+      'VIDEO_TYPE',
+    );
     expect((await post(owner, { ...ok, sizeBytes: 3_000_000_000 })).status).toBe(422);
     expect((await post(owner, { ...ok, durationSeconds: 3700 })).body.error.message).toBe(
       'El video supera el máximo de 60 minutos',
@@ -166,7 +199,10 @@ describe('validación y permisos', () => {
     const missing = `/teacher/courses/${randomUUID()}/lessons/${randomUUID()}/video/uploads`;
     expect((await request(h.app).post(missing).set(auth(owner)).send(ok)).status).toBe(404);
     // con almacenamiento propio, asignar un UID de Stream ya no se permite
-    const put = await request(h.app).put(base).set(auth(owner)).send({ streamVideoUid: 'abcdef1234567890' });
+    const put = await request(h.app)
+      .put(base)
+      .set(auth(owner))
+      .send({ streamVideoUid: 'abcdef1234567890' });
     expect(put.status).toBe(409);
     expect(put.body.error.code).toBe('VIDEO_UPLOAD_REQUIRED');
   });
@@ -196,9 +232,9 @@ describe('quitar video y borrar clases (A2)', () => {
     const id = await uploadSingle(t, base, h264);
     await h.container.videoJobs!.runOnce();
     await h.db.write.$executeRawUnsafe(`DELETE FROM catalog.lessons WHERE id = $1::uuid`, lesson);
-    const ev = await h.db.write.$queryRawUnsafe<Array<{ payload: { type: string; payload: unknown } }>>(
-      `SELECT payload FROM catalog.outbox WHERE payload->>'type' = 'lesson.video.removed'`,
-    );
+    const ev = await h.db.write.$queryRawUnsafe<
+      Array<{ payload: { type: string; payload: unknown } }>
+    >(`SELECT payload FROM catalog.outbox WHERE payload->>'type' = 'lesson.video.removed'`);
     expect(ev[0]?.payload.payload).toEqual({ lessonId: lesson, courseId: course.id, videoId: id });
     const q = await h.db.write.$queryRawUnsafe<Array<{ video_id: string }>>(
       `SELECT video_id FROM catalog.video_deletions`,

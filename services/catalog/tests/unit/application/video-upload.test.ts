@@ -82,7 +82,11 @@ describe('crear subida', () => {
   });
 
   it('multipart (> 100 MB): crea el multipart y devuelve tamaño y cantidad de partes', async () => {
-    const r = await createVideoUpload(deps, { ...base, sizeBytes: 500 * 1024 * 1024, actor: OWNER });
+    const r = await createVideoUpload(deps, {
+      ...base,
+      sizeBytes: 500 * 1024 * 1024,
+      actor: OWNER,
+    });
     expect(r).toMatchObject({ mode: 'multipart', partSize: MIN_PART_BYTES, partCount: 50 });
     expect(repo.videos.get(r.uploadId)?.multipartUploadId).toBe('mp-1');
     // la subida vence a las 24 h
@@ -94,21 +98,27 @@ describe('crear subida', () => {
     expect(await codeOf(createVideoUpload(deps, { ...base, actor: OTHER }))).toBe('FORBIDDEN');
     expect(
       await codeOf(
-        createVideoUpload(deps, { ...base, lessonId: '33333333-3333-4333-8333-333333333333', actor: OWNER }),
+        createVideoUpload(deps, {
+          ...base,
+          lessonId: '33333333-3333-4333-8333-333333333333',
+          actor: OWNER,
+        }),
       ),
     ).toBe('NOT_FOUND');
   });
 
   it('valida tipo, tamaño y duración antes de crear nada', async () => {
-    expect(await codeOf(createVideoUpload(deps, { ...base, contentType: 'video/quicktime', actor: OWNER }))).toBe(
-      'VIDEO_TYPE',
-    );
+    expect(
+      await codeOf(
+        createVideoUpload(deps, { ...base, contentType: 'video/quicktime', actor: OWNER }),
+      ),
+    ).toBe('VIDEO_TYPE');
     expect(await codeOf(createVideoUpload(deps, { ...base, sizeBytes: 3e9, actor: OWNER }))).toBe(
       'VIDEO_TOO_LARGE',
     );
-    expect(await codeOf(createVideoUpload(deps, { ...base, durationSeconds: 3700, actor: OWNER }))).toBe(
-      'VIDEO_TOO_LONG',
-    );
+    expect(
+      await codeOf(createVideoUpload(deps, { ...base, durationSeconds: 3700, actor: OWNER })),
+    ).toBe('VIDEO_TOO_LONG');
     expect(repo.videos.size).toBe(0);
     expect(storage.uploads.size).toBe(0);
   });
@@ -125,7 +135,9 @@ describe('crear subida', () => {
     const a = await createVideoUpload(deps, { ...base, actor: OWNER });
     await repo.leaveUploading(a.uploadId, 'processing');
     expect(
-      await codeOf(createVideoUpload(deps, { ...base, sizeBytes: 200 * 1024 * 1024, actor: OWNER })),
+      await codeOf(
+        createVideoUpload(deps, { ...base, sizeBytes: 200 * 1024 * 1024, actor: OWNER }),
+      ),
     ).toBe('VIDEO_PROCESSING');
     expect(storage.deleted).toHaveLength(1);
     expect(repo.videos.size).toBe(1);
@@ -134,7 +146,11 @@ describe('crear subida', () => {
 
 describe('partes, estado y reanudación', () => {
   it('prefirma de 1 a 20 partes dentro del rango; fuera de rango es un error de validación', async () => {
-    const up = await createVideoUpload(deps, { ...base, sizeBytes: 500 * 1024 * 1024, actor: OWNER });
+    const up = await createVideoUpload(deps, {
+      ...base,
+      sizeBytes: 500 * 1024 * 1024,
+      actor: OWNER,
+    });
     const r = await presignUploadParts(deps, {
       courseId: COURSE,
       lessonId: LESSON,
@@ -173,7 +189,11 @@ describe('partes, estado y reanudación', () => {
   });
 
   it('el estado lista las partes ya subidas (para reanudar tras cerrar la pestaña)', async () => {
-    const up = await createVideoUpload(deps, { ...base, sizeBytes: 500 * 1024 * 1024, actor: OWNER });
+    const up = await createVideoUpload(deps, {
+      ...base,
+      sizeBytes: 500 * 1024 * 1024,
+      actor: OWNER,
+    });
     storage.putPart('mp-1', 1);
     storage.putPart('mp-1', 2);
     const s = await getVideoUpload(deps, {
@@ -199,14 +219,28 @@ describe('completar y cancelar', () => {
     const up = await createVideoUpload(deps, { ...base, actor: OWNER });
     const ref = { courseId: COURSE, lessonId: LESSON, uploadId: up.uploadId, actor: OWNER };
     // aún no se subió nada
-    expect(await codeOf(completeVideoUpload(deps, { ...ref, parts: [] }))).toBe('UPLOAD_INCOMPLETE');
-    storage.objects.set(videoObjectKey(up.uploadId), { size: 49_000_000, contentType: 'video/mp4' });
-    expect(await codeOf(completeVideoUpload(deps, { ...ref, parts: [] }))).toBe('UPLOAD_INCOMPLETE');
-    storage.objects.set(videoObjectKey(up.uploadId), { size: 50_000_000, contentType: 'video/mp4' });
-    expect(await completeVideoUpload(deps, { ...ref, parts: [] })).toEqual({ status: 'processing' });
+    expect(await codeOf(completeVideoUpload(deps, { ...ref, parts: [] }))).toBe(
+      'UPLOAD_INCOMPLETE',
+    );
+    storage.objects.set(videoObjectKey(up.uploadId), {
+      size: 49_000_000,
+      contentType: 'video/mp4',
+    });
+    expect(await codeOf(completeVideoUpload(deps, { ...ref, parts: [] }))).toBe(
+      'UPLOAD_INCOMPLETE',
+    );
+    storage.objects.set(videoObjectKey(up.uploadId), {
+      size: 50_000_000,
+      contentType: 'video/mp4',
+    });
+    expect(await completeVideoUpload(deps, { ...ref, parts: [] })).toEqual({
+      status: 'processing',
+    });
     expect(repo.videos.get(up.uploadId)?.status).toBe('processing');
     // reintentar el mismo cierre es idempotente
-    expect(await completeVideoUpload(deps, { ...ref, parts: [] })).toEqual({ status: 'processing' });
+    expect(await completeVideoUpload(deps, { ...ref, parts: [] })).toEqual({
+      status: 'processing',
+    });
   });
 
   it('multipart: exige todas las partes con su ETag', async () => {
@@ -214,13 +248,19 @@ describe('completar y cancelar', () => {
     const up = await createVideoUpload(deps, { ...base, sizeBytes: size, actor: OWNER });
     const ref = { courseId: COURSE, lessonId: LESSON, uploadId: up.uploadId, actor: OWNER };
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) storage.putPart('mp-1', n);
-    const parts = Array.from({ length: 12 }, (_, i) => ({ partNumber: i + 1, etag: `"etag-${i + 1}"` }));
+    const parts = Array.from({ length: 12 }, (_, i) => ({
+      partNumber: i + 1,
+      etag: `"etag-${i + 1}"`,
+    }));
     expect(await codeOf(completeVideoUpload(deps, { ...ref, parts: parts.slice(0, 11) }))).toBe(
       'UPLOAD_INCOMPLETE',
     );
     expect(
       await codeOf(
-        completeVideoUpload(deps, { ...ref, parts: [...parts.slice(0, 11), { partNumber: 12, etag: '"x"' }] }),
+        completeVideoUpload(deps, {
+          ...ref,
+          parts: [...parts.slice(0, 11), { partNumber: 12, etag: '"x"' }],
+        }),
       ),
     ).toBe('UPLOAD_INCOMPLETE');
     storage.completedSize = size;
@@ -246,23 +286,40 @@ describe('completar y cancelar', () => {
     const ref = { courseId: COURSE, lessonId: LESSON, uploadId: up.uploadId };
     expect(await codeOf(getVideoUpload(deps, { ...ref, actor: OTHER }))).toBe('FORBIDDEN');
     expect(await codeOf(cancelVideoUpload(deps, { ...ref, actor: OTHER }))).toBe('FORBIDDEN');
-    expect(await codeOf(getVideoUpload(deps, { ...ref, uploadId: 'f'.repeat(32), actor: OWNER }))).toBe(
-      'NOT_FOUND',
-    );
+    expect(
+      await codeOf(getVideoUpload(deps, { ...ref, uploadId: 'f'.repeat(32), actor: OWNER })),
+    ).toBe('NOT_FOUND');
   });
 });
 
 describe('quitar video y estado por clase', () => {
   it('quitar el video vigente emite lesson.video.removed y encola sus objetos; sin video no hace nada', async () => {
     repo.lessons.get(LESSON)!.currentVideoId = 'e'.repeat(32);
-    await removeLessonVideo(deps, { courseId: COURSE, lessonId: LESSON, actor: OWNER, requestId: 'r' });
+    await removeLessonVideo(deps, {
+      courseId: COURSE,
+      lessonId: LESSON,
+      actor: OWNER,
+      requestId: 'r',
+    });
     expect(repo.lessons.get(LESSON)?.currentVideoId).toBeNull();
     expect(repo.events.map((e) => e.type)).toEqual(['lesson.video.removed']);
     expect(kicks).toBe(1);
-    await removeLessonVideo(deps, { courseId: COURSE, lessonId: LESSON, actor: OWNER, requestId: 'r' });
+    await removeLessonVideo(deps, {
+      courseId: COURSE,
+      lessonId: LESSON,
+      actor: OWNER,
+      requestId: 'r',
+    });
     expect(repo.events).toHaveLength(1);
     expect(
-      await codeOf(removeLessonVideo(deps, { courseId: COURSE, lessonId: LESSON, actor: OTHER, requestId: 'r' })),
+      await codeOf(
+        removeLessonVideo(deps, {
+          courseId: COURSE,
+          lessonId: LESSON,
+          actor: OTHER,
+          requestId: 'r',
+        }),
+      ),
     ).toBe('FORBIDDEN');
   });
 
@@ -277,7 +334,9 @@ describe('quitar video y estado por clase', () => {
         lastRejection: null,
       },
     ]);
-    expect(await codeOf(listCourseVideos(deps, { courseId: COURSE, actor: OTHER }))).toBe('FORBIDDEN');
+    expect(await codeOf(listCourseVideos(deps, { courseId: COURSE, actor: OTHER }))).toBe(
+      'FORBIDDEN',
+    );
     expect(
       await codeOf(
         listCourseVideos(deps, { courseId: '44444444-4444-4444-8444-444444444444', actor: OWNER }),

@@ -35,7 +35,9 @@ export class FakeVideoStorage implements VideoStorage {
     return Promise.resolve(id);
   }
   presignPart(key: string, uploadId: string, n: number, expires: number): Promise<string> {
-    return Promise.resolve(`https://almacen.test/${key}?uploadId=${uploadId}&partNumber=${n}&e=${expires}`);
+    return Promise.resolve(
+      `https://almacen.test/${key}?uploadId=${uploadId}&partNumber=${n}&e=${expires}`,
+    );
   }
   /** Simula que el navegador subió una parte. */
   putPart(uploadId: string, n: number) {
@@ -51,7 +53,8 @@ export class FakeVideoStorage implements VideoStorage {
   }
   completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<boolean> {
     const u = this.uploads.get(uploadId);
-    if (!u || parts.some((p) => u.parts.get(p.partNumber) !== p.etag)) return Promise.resolve(false);
+    if (!u || parts.some((p) => u.parts.get(p.partNumber) !== p.etag))
+      return Promise.resolve(false);
     this.uploads.delete(uploadId);
     this.objects.set(key, { size: this.completedSize ?? 0, contentType: 'video/mp4' });
     return Promise.resolve(true);
@@ -68,7 +71,8 @@ export class FakeVideoStorage implements VideoStorage {
   deleteVideo(videoId: string): Promise<void> {
     if (this.failDeleteFor.has(videoId)) return Promise.reject(new Error('S3 no responde'));
     this.deleted.push(videoId);
-    for (const k of [...this.objects.keys()]) if (k.startsWith(`videos/${videoId}/`)) this.objects.delete(k);
+    for (const k of [...this.objects.keys()])
+      if (k.startsWith(`videos/${videoId}/`)) this.objects.delete(k);
     return Promise.resolve();
   }
 }
@@ -76,7 +80,9 @@ export class FakeVideoStorage implements VideoStorage {
 export class FakeProbe implements MediaProbe {
   constructor(public result: ProbeResult | Error) {}
   probe(_size: number, _read: ReadChunk): Promise<ProbeResult> {
-    return this.result instanceof Error ? Promise.reject(this.result) : Promise.resolve(this.result);
+    return this.result instanceof Error
+      ? Promise.reject(this.result)
+      : Promise.resolve(this.result);
   }
 }
 
@@ -203,7 +209,12 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
     v.leaseUntil = new Date(now.getTime() + leaseMs);
     return Promise.resolve({ ...v });
   }
-  markReady(id: string, durationSeconds: number, now: Date, requestId: string): Promise<ReadyResult | null> {
+  markReady(
+    id: string,
+    durationSeconds: number,
+    now: Date,
+    requestId: string,
+  ): Promise<ReadyResult | null> {
     const v = this.videos.get(id);
     const l = v && this.lessons.get(v.lessonId);
     if (!v || !l || v.status !== 'processing') return Promise.resolve(null);
@@ -228,7 +239,11 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
       },
     });
     if (l.published) this.cacheBumps.push(l.courseId);
-    return Promise.resolve({ lessonId: l.lessonId, courseId: l.courseId, replacedVideoId: replaced });
+    return Promise.resolve({
+      lessonId: l.lessonId,
+      courseId: l.courseId,
+      replacedVideoId: replaced,
+    });
   }
   markRejected(id: string, reason: string): Promise<boolean> {
     const v = this.videos.get(id);

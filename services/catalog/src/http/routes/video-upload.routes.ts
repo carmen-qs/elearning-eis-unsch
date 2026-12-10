@@ -41,7 +41,10 @@ const completeBody = z
     parts: z
       .array(
         z
-          .object({ partNumber: z.number().int().min(1).max(10_000), etag: z.string().min(1).max(128) })
+          .object({
+            partNumber: z.number().int().min(1).max(10_000),
+            etag: z.string().min(1).max(128),
+          })
           .strict(),
       )
       .max(10_000),
@@ -52,7 +55,8 @@ const actorOf = (res: { locals: Record<string, unknown> }): VideoActor => {
   const auth = res.locals['auth'] as AuthContext;
   return { id: auth.sub, role: auth.role };
 };
-const requestIdOf = (res: { locals: Record<string, unknown> }) => String(res.locals['requestId'] ?? '');
+const requestIdOf = (res: { locals: Record<string, unknown> }) =>
+  String(res.locals['requestId'] ?? '');
 
 /**
  * Spec 015, US1 (contracts/catalog-video-upload.md): subida directa al almacenamiento. Dueña del curso o
@@ -81,27 +85,45 @@ export function videoUploadRoutes(
           ),
         );
 
-  r.post(`${base}/uploads`, ...common, enabled, validate({ params: lessonParams, body: createBody }), async (req, res) => {
-    const p = validated(res, 'params', lessonParams);
-    const created = await createVideoUpload(deps, {
-      ...p,
-      ...(req.body as z.infer<typeof createBody>),
-      actor: actorOf(res),
-      requestId: requestIdOf(res),
-    });
-    res.status(201).json(created);
-  });
+  r.post(
+    `${base}/uploads`,
+    ...common,
+    enabled,
+    validate({ params: lessonParams, body: createBody }),
+    async (req, res) => {
+      const p = validated(res, 'params', lessonParams);
+      const created = await createVideoUpload(deps, {
+        ...p,
+        ...(req.body as z.infer<typeof createBody>),
+        actor: actorOf(res),
+        requestId: requestIdOf(res),
+      });
+      res.status(201).json(created);
+    },
+  );
 
-  r.get(`${base}/uploads/:uploadId`, ...common, enabled, validate({ params: uploadParams }), async (_req, res) => {
-    const p = validated(res, 'params', uploadParams);
-    res.json(await getVideoUpload(deps, { ...p, actor: actorOf(res) }));
-  });
+  r.get(
+    `${base}/uploads/:uploadId`,
+    ...common,
+    enabled,
+    validate({ params: uploadParams }),
+    async (_req, res) => {
+      const p = validated(res, 'params', uploadParams);
+      res.json(await getVideoUpload(deps, { ...p, actor: actorOf(res) }));
+    },
+  );
 
-  r.delete(`${base}/uploads/:uploadId`, ...common, enabled, validate({ params: uploadParams }), async (_req, res) => {
-    const p = validated(res, 'params', uploadParams);
-    await cancelVideoUpload(deps, { ...p, actor: actorOf(res) });
-    res.status(204).end();
-  });
+  r.delete(
+    `${base}/uploads/:uploadId`,
+    ...common,
+    enabled,
+    validate({ params: uploadParams }),
+    async (_req, res) => {
+      const p = validated(res, 'params', uploadParams);
+      await cancelVideoUpload(deps, { ...p, actor: actorOf(res) });
+      res.status(204).end();
+    },
+  );
 
   r.post(
     `${base}/uploads/:uploadId/parts`,
@@ -133,10 +155,15 @@ export function videoUploadRoutes(
     res.status(204).end();
   });
 
-  r.get('/teacher/courses/:courseId/videos', ...common, validate({ params: courseParams }), async (_req, res) => {
-    const { courseId } = validated(res, 'params', courseParams);
-    res.json({ lessons: await listCourseVideos(deps, { courseId, actor: actorOf(res) }) });
-  });
+  r.get(
+    '/teacher/courses/:courseId/videos',
+    ...common,
+    validate({ params: courseParams }),
+    async (_req, res) => {
+      const { courseId } = validated(res, 'params', courseParams);
+      res.json({ lessons: await listCourseVideos(deps, { courseId, actor: actorOf(res) }) });
+    },
+  );
 
   return r;
 }

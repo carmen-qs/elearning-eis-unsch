@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cleanupVideos, validateNextVideo, type VideoJobDeps } from '../../../src/application/use-cases/video/jobs.js';
+import {
+  cleanupVideos,
+  validateNextVideo,
+  type VideoJobDeps,
+} from '../../../src/application/use-cases/video/jobs.js';
 import {
   REJECT_CODEC,
   REJECT_UNREADABLE,
@@ -7,7 +11,11 @@ import {
   type ProbeResult,
 } from '../../../src/domain/lesson-video.js';
 import { FakeClock, FakeLogger } from '../../support/fakes/index.js';
-import { FakeProbe, FakeVideoStorage, InMemoryLessonVideoRepository } from '../../support/fakes/video.js';
+import {
+  FakeProbe,
+  FakeVideoStorage,
+  InMemoryLessonVideoRepository,
+} from '../../support/fakes/video.js';
 
 const COURSE = '11111111-1111-4111-8111-111111111111';
 const LESSON = '22222222-2222-4222-8222-222222222222';
@@ -101,7 +109,10 @@ describe('validateNextVideo', () => {
     probe.result = { ...h264, videoCodec: 'HEVC' };
     await processingUpload(NEW);
     expect(await validateNextVideo(deps)).toBe('rejected');
-    expect(repo.videos.get(NEW)).toMatchObject({ status: 'rejected', rejectionReason: REJECT_CODEC });
+    expect(repo.videos.get(NEW)).toMatchObject({
+      status: 'rejected',
+      rejectionReason: REJECT_CODEC,
+    });
     expect(repo.deletions.has(NEW)).toBe(true);
     expect(repo.lessons.get(LESSON)?.currentVideoId).toBe(OLD);
     expect(repo.events).toHaveLength(0);

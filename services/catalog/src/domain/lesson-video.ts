@@ -42,7 +42,10 @@ export const canTransition = (from: LessonVideoStatus, to: LessonVideoStatus): b
 
 export function assertTransition(from: LessonVideoStatus, to: LessonVideoStatus): void {
   if (!canTransition(from, to)) {
-    throw new DomainError('UPLOAD_CLOSED', 'Esta subida ya no está en curso. Vuelve a subir el video.');
+    throw new DomainError(
+      'UPLOAD_CLOSED',
+      'Esta subida ya no está en curso. Vuelve a subir el video.',
+    );
   }
 }
 
@@ -63,7 +66,10 @@ export function validateUploadRequest(r: UploadRequest, limits: VideoLimits): vo
     throw new DomainError('VIDEO_TYPE', 'Solo se aceptan videos MP4 o WebM');
   }
   if (r.sizeBytes > limits.maxBytes) {
-    throw new DomainError('VIDEO_TOO_LARGE', `El video supera el máximo de ${formatBytes(limits.maxBytes)}`);
+    throw new DomainError(
+      'VIDEO_TOO_LARGE',
+      `El video supera el máximo de ${formatBytes(limits.maxBytes)}`,
+    );
   }
   if (r.durationSeconds > limits.maxSeconds) {
     throw new DomainError(
@@ -74,7 +80,9 @@ export function validateUploadRequest(r: UploadRequest, limits: VideoLimits): vo
 }
 
 const formatBytes = (n: number) =>
-  n >= 1024 ** 3 ? `${Math.round((n / 1024 ** 3) * 10) / 10} GB` : `${Math.round(n / 1024 ** 2)} MB`;
+  n >= 1024 ** 3
+    ? `${Math.round((n / 1024 ** 3) * 10) / 10} GB`
+    : `${Math.round(n / 1024 ** 2)} MB`;
 
 /** `max(10 MB, ceil(tamaño / 1 000))`: nunca más de 1 000 partes. */
 export const partSizeFor = (sizeBytes: number): number =>
@@ -99,7 +107,8 @@ export interface ProbeResult {
 
 export type ProbeVerdict = { ok: true; durationSeconds: number } | { ok: false; reason: string };
 
-export const REJECT_UNREADABLE = 'No se pudo leer el video: el archivo está dañado o no es un video';
+export const REJECT_UNREADABLE =
+  'No se pudo leer el video: el archivo está dañado o no es un video';
 export const REJECT_CODEC =
   'Formato de video no compatible: usa MP4 (H.264 + AAC) o WebM (VP9/AV1 + Opus)';
 export const REJECT_MISMATCH = 'El contenido del archivo no corresponde a su tipo (MP4 o WebM)';
@@ -110,11 +119,7 @@ const ACCEPTED: Record<VideoContentType, { container: RegExp; video: RegExp; aud
 };
 
 /** FR-005: tipo real, códecs que el navegador reproduce sin transcodificar y duración ≤ tope. */
-export function assessProbe(
-  p: ProbeResult,
-  contentType: string,
-  maxSeconds: number,
-): ProbeVerdict {
+export function assessProbe(p: ProbeResult, contentType: string, maxSeconds: number): ProbeVerdict {
   if (!p.videoCodec || p.durationSeconds === null || !(p.durationSeconds > 0)) {
     return { ok: false, reason: REJECT_UNREADABLE };
   }

@@ -29,14 +29,19 @@ export const REJECT_MISSING = 'No se encontró el archivo subido: vuelve a subir
  * FR-005: valida en el servidor el siguiente video `processing`. Un archivo ilegible o no compatible se rechaza;
  * un error de E/S se lanza sin tocar la fila (el *lease* vence y se reintenta).
  */
-export async function validateNextVideo(deps: VideoJobDeps): Promise<'none' | 'ready' | 'rejected'> {
+export async function validateNextVideo(
+  deps: VideoJobDeps,
+): Promise<'none' | 'ready' | 'rejected'> {
   const v = await deps.repo.claimProcessing(deps.clock.now(), deps.leaseMs);
   if (!v) return 'none';
   const key = videoObjectKey(v.id);
   const head = await deps.storage.head(key);
   if (!head) {
     await deps.repo.markRejected(v.id, REJECT_MISSING);
-    deps.logger.warn({ videoId: v.id, lessonId: v.lessonId }, 'video: objeto inexistente, rechazado');
+    deps.logger.warn(
+      { videoId: v.id, lessonId: v.lessonId },
+      'video: objeto inexistente, rechazado',
+    );
     return 'rejected';
   }
   const probe = await deps.probe.probe(head.sizeBytes, (offset, length) =>
@@ -46,7 +51,12 @@ export async function validateNextVideo(deps: VideoJobDeps): Promise<'none' | 'r
   if (!verdict.ok) {
     await deps.repo.markRejected(v.id, verdict.reason);
     deps.logger.info(
-      { videoId: v.id, lessonId: v.lessonId, container: probe.container, videoCodec: probe.videoCodec },
+      {
+        videoId: v.id,
+        lessonId: v.lessonId,
+        container: probe.container,
+        videoCodec: probe.videoCodec,
+      },
       'video: rechazado',
     );
     return 'rejected';

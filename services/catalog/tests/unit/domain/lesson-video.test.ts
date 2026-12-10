@@ -59,13 +59,15 @@ describe('validateUploadRequest', () => {
       'ok',
     );
     expect(
-      codeOf(() => validateUploadRequest({ ...ok, sizeBytes: 2 * GB, durationSeconds: 3600 }, limits)),
+      codeOf(() =>
+        validateUploadRequest({ ...ok, sizeBytes: 2 * GB, durationSeconds: 3600 }, limits),
+      ),
     ).toBe('ok');
   });
   it('rechaza otros tipos, más de 2 GB y más de 60 min con mensajes en español', () => {
-    expect(codeOf(() => validateUploadRequest({ ...ok, contentType: 'video/quicktime' }, limits))).toBe(
-      'VIDEO_TYPE',
-    );
+    expect(
+      codeOf(() => validateUploadRequest({ ...ok, contentType: 'video/quicktime' }, limits)),
+    ).toBe('VIDEO_TYPE');
     expect(codeOf(() => validateUploadRequest({ ...ok, sizeBytes: 2 * GB + 1 }, limits))).toBe(
       'VIDEO_TOO_LARGE',
     );
@@ -80,7 +82,9 @@ describe('validateUploadRequest', () => {
   });
   it('respeta límites más bajos de la configuración', () => {
     expect(
-      codeOf(() => validateUploadRequest({ ...ok, durationSeconds: 700 }, { ...limits, maxSeconds: 600 })),
+      codeOf(() =>
+        validateUploadRequest({ ...ok, durationSeconds: 700 }, { ...limits, maxSeconds: 600 }),
+      ),
     ).toBe('VIDEO_TOO_LONG');
   });
 });

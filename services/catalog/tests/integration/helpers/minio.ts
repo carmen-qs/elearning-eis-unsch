@@ -73,10 +73,32 @@ export function makeVideo(kind: TestVideoKind, seconds = 20): Buffer {
   const out = join(dir, kind === 'vp9' ? 'v.webm' : 'v.mp4');
   const codec =
     kind === 'h264'
-      ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart']
+      ? [
+          '-c:v',
+          'libx264',
+          '-preset',
+          'ultrafast',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-movflags',
+          '+faststart',
+        ]
       : kind === 'h265'
         ? ['-c:v', 'libx265', '-preset', 'ultrafast', '-c:a', 'aac', '-tag:v', 'hvc1']
-        : ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '200k', '-c:a', 'libopus'];
+        : [
+            '-c:v',
+            'libvpx-vp9',
+            '-deadline',
+            'realtime',
+            '-cpu-used',
+            '8',
+            '-b:v',
+            '200k',
+            '-c:a',
+            'libopus',
+          ];
   try {
     execFileSync(
       ffmpegPath as unknown as string,
@@ -118,11 +140,18 @@ export function httpPut(
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       u,
-      { method: 'PUT', agent: false, headers: { ...headers, 'Content-Length': String(data.length) } },
+      {
+        method: 'PUT',
+        agent: false,
+        headers: { ...headers, 'Content-Length': String(data.length) },
+      },
       (res) => {
         res.resume();
         res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, etag: (res.headers['etag'] as string | undefined) ?? null }),
+          resolve({
+            status: res.statusCode ?? 0,
+            etag: (res.headers['etag'] as string | undefined) ?? null,
+          }),
         );
       },
     );
