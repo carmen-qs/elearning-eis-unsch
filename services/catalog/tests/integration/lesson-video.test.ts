@@ -119,6 +119,15 @@ describe('GET /internal/courses/{courseId}/outline', () => {
           .set('X-Internal-Token', TOKEN)
       ).status,
     ).toBe(404);
+    // Spec 015: el temario de no publicados es solo entre servicios. Una sesión de usuario (alumno,
+    // docente, incluso la dueña, o Dirección) sin el token interno no lo obtiene; tampoco un anónimo.
+    const url = `/internal/courses/${draft.id}/outline?include=unpublished`;
+    expect((await request(h.app).get(url)).status).toBe(401);
+    for (const u of [await h.student(), await h.teacher(), await h.director()]) {
+      const r = await request(h.app).get(url).set('Authorization', `Bearer ${u.token}`);
+      expect(r.status).toBe(401);
+      expect(r.body.status).toBeUndefined();
+    }
     // Spec 015: con `include=unpublished` sí llegan borradores y cursos en revisión, con su estado
     const review = await seedPublishedCourse(h, { status: 'in_review' });
     for (const [c, status] of [

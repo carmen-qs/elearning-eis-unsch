@@ -265,6 +265,17 @@ describe('flujo: evento → transcripción → VTT y RAG → estado por HTTP', (
           .set(as(await h.student()))
       ).status,
     ).toBe(403);
+    // anónimo: sin sesión no hay estado ni reintento; un alumno tampoco puede reintentar
+    expect((await request(h.app).get(`/teacher/courses/${courseId}/captions`)).status).toBe(401);
+    const retryUrl = `/teacher/courses/${courseId}/lessons/${lessonId}/captions/retry`;
+    expect((await request(h.app).post(retryUrl)).status).toBe(401);
+    expect(
+      (
+        await request(h.app)
+          .post(retryUrl)
+          .set(as(await h.student()))
+      ).status,
+    ).toBe(403);
 
     const retry = await request(h.app)
       .post(`/teacher/courses/${courseId}/lessons/${lessonId}/captions/retry`)
