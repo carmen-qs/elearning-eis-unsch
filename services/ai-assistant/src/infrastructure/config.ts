@@ -18,6 +18,13 @@ const optionalSimilarity = z.preprocess(
 const choice = <const T extends readonly [string, ...string[]]>(values: T, def: T[number]) =>
   z.preprocess(emptyToUndefined, z.enum(values).default(def)) as unknown as z.ZodType<T[number]>;
 
+/** Llave de Groq para Whisper; si el LLM ya es Groq, se reutiliza la suya. */
+const groqKey = (e: {
+  GROQ_API_KEY?: string | undefined;
+  LLM_BASE_URL?: string | undefined;
+  LLM_API_KEY?: string | undefined;
+}) => e.GROQ_API_KEY ?? (e.LLM_BASE_URL?.includes('api.groq.com') ? e.LLM_API_KEY : undefined);
+
 const schema = z
   .object({
     PORT: int(3006),
@@ -37,7 +44,18 @@ const schema = z
     LLM_API_KEY: optionalString,
     LLM_MODEL: optionalString,
     LLM_TIMEOUT_MS: int(20_000),
-    CAPTIONS_PROVIDER: choice(['fake', 'cloudflare'], 'fake'),
+    // Spec 015: `storage` = VTT propios en el bucket (Whisper); `cloudflare` = opción Stream.
+    CAPTIONS_PROVIDER: choice(['fake', 'cloudflare', 'storage'], 'fake'),
+    TRANSCRIBER: choice(['fake', 'groq'], 'fake'),
+    GROQ_API_KEY: optionalString,
+    GROQ_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
+    GROQ_WHISPER_MODEL: z.string().default('whisper-large-v3-turbo'),
+    S3_BUCKET: optionalString,
+    S3_REGION: z.preprocess(emptyToUndefined, z.string().default('us-east-1')),
+    S3_ENDPOINT: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    S3_FORCE_PATH_STYLE: choice(['true', 'false'], 'false'),
+    S3_ACCESS_KEY_ID: optionalString,
+    S3_SECRET_ACCESS_KEY: optionalString,
     CAPTIONS_LANGUAGE: z.string().default('es'),
     CLOUDFLARE_ACCOUNT_ID: optionalString,
     CLOUDFLARE_API_TOKEN: optionalString,
@@ -57,11 +75,19 @@ const schema = z
       if (!e.CLOUDFLARE_ACCOUNT_ID) need('CLOUDFLARE_ACCOUNT_ID');
       if (!e.CLOUDFLARE_API_TOKEN) need('CLOUDFLARE_API_TOKEN');
     }
+    if (e.CAPTIONS_PROVIDER === 'storage') {
+      if (!e.S3_BUCKET) need('S3_BUCKET');
+      if (e.TRANSCRIBER === 'groq' && !groqKey(e)) need('GROQ_API_KEY');
+    }
+    if (!e.S3_ACCESS_KEY_ID !== !e.S3_SECRET_ACCESS_KEY) {
+      need(e.S3_ACCESS_KEY_ID ? 'S3_SECRET_ACCESS_KEY' : 'S3_ACCESS_KEY_ID');
+    }
     if (e.NODE_ENV === 'production') {
       const fake =
         e.EMBEDDING_PROVIDER === 'fake' ||
         e.LLM_PROVIDER === 'fake' ||
-        e.CAPTIONS_PROVIDER === 'fake';
+        e.CAPTIONS_PROVIDER === 'fake' ||
+        (e.CAPTIONS_PROVIDER === 'storage' && e.TRANSCRIBER === 'fake');
       if (fake && e.ALLOW_FAKE_AI !== 'true') need('ALLOW_FAKE_AI');
     }
   });
@@ -84,7 +110,7 @@ export interface Config {
     timeoutMs: number;
   };
   captions: {
-    provider: 'fake' | 'cloudflare';
+    provider: 'fake' | 'cloudflare' | 'storage';
     language: string;
     accountId: string;
     apiToken: string;
@@ -92,6 +118,18 @@ export interface Config {
   };
   minSimilarity: number;
   messagesPerHour: number;
+  /** Whisper (spec 015). La llave nunca se registra. */
+  transcription: { provider: 'fake' | 'groq'; apiKey: string; baseUrl: string; model: string };
+  /** Bucket de video (solo con `CAPTIONS_PROVIDER=storage`). */
+  s3:
+    | {
+        bucket: string;
+        region: string;
+        endpoint: string | undefined;
+        forcePathStyle: boolean;
+        credentials: { accessKeyId: string; secretAccessKey: string } | undefined;
+      }
+    | undefined;
 }
 
 /** Valida las variables de entorno. Los mensajes de error nunca incluyen valores. */
@@ -133,5 +171,24 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     // E5 comprime las similitudes (≈ 0.73 sin relación, ≈ 0.89 con relación): el umbral depende del modelo.
     minSimilarity: e.MIN_SIMILARITY ?? (e.EMBEDDING_PROVIDER === 'local' ? 0.8 : 0.3),
     messagesPerHour: e.MESSAGES_PER_HOUR,
+    transcription: {
+      provider: e.TRANSCRIBER,
+      apiKey: groqKey(e) ?? '',
+      baseUrl: e.GROQ_BASE_URL.replace(/\/$/, ''),
+      model: e.GROQ_WHISPER_MODEL,
+    },
+    s3:
+      e.CAPTIONS_PROVIDER === 'storage'
+        ? {
+            bucket: e.S3_BUCKET!,
+            region: e.S3_REGION,
+            endpoint: e.S3_ENDPOINT,
+            forcePathStyle: e.S3_FORCE_PATH_STYLE === 'true',
+            credentials:
+              e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY
+                ? { accessKeyId: e.S3_ACCESS_KEY_ID, secretAccessKey: e.S3_SECRET_ACCESS_KEY }
+                : undefined,
+          }
+        : undefined,
   };
 }

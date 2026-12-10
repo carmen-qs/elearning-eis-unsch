@@ -7,6 +7,10 @@ export class ConfigError extends Error {
   }
 }
 
+/** Spec 015: tope de un video (2 GB y 60 min). */
+export const MAX_VIDEO_BYTES = 2_147_483_648;
+export const MAX_VIDEO_SECONDS = 3_600;
+
 /** SC-004: ninguna entrada de la caché del origen puede vivir más de 5 min. */
 export const MAX_CACHE_TTL_SECONDS = 300;
 
@@ -45,10 +49,25 @@ const schema = z
     INTERNAL_API_TOKEN: optionalString,
     ENROLLMENT_CHECKER: choice(['redis', 'fake', 'projected'], 'redis'),
     ALLOW_FAKE_ENROLLMENTS: choice(['true', 'false'], 'false'),
+    // Spec 015: `s3` = subida directa a S3/MinIO; `stream` = opción Cloudflare Stream (asignar UID).
+    VIDEO_STORAGE: choice(['s3', 'stream'], 'stream'),
+    S3_BUCKET: optionalString,
+    S3_REGION: z.preprocess(emptyToUndefined, z.string().default('us-east-1')),
+    S3_ENDPOINT: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    S3_FORCE_PATH_STYLE: choice(['true', 'false'], 'false'),
+    S3_ACCESS_KEY_ID: optionalString,
+    S3_SECRET_ACCESS_KEY: optionalString,
+    VIDEO_MAX_BYTES: int(MAX_VIDEO_BYTES, MAX_VIDEO_BYTES),
+    VIDEO_MAX_SECONDS: int(MAX_VIDEO_SECONDS, MAX_VIDEO_SECONDS),
   })
   .superRefine((e, ctx) => {
     const need = (key: string) =>
       ctx.addIssue({ code: 'custom', path: [key], message: 'Variable obligatoria' });
+    if (e.VIDEO_STORAGE === 's3' && !e.S3_BUCKET) need('S3_BUCKET');
+    if (!e.S3_ACCESS_KEY_ID !== !e.S3_SECRET_ACCESS_KEY) {
+      need(e.S3_ACCESS_KEY_ID ? 'S3_SECRET_ACCESS_KEY' : 'S3_ACCESS_KEY_ID');
+    }
     if (e.NODE_ENV === 'production') {
       // Las URLs de purga no pueden apuntar a localhost en producción.
       if (!e.PUBLIC_BASE_URL) need('PUBLIC_BASE_URL');
@@ -76,6 +95,26 @@ export interface Config {
   /** Token de servicio a servicio del endpoint interno; sin él el endpoint responde 404. */
   internalApiToken: string | undefined;
   enrollmentChecker: 'redis' | 'fake' | 'projected';
+  video: VideoConfig;
+}
+
+/** Almacenamiento compatible con S3. En la nube sin endpoint ni llaves (rol de la tarea). */
+export interface S3Config {
+  bucket: string;
+  region: string;
+  /** Endpoint con el que opera el servicio (MinIO: `http://minio:9000`). */
+  endpoint: string | undefined;
+  /** Endpoint que abre el navegador en las URLs prefirmadas (la firma incluye el host). */
+  publicEndpoint: string | undefined;
+  forcePathStyle: boolean;
+  credentials: { accessKeyId: string; secretAccessKey: string } | undefined;
+}
+
+export interface VideoConfig {
+  storage: 's3' | 'stream';
+  s3: S3Config | undefined;
+  maxBytes: number;
+  maxSeconds: number;
 }
 
 /** Valida las variables de entorno. Los mensajes de error nunca incluyen valores. */
@@ -101,6 +140,25 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cdn: { purger: e.CDN_PURGER, mode: e.CDN_PURGE_MODE },
     internalApiToken: e.INTERNAL_API_TOKEN,
     enrollmentChecker: e.ENROLLMENT_CHECKER,
+    video: {
+      storage: e.VIDEO_STORAGE,
+      s3:
+        e.VIDEO_STORAGE === 's3'
+          ? {
+              bucket: e.S3_BUCKET!,
+              region: e.S3_REGION,
+              endpoint: e.S3_ENDPOINT,
+              publicEndpoint: e.S3_PUBLIC_ENDPOINT,
+              forcePathStyle: e.S3_FORCE_PATH_STYLE === 'true',
+              credentials:
+                e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY
+                  ? { accessKeyId: e.S3_ACCESS_KEY_ID, secretAccessKey: e.S3_SECRET_ACCESS_KEY }
+                  : undefined,
+            }
+          : undefined,
+      maxBytes: e.VIDEO_MAX_BYTES,
+      maxSeconds: e.VIDEO_MAX_SECONDS,
+    },
   };
 }
 

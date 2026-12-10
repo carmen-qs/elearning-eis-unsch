@@ -28,7 +28,10 @@ paths:
   /playback/courses/{courseId}/lessons/{lessonId}:
     post:
       tags: [Reproducción]
-      summary: URL firmada de 1 hora para reproducir una clase (solo inscritos)
+      summary: URL firmada de 15 minutos para reproducir una clase
+      description: >-
+        Alumnos inscritos, la docente dueña del curso o la Dirección (spec 015). El reproductor pide otra URL antes de
+        `expiresAt` sin cortar la reproducción.
       operationId: playLesson
       security: [{ bearerAuth: [] }]
       parameters:
@@ -45,7 +48,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: La clase aún no tiene video (`VIDEO_NOT_AVAILABLE`)
+          description: >-
+            La clase aún no tiene video (`VIDEO_NOT_AVAILABLE`) o su video se está procesando (`VIDEO_PROCESSING`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -89,6 +93,29 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /progress/courses/{courseId}/lessons/{lessonId}/complete:
+    post:
+      tags: [Progreso]
+      summary: Marca como vista una clase sin video (spec 015)
+      description: Solo inscritos. Emite los mismos eventos que completar por latidos.
+      operationId: completeLessonWithoutVideo
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+        - { $ref: '#/components/parameters/LessonId' }
+      responses:
+        '204': { description: Clase completada }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: La clase tiene video; se completa viéndolo (`LESSON_HAS_VIDEO`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /teacher/courses/{courseId}/stats:
@@ -240,11 +267,24 @@ components:
               started: { type: integer }
     Playback:
       type: object
-      required: [lessonId, url, embedUrl, expiresAt, resumePositionSeconds, completed]
+      required: [lessonId, kind, url, captionsUrl, expiresAt, resumePositionSeconds, completed]
       properties:
         lessonId: { type: string, format: uuid }
-        url: { type: string, format: uri, description: Manifiesto HLS firmado }
-        embedUrl: { type: string, format: uri, description: Reproductor incrustable firmado }
+        kind:
+          type: string
+          enum: [file, stream]
+          description: '`file`: MP4/WebM firmado (S3/CloudFront/MinIO); `stream`: HLS de Cloudflare (opción)'
+        url: { type: string, format: uri, description: Video firmado (archivo o manifiesto HLS) }
+        embedUrl:
+          {
+            type: string,
+            format: uri,
+            description: Reproductor incrustable firmado (solo `stream`),
+          }
+        captionsUrl:
+          type: [string, 'null']
+          format: uri
+          description: Subtítulos WebVTT firmados con la misma vigencia (null si no hay)
         expiresAt: { type: string, format: date-time }
         resumePositionSeconds: { type: integer, minimum: 0 }
         completed: { type: boolean }

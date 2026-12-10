@@ -33,8 +33,13 @@ Cada servicio solo toca su esquema (constitución VI). Las restricciones de esta
 
 Índices: `(lesson_id, status)`, `(status, lease_until)`, `(status, upload_expires_at)`.
 
-Al borrar una clase (reemplazo del temario) o un curso, antes del `CASCADE` se emite `lesson.video.removed` y se
-borran sus objetos (vigente y pendientes) para no dejar archivos cobrando almacenamiento.
+Al borrar una clase (reemplazo del temario) o un curso, un trigger de `lessons` emite `lesson.video.removed` al
+outbox (si tenía video) y el `CASCADE` borra sus filas de `lesson_videos`; un trigger de esa tabla deja cada id en
+`catalog.video_deletions`, así ningún archivo queda cobrando almacenamiento aunque la transacción no hable con S3.
+
+`catalog.video_deletions` (`video_id char(32)` PK, `requested_at`, `attempts`): objetos `videos/{id}/…` por borrar
+(incluye abortar multipart pendientes). La vacía el trabajo de limpieza. También se encolan los videos `rejected`,
+`cancelled`, `expired` y el vigente reemplazado (se borra su fila `ready`).
 
 **Reglas**:
 

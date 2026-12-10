@@ -11,13 +11,13 @@ datasource db {
 }
 
 model LessonTranscript {
-  lessonId   String   @id @map("lesson_id") @db.Uuid
-  courseId   String   @map("course_id") @db.Uuid
-  sourceHash String   @map("source_hash") @db.Char(64)
-  chunkCount Int      @map("chunk_count")
-  ingestedAt DateTime @map("ingested_at") @db.Timestamptz(6)
+  lessonId       String   @id @map("lesson_id") @db.Uuid
+  courseId       String   @map("course_id") @db.Uuid
+  sourceHash     String   @map("source_hash") @db.Char(64)
+  chunkCount     Int      @map("chunk_count")
+  ingestedAt     DateTime @map("ingested_at") @db.Timestamptz(6)
   /// Modelo con el que se calcularon los fragmentos; NULL en filas anteriores (fuerza la re-ingesta).
-  embeddingModel String? @map("embedding_model") @db.VarChar(100)
+  embeddingModel String?  @map("embedding_model") @db.VarChar(100)
 
   @@map("lesson_transcripts")
   @@schema("ai")
@@ -48,5 +48,32 @@ model Enrollment {
 
   @@id([userId, courseId])
   @@map("enrollments")
+  @@schema("ai")
+}
+
+enum CaptionsStatus {
+  pending
+  running
+  ready
+  failed
+
+  @@schema("ai")
+}
+
+/// Spec 015 (data-model.md §3.1): estado de los subtítulos automáticos del video vigente de cada clase.
+model LessonCaptions {
+  lessonId        String         @id @map("lesson_id") @db.Uuid
+  courseId        String         @map("course_id") @db.Uuid
+  videoId         String         @map("video_id") @db.Char(32)
+  status          CaptionsStatus @default(pending)
+  attempts        Int            @default(0)
+  nextAttemptAt   DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil      DateTime?      @map("lease_until") @db.Timestamptz(6)
+  durationSeconds Decimal        @map("duration_seconds") @db.Decimal(8, 2)
+  lastError       String?        @map("last_error") @db.VarChar(200)
+  updatedAt       DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextAttemptAt])
+  @@map("lesson_captions")
   @@schema("ai")
 }

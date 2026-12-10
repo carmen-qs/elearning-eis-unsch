@@ -78,8 +78,10 @@ paths:
   /ai/webhooks/stream:
     post:
       tags: [Ingesta]
-      summary: Aviso de Cloudflare Stream (video listo); ingiere la transcripción
-      description: Autenticado con la cabecera `Webhook-Signature` (`time=…,sig1=…`, HMAC-SHA256). Sin JWT.
+      summary: Aviso de Cloudflare Stream (video listo); ingiere la transcripción (opción Stream)
+      description: >-
+        Autenticado con la cabecera `Webhook-Signature` (`time=…,sig1=…`, HMAC-SHA256). Sin JWT. Solo existe con
+        `CAPTIONS_PROVIDER=cloudflare`; con `storage` (spec 015) responde 404.
       operationId: streamWebhook
       requestBody:
         required: true
@@ -93,6 +95,57 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IngestResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /teacher/courses/{courseId}/lessons/{lessonId}/captions:
+    get:
+      tags: [Subtítulos]
+      summary: Estado de los subtítulos automáticos de una clase (spec 015)
+      operationId: getLessonCaptions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaptionsStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: La clase no tiene subtítulos en proceso (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /teacher/courses/{courseId}/lessons/{lessonId}/captions/retry:
+    post:
+      tags: [Subtítulos]
+      summary: Reintenta los subtítulos de una clase que fallaron
+      operationId: retryLessonCaptions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Vuelve a `pending` con los intentos en cero
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaptionsStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Sin subtítulos para la clase (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Solo se reintenta lo que falló (`INVALID_STATE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /internal/ingest:
     post:
@@ -194,6 +247,15 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    CaptionsStatus:
+      type: object
+      required: [lessonId, status, attempts, nextAttemptAt, lastError]
+      properties:
+        lessonId: { type: string, format: uuid }
+        status: { type: string, enum: [pending, running, ready, failed] }
+        attempts: { type: integer, minimum: 0, maximum: 6 }
+        nextAttemptAt: { type: [string, 'null'], format: date-time }
+        lastError: { type: [string, 'null'], maxLength: 200 }
     Error:
       type: object
       required: [error]

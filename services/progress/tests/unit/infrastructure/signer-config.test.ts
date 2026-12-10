@@ -74,7 +74,7 @@ describe('loadConfig', () => {
     expect(c).toMatchObject({
       port: 3004,
       videoSigner: 'fake',
-      playbackTtlSeconds: 3600,
+      playbackTtlSeconds: 900,
       flushIntervalMs: 30_000,
       catalogBaseUrl: 'http://c:3002',
     });
@@ -99,5 +99,51 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ ...base, NODE_ENV: 'production', ALLOW_FAKE_VIDEO: 'true' }).videoSigner,
     ).toBe('fake');
+  });
+  it('cloudfront exige dominio, id del par y llave privada (spec 015)', () => {
+    expect(() => loadConfig({ ...base, VIDEO_SIGNER: 'cloudfront' })).toThrow(
+      /CLOUDFRONT_DOMAIN.*CLOUDFRONT_KEY_PAIR_ID.*CLOUDFRONT_PRIVATE_KEY/,
+    );
+    const c = loadConfig({
+      ...base,
+      VIDEO_SIGNER: 'cloudfront',
+      CLOUDFRONT_DOMAIN: 'd111.cloudfront.net',
+      CLOUDFRONT_KEY_PAIR_ID: 'K2ABC',
+      CLOUDFRONT_PRIVATE_KEY: 'pem-secreto',
+    });
+    expect(c.videoSigner).toBe('cloudfront');
+    expect(c.cloudfront).toEqual({
+      domain: 'd111.cloudfront.net',
+      keyPairId: 'K2ABC',
+      privateKey: 'pem-secreto',
+    });
+  });
+  it('s3 (MinIO) exige bucket y llaves en pareja; el error no revela valores', () => {
+    expect(() => loadConfig({ ...base, VIDEO_SIGNER: 's3' })).toThrow(/S3_BUCKET/);
+    const env = {
+      ...base,
+      VIDEO_SIGNER: 's3',
+      S3_BUCKET: 'eis-videos',
+      S3_ENDPOINT: 'http://minio:9000',
+      S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
+      S3_FORCE_PATH_STYLE: 'true',
+      S3_ACCESS_KEY_ID: 'clave',
+      S3_SECRET_ACCESS_KEY: 'secreto-s3',
+    };
+    expect(loadConfig(env).s3).toEqual({
+      bucket: 'eis-videos',
+      region: 'us-east-1',
+      endpoint: 'http://minio:9000',
+      publicEndpoint: 'http://localhost:9000',
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'clave', secretAccessKey: 'secreto-s3' },
+    });
+    expect(() => loadConfig({ ...env, S3_ACCESS_KEY_ID: '' })).toThrow(/S3_ACCESS_KEY_ID/);
+    expect(() => loadConfig({ ...env, S3_ACCESS_KEY_ID: '' })).not.toThrow(/secreto-s3/);
+  });
+  it('la vigencia del enlace no puede pasar de 1 h', () => {
+    expect(() => loadConfig({ ...base, PLAYBACK_TTL_SECONDS: '7200' })).toThrow(
+      /PLAYBACK_TTL_SECONDS/,
+    );
   });
 });
