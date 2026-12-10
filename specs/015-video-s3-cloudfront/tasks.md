@@ -168,10 +168,20 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 **Independent Test**: `e2e/sistema/video.spec.ts` en verde contra la pila local.
 
-- [ ] T056 [US4] e2e de sistema `apps/web/e2e/sistema/video.spec.ts` + proyecto `sistema` en `apps/web/playwright.config.ts` (no corre en el e2e hermético): docente sube MP4 generado → `listo` → alumno reproduce → subtítulos `listo` (transcriptor falso) → pregunta al asistente con cita → GET sin firma a MinIO → 403
-- [ ] T057 [US4] Configurar `.env` local de ejemplo en `.env.example` (`VIDEO_SIGNER=s3`, `CAPTIONS_PROVIDER=storage`, `TRANSCRIBER=fake`) y documentar en `services/*/README.md`
-- [ ] T058 [US4] Añadir MinIO como servicio del job de integración en `.github/workflows/ci.yml` (contenedor con versión fija, bucket creado en el paso previo)
+- [x] T056 [US4] e2e de sistema `apps/web/e2e/sistema/video.spec.ts` + proyecto `sistema` en `apps/web/playwright.config.ts` (no corre en el e2e hermético): docente sube MP4 generado → `listo` → alumno reproduce → subtítulos `listo` (transcriptor falso) → pregunta al asistente con cita → GET sin firma a MinIO → 403
+- [x] T057 [US4] Configurar `.env` local de ejemplo en `.env.example` (`VIDEO_SIGNER=s3`, `CAPTIONS_PROVIDER=storage`, `TRANSCRIBER=fake`) y documentar en `services/*/README.md`
+- [x] T058 [US4] Añadir MinIO como servicio del job de integración en `.github/workflows/ci.yml` (contenedor con versión fija, bucket creado en el paso previo) — **no hace falta**: las pruebas de integración que usan MinIO
+  (`catalog`, `progress`, `ai-assistant`) levantan su propio contenedor `bitnamilegacy/minio:2025.4.22` con
+  Testcontainers, igual que Postgres y Redis; el job de CI ya corre `test:integration` con Docker.
 - [ ] T059 [US4] Reconstruir **en secuencia** las imágenes de catalog, progress, ai-assistant y web (`.local-evidencias/dc.sh up -d --build <svc>`), ejecutar el e2e de sistema y commit `test(web): end-to-end upload, playback and assistant flow on local MinIO`
+
+> Nota (US4, 2026-12-10): la e2e de sistema pasó (27 s) contra la pila local con imágenes nuevas de catalog, progress y
+> web y `LLM_PROVIDER=fake`. Encontró dos errores, ya corregidos con pruebas: (1) progress guardaba el temario 5 min y
+> el alumno veía «sin video» tras quedar listo → si la clase no tiene video se relee el temario (máx. 1 vez cada 10 s
+> por curso); (2) los 30 `lesson.video.removed` de la migración demo traen UIDs de Stream y ai-assistant reintentaba sin
+> fin, frenando el lote → no se toca el almacén con ids que no son de 32 hex, cada mensaje falla por separado y el
+> grupo se recrea tras `NOGROUP`. **Pendiente**: reconstruir la imagen de ai-assistant con esa corrección (Docker
+> Desktop falló con `error getting credentials` en WSL) y confirmar que quedan 0 mensajes pendientes en el grupo.
 
 ---
 

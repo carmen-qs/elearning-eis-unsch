@@ -27,7 +27,8 @@ Webhook de Cloudflare Stream `POST /ai/webhooks/stream` (firma `Webhook-Signatur
 | ------------------- | --------------------------------------------------------------------------------------------- | ------ |
 | `EmbeddingProvider` | `EMBEDDING_PROVIDER=local` (Transformers.js, `multilingual-e5-small`)                         | `fake` |
 | `LlmProvider`       | `LLM_PROVIDER=openai` (API compatible con OpenAI: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`) | `fake` |
-| `CaptionsClient`    | `CAPTIONS_PROVIDER=cloudflare`                                                                | `fake` |
+| `CaptionsClient`    | `CAPTIONS_PROVIDER=storage` (spec 015: VTT junto al video en S3/MinIO) o `cloudflare`         | `fake` |
+| `Transcriber`       | `TRANSCRIBER=groq` (Whisper; `GROQ_API_KEY`)                                                  | `fake` |
 
 Las llaves solo van en tu `.env` local. El modelo de embeddings se descarga la primera vez (≈ 120 MB) en
 `EMBEDDING_CACHE_DIR`. La imagen usa `node:22-slim` (glibc) porque `onnxruntime-node` no funciona en Alpine.

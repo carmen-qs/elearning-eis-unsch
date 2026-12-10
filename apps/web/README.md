@@ -60,3 +60,18 @@ pnpm --filter @eis/web e2e                # E2E + axe, escritorio y 360 px, cont
 ```
 
 El E2E de esta spec es hermético (`e2e/fake-gateway.mjs`); los flujos con el sistema completo son de la spec 009.
+
+### E2E de sistema con video (spec 015)
+
+`e2e/sistema/video.spec.ts` recorre subir → procesar → reproducir → subtítulos → preguntar al asistente contra la pila
+local real (MinIO y transcriptor falso, sin servicios externos) y comprueba que MinIO rechaza el video sin firma. No
+corre con `pnpm e2e` ni en CI:
+
+```bash
+pnpm infra:apps:up                         # con VIDEO_SIGNER=s3, CAPTIONS_PROVIDER=storage, TRANSCRIBER=fake
+pnpm --filter @eis/web e2e:sistema         # SISTEMA_URL (predeterminado http://localhost:8080)
+```
+
+Necesita, como variables de entorno (sin valores en el repositorio): `SISTEMA_DOCENTE_EMAIL`,
+`SISTEMA_DOCENTE_PASSWORD`, `SISTEMA_ALUMNO_EMAIL`, `SISTEMA_ALUMNO_PASSWORD`, `SISTEMA_CURSO_ID`, `SISTEMA_CURSO_SLUG`
+y `SISTEMA_CLASE_ID` (un curso publicado de la docente con el alumno inscrito). Sin ellas, la prueba se omite.
