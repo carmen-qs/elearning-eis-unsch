@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { requireRole, type AuthContext } from '@eis/shared';
 import type { z } from 'zod';
 import type { CourseProgressUseCase } from '../../application/use-cases/course-progress.js';
+import type { CompleteLessonUseCase } from '../../application/use-cases/complete-lesson.js';
 import type { HeartbeatUseCase } from '../../application/use-cases/heartbeat.js';
 import type { PlaybackUseCase } from '../../application/use-cases/playback.js';
 import { validate, validated } from '../middleware/validate.js';
@@ -16,6 +17,7 @@ import type {
 export interface ProgressRouteDeps {
   playback: PlaybackUseCase;
   heartbeat: HeartbeatUseCase;
+  complete: CompleteLessonUseCase;
   course: CourseProgressUseCase;
   stats: TeacherCourseStatsUseCase;
   top: TopCoursesUseCase;
@@ -52,6 +54,22 @@ export function progressRoutes(deps: ProgressRouteDeps, guard: RequestHandler): 
             ...p,
           }),
         );
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Spec 015 (FR-027): marcar vista una clase sin video.
+  r.post(
+    '/progress/courses/:courseId/lessons/:lessonId/complete',
+    ...student,
+    validate({ params: playbackParams }),
+    async (_req, res, next) => {
+      try {
+        const p = validated(res, 'params', playbackParams);
+        await deps.complete.execute({ userId: userOf(res), ...p });
+        res.status(204).end();
       } catch (err) {
         next(err);
       }

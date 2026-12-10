@@ -4,6 +4,7 @@ import { DomainError } from '../../../src/domain/errors.js';
 import { CourseProgressUseCase } from '../../../src/application/use-cases/course-progress.js';
 import { FlushProgressUseCase } from '../../../src/application/use-cases/flush-progress.js';
 import { HeartbeatUseCase } from '../../../src/application/use-cases/heartbeat.js';
+import { CompleteLessonUseCase } from '../../../src/application/use-cases/complete-lesson.js';
 import { PlaybackUseCase } from '../../../src/application/use-cases/playback.js';
 import { FakeVideoSigner } from '../../../src/infrastructure/video/fake-signer.js';
 import {
@@ -42,6 +43,7 @@ function setup() {
     clock,
   });
   const heartbeat = new HeartbeatUseCase({ access, outlines, heartbeats, clock });
+  const complete = new CompleteLessonUseCase({ access, outlines, heartbeats, clock });
   const progress = new CourseProgressUseCase({ outlines, reader: store, heartbeats, clock });
   const flush = new FlushProgressUseCase({
     uow: store,
@@ -66,6 +68,7 @@ function setup() {
     course,
     playback,
     heartbeat,
+    complete,
     progress,
     flush,
     beat,
@@ -198,6 +201,31 @@ describe('PlaybackUseCase', () => {
     s.outlines.down = false;
     s.access.down = true;
     expect(await code(play())).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('CompleteLessonUseCase (spec 015, FR-027)', () => {
+  it('una clase sin video se marca vista como si se hubiera visto entera; cuenta para terminar el curso', async () => {
+    const s = setup();
+    for (const l of s.course.lessons) l.videoUid = null;
+    for (const l of s.course.lessons.slice(0, 3)) {
+      await s.complete.execute({ userId: USER, courseId: s.course.courseId, lessonId: l.id });
+    }
+    expect(s.heartbeats.recorded.at(-1)).toMatchObject({ positionSeconds: 600, completed: true });
+    expect(await s.flush.execute()).toEqual({ flushed: 3, completions: 1 }); // 75 %: emite course.completed
+  });
+  it('con video (o procesándose): LESSON_HAS_VIDEO; sin acceso: NO_ACCESS; otra clase: NOT_FOUND', async () => {
+    const s = setup();
+    const run = (lessonId: string, userId = USER) =>
+      s.complete.execute({ userId, courseId: s.course.courseId, lessonId });
+    expect(await code(run(s.course.lessons[0]!.id))).toBe('LESSON_HAS_VIDEO');
+    s.course.lessons[1]!.videoUid = null;
+    s.course.lessons[1]!.videoPending = true;
+    expect(await code(run(s.course.lessons[1]!.id))).toBe('LESSON_HAS_VIDEO');
+    s.course.lessons[2]!.videoUid = null;
+    expect(await code(run(s.course.lessons[2]!.id, randomUUID()))).toBe('NO_ACCESS');
+    expect(await code(run(randomUUID()))).toBe('NOT_FOUND');
+    expect(s.heartbeats.recorded).toEqual([]);
   });
 });
 

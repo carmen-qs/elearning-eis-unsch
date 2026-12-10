@@ -296,6 +296,7 @@ const server = createServer(async (req, res) => {
     state.certificate = false;
     state.pendingPolls = 0;
     state.playback = { ttlSeconds: 900, calls: 0, video: {} };
+    state.manualCompletions = [];
     state.failures = 0;
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
@@ -322,6 +323,7 @@ const server = createServer(async (req, res) => {
     return json(res, 200, {
       statuses: state.admin.managed.map((c) => `${c.title}:${c.status}`),
       reviewPlaybackCalls: state.playback.reviewCalls ?? 0,
+      manualCompletions: state.manualCompletions ?? [],
       roleChanges: state.admin.roleChanges,
       hidden: [...state.admin.hiddenReviews],
     });
@@ -355,6 +357,9 @@ const server = createServer(async (req, res) => {
     const a = state.admin;
     a.videos ??= {};
     const find = (id) => a.managed.find((c) => c.id === id);
+    // Spec 015 (FR-028): clases sin video listo
+    const withoutVideo = (c) =>
+      c.sections.flatMap((x) => x.lessons).filter((l) => !a.videos[l.id]?.video).length;
     const summary = (c) => ({
       id: c.id,
       slug: c.slug,
@@ -518,7 +523,7 @@ const server = createServer(async (req, res) => {
         c.status = 'draft';
         a.submissions = a.submissions.filter((x) => x[0] !== c.id);
       }
-      return json(res, 200, c);
+      return json(res, 200, { ...c, lessonsWithoutVideo: withoutVideo(c) });
     }
     m = /^\/api\/progress\/teacher\/courses\/([^/]+)\/stats$/.exec(path);
     if (m)
@@ -546,13 +551,19 @@ const server = createServer(async (req, res) => {
           courseId,
           courseTitle: find(courseId).title,
           teacherName: 'Dra. Rosa Quispe',
+          lessonsWithoutVideo: withoutVideo(find(courseId)),
           kind: 'initial',
           status: 'pending',
           submittedAt,
         })),
       });
     m = /^\/api\/catalog\/director\/courses\/([^/]+)$/.exec(path);
-    if (m) return json(res, 200, { ...find(m[1]), teacher: { name: 'Dra. Rosa Quispe' } });
+    if (m)
+      return json(res, 200, {
+        ...find(m[1]),
+        teacher: { name: 'Dra. Rosa Quispe' },
+        lessonsWithoutVideo: withoutVideo(find(m[1])),
+      });
     m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/(approve|reject)$/.exec(path);
     if (m) {
       const sub = a.submissions.find((x) => x[1] === m[1]);
@@ -971,6 +982,24 @@ const server = createServer(async (req, res) => {
         resumePositionSeconds: completed ? 0 : pos,
         completed,
       });
+    }
+    // Spec 015 (FR-027): marcar vista una clase sin video
+    const mark = /^\/progress\/courses\/([^/]+)\/lessons\/([^/]+)\/complete$/.exec(rest);
+    if (mark && req.method === 'POST') {
+      if (roleOf() !== 'student')
+        return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+      if (!state.enrollments.some((e) => e.courseId === mark[1]))
+        return err(
+          res,
+          403,
+          'NO_ACCESS',
+          'No tienes acceso a este curso. Inscríbete o renueva tu acceso para ver las clases.',
+        );
+      if ((state.playback.video[mark[2]] ?? 'ready') !== 'none')
+        return err(res, 409, 'LESSON_HAS_VIDEO', 'Esta clase tiene video: se completa al verla');
+      state.positions.set(mark[2], lessonDurations[mark[2]] ?? 600);
+      state.manualCompletions = [...(state.manualCompletions ?? []), mark[2]];
+      return void res.writeHead(204).end();
     }
     if (rest === '/progress/heartbeat' && req.method === 'POST') {
       state.heartbeats.push({ lessonId: body.lessonId, positionSeconds: body.positionSeconds });

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { Playback } from '@/lib/purchase';
@@ -28,6 +28,7 @@ export function LessonPlayer({
   videoRef: externalRef,
   onPlayback,
   noAccessHref,
+  noVideoAction,
 }: {
   courseId: string;
   lessonId: string;
@@ -36,6 +37,8 @@ export function LessonPlayer({
   onPlayback?: (p: LoadedPlayback | null) => void;
   /** Enlace «Ver cómo obtener acceso» cuando el servidor responde `NO_ACCESS`. */
   noAccessHref?: string;
+  /** Acción bajo el aviso «sin video» (p. ej. «Marcar como vista», spec 015 FR-027); recibe el código del servidor. */
+  noVideoAction?: (code: string) => ReactNode;
 }) {
   const { authedApi } = useAuth();
   const ownRef = useRef<HTMLVideoElement>(null);
@@ -44,6 +47,7 @@ export function LessonPlayer({
   const [playback, setPlayback] = useState<LoadedPlayback | null>(null);
   const [playError, setPlayError] = useState<{
     message: string;
+    code: string;
     noAccess: boolean;
     noVideo: boolean;
   } | null>(null);
@@ -72,10 +76,16 @@ export function LessonPlayer({
           err instanceof ApiError
             ? {
                 message: err.message,
+                code: err.code,
                 noAccess: err.code === 'NO_ACCESS',
                 noVideo: NO_VIDEO.has(err.code),
               }
-            : { message: 'No pudimos preparar la clase.', noAccess: false, noVideo: false },
+            : {
+                message: 'No pudimos preparar la clase.',
+                code: '',
+                noAccess: false,
+                noVideo: false,
+              },
         );
       },
     );
@@ -142,6 +152,7 @@ export function LessonPlayer({
     return (
       <Alert kind="info">
         <p>{playError.message}</p>
+        {noVideoAction?.(playError.code)}
       </Alert>
     );
   }

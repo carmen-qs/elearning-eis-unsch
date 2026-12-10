@@ -39,6 +39,8 @@ interface Managed extends ManagedSummary {
   durationSeconds: number;
   sections: Section[];
   pendingChange: { submissionId: string; submittedAt: string } | null;
+  /** Spec 015 (FR-028) */
+  lessonsWithoutVideo?: number;
   lastChangeDecision: { status: string; reason: string | null } | null;
 }
 
@@ -600,7 +602,15 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         method: 'POST',
       });
       apply(next);
-      setNotice({ kind: 'ok', text: okText });
+      // Spec 015 (FR-028): avisa, no impide el envío
+      const missing = path === 'submit' ? (next.lessonsWithoutVideo ?? 0) : 0;
+      setNotice({
+        kind: 'ok',
+        text:
+          missing > 0
+            ? `${okText} Aviso: ${missing === 1 ? '1 clase no tiene' : `${missing} clases no tienen`} video listo.`
+            : okText,
+      });
     });
 
   const updateSection = (i: number, patch: Partial<SectionDraft>) =>

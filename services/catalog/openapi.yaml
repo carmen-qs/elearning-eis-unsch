@@ -1436,6 +1436,10 @@ components:
             sections:
               type: array
               items: { $ref: '#/components/schemas/Section' }
+            lessonsWithoutVideo:
+              type: integer
+              minimum: 0
+              description: Clases sin video listo (spec 015, FR-028); avisa, no impide el envío
             lastChangeDecision:
               oneOf:
                 - { $ref: '#/components/schemas/ChangeDecision' }
@@ -1469,3 +1473,7 @@ components:
         decidedBy: { type: [string, 'null'], format: uuid }
         decidedAt: { type: [string, 'null'], format: date-time }
         reason: { type: [string, 'null'] }
+        lessonsWithoutVideo:
+          type: integer
+          minimum: 0
+          description: Clases sin video listo del curso (spec 015, FR-028); solo en la bandeja de la Dirección

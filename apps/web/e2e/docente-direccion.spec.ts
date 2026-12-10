@@ -82,6 +82,8 @@ test('Dirección: autoriza y rechaza con motivo', async ({ page }) => {
   await expect(
     page.getByRole('region', { name: 'Clases de Redes para principiantes' }),
   ).toContainText('Capas · Modelo OSI');
+  // Spec 015 (FR-028): número de clases sin video listo
+  await expect(page.getByText('Sin video:')).toBeVisible();
   // Spec 015 (FR-030): la Dirección ve el video de una clase antes de autorizar (URL firmada y subtítulos)
   await page.getByRole('button', { name: 'Ver video de «Modelo OSI»' }).click();
   const player = page.getByTestId('player');

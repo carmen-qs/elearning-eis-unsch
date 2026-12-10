@@ -268,6 +268,8 @@ interface DirectorCourse {
   teacher: { name: string };
   sections: Array<{ id: string; title: string; lessons: Array<{ id: string; title: string }> }>;
   pendingChange: { proposed: { modality: string; priceCents: number | null } } | null;
+  /** Spec 015 (FR-028) */
+  lessonsWithoutVideo?: number;
 }
 
 /**
@@ -381,6 +383,12 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
               <p>
                 <strong>Temario:</strong> {course.sections.length} secciones,{' '}
                 {course.sections.reduce((n, x) => n + x.lessons.length, 0)} clases
+                {course.lessonsWithoutVideo ? (
+                  <>
+                    {' '}
+                    · <strong>Sin video:</strong> {course.lessonsWithoutVideo}
+                  </>
+                ) : null}
               </p>
               {course.status === 'in_review' || course.status === 'published' ? (
                 <ReviewLessons course={course} />

@@ -10,7 +10,7 @@ import type { CourseProgress } from '@/lib/purchase';
 import type { CourseDetail } from '@/lib/types';
 import { AssistantPanel } from './AssistantPanel';
 import { LessonPlayer, type LoadedPlayback } from './LessonPlayer';
-import { Alert, ProgressBar, cardClass } from './ui';
+import { Alert, Button, ProgressBar, cardClass } from './ui';
 
 const HEARTBEAT_MS = 15_000;
 
@@ -98,6 +98,38 @@ export function Learn({ slug }: { slug: string }) {
     };
   }, [heartbeat, playback]);
 
+  // Spec 015 (FR-027): una clase sin video se marca vista a mano para no bloquear el avance ni el certificado.
+  const [markError, setMarkError] = useState('');
+  const markSeen = useCallback(
+    async (id: string) => {
+      if (!courseId) return;
+      setMarkError('');
+      try {
+        await authedApi(`/api/progress/progress/courses/${courseId}/lessons/${id}/complete`, {
+          method: 'POST',
+        });
+        const progress = await loadProgress(courseId);
+        setData((d) =>
+          d && progress
+            ? {
+                ...d,
+                // el volcado tarda unos segundos: la clase se muestra marcada al momento
+                progress: {
+                  ...progress,
+                  lessons: progress.lessons.map((l) =>
+                    l.lessonId === id ? { ...l, completed: true } : l,
+                  ),
+                },
+              }
+            : d,
+        );
+      } catch (err) {
+        setMarkError(err instanceof ApiError ? err.message : 'No pudimos marcar la clase.');
+      }
+    },
+    [authedApi, courseId, loadProgress],
+  );
+
   const seek = useCallback((seconds: number) => {
     const video = videoRef.current;
     if (!video) return;
@@ -159,6 +191,20 @@ export function Learn({ slug }: { slug: string }) {
               videoRef={videoRef}
               onPlayback={setPlayback}
               noAccessHref={`/cursos/${encodeURIComponent(slug)}`}
+              noVideoAction={(code) =>
+                code !== 'VIDEO_NOT_AVAILABLE' ? null : done.get(lesson.id) ? (
+                  <p className="mt-2 font-semibold text-success">
+                    Ya marcaste esta clase como vista.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button type="button" onClick={() => void markSeen(lesson.id)}>
+                      Marcar como vista
+                    </Button>
+                    {markError ? <span className="text-danger-ink">{markError}</span> : null}
+                  </div>
+                )
+              }
             />
           ) : null}
           {playback?.completed ? (

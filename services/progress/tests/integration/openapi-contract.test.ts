@@ -203,6 +203,16 @@ describe('todos los errores están en español', () => {
     collect(await request(h.app).get('/progress/courses/xyz').set(as(s)), 400); // VALIDATION_ERROR
     collect(await play(s, course.courseId, randomUUID()), 404); // NOT_FOUND
     collect(await play(s, noVideo.courseId, noVideo.lessons[0]!.id), 409); // VIDEO_NOT_AVAILABLE
+    const pending = h.outlines.add(1, 75, null);
+    pending.lessons[0]!.videoPending = true;
+    await enroll(s, pending.courseId);
+    collect(await play(s, pending.courseId, pending.lessons[0]!.id), 409); // VIDEO_PROCESSING
+    collect(
+      await request(h.app)
+        .post(`/progress/courses/${course.courseId}/lessons/${course.lessons[0]!.id}/complete`)
+        .set(as(s)),
+      409,
+    ); // LESSON_HAS_VIDEO
     h.outlines.down = true;
     collect(await play(s, course.courseId, course.lessons[0]!.id), 503); // SERVICE_UNAVAILABLE
     h.outlines.down = false;

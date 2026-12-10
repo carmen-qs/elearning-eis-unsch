@@ -20,6 +20,9 @@ Reproducción de clases con URL firmada y progreso del estudiante. Diseño en
 
 ## Firmante de video (puerto `VideoSigner`)
 
+- `VIDEO_SIGNER=s3` (pila local, spec 015): URL prefirmada de MinIO/S3 de 15 min para el video y sus subtítulos
+  (`S3_*`; `S3_PUBLIC_ENDPOINT` es el host que ve el navegador). Sin firma, MinIO responde 403.
+- `VIDEO_SIGNER=cloudfront` (nube): URL firmada de CloudFront (política predefinida); la llave privada se lee de SSM.
 - `VIDEO_SIGNER=fake` (predeterminado): URLs de prueba. En producción exige `ALLOW_FAKE_VIDEO=true`.
 - `VIDEO_SIGNER=cloudflare`: JWT RS256 de Cloudflare Stream firmado en local con
   `CLOUDFLARE_STREAM_CUSTOMER_CODE`, `CLOUDFLARE_STREAM_KEY_ID` y `CLOUDFLARE_STREAM_PRIVATE_KEY`

@@ -239,6 +239,34 @@ describe('POST /progress/heartbeat', () => {
     expect(await h.redis.scard('progress:dirty')).toBe(0);
   });
 
+  it('marcar vista una clase sin video (FR-027): 204, cuenta al volcar; con video 409; sin inscripción 403', async () => {
+    const course = h.outlines.add(2, 50);
+    course.lessons[0]!.videoUid = null;
+    const s = await h.student();
+    const url = (l: string) => `/progress/courses/${course.courseId}/lessons/${l}/complete`;
+    expect((await request(h.app).post(url(course.lessons[0]!.id))).status).toBe(401);
+    const noEnroll = await request(h.app).post(url(course.lessons[0]!.id)).set(as(s));
+    expect(noEnroll.status).toBe(403);
+    expect(noEnroll.body.error.code).toBe('NO_ACCESS');
+    await enroll(s, course.courseId);
+    const withVideo = await request(h.app).post(url(course.lessons[1]!.id)).set(as(s));
+    expect(withVideo.status).toBe(409);
+    expect(withVideo.body.error).toMatchObject({ code: 'LESSON_HAS_VIDEO' });
+    expect(withVideo.body.error.message).toMatch(/video/);
+    expect(
+      (
+        await request(h.app)
+          .post(url(course.lessons[0]!.id))
+          .set(as(await h.teacher()))
+      ).status,
+    ).toBe(403);
+    expect((await request(h.app).post(url(course.lessons[0]!.id)).set(as(s))).status).toBe(204);
+    expect(await h.container.deps.flush.execute()).toEqual({ flushed: 1, completions: 1 });
+    expect(await dbProgress(s.sub)).toEqual([
+      { lesson_id: course.lessons[0]!.id, position_s: 600, completed: true },
+    ]);
+  });
+
   it('el 90 % completa la clase y no se desmarca al retroceder (tras el volcado)', async () => {
     const course = h.outlines.add();
     const s = await h.student();

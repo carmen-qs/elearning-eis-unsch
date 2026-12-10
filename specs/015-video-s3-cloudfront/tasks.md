@@ -196,12 +196,19 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 **Independent Test**: tras migrar, 0 clases con IDs de prueba; marcar vista funciona solo sin video.
 
-- [ ] T066 [P] [US6] Prueba de la migración en `services/catalog/tests/integration/demo-sin-video.test.ts`: `Lesson.videoUid` con patrón `^demo[A-Za-z0-9]*x$` → NULL y un `lesson.video.removed` por clase en el outbox; idempotente; otras clases intactas (data-model.md §1.3)
-- [ ] T067 [P] [US6] Pruebas en `services/progress/tests/application/complete-lesson.test.ts` y `tests/http/complete.routes.test.ts`: sin video → completa y emite como por latidos; con video → 409 `LESSON_HAS_VIDEO`; sin inscripción → 403
-- [ ] T068 [P] [US6] Pruebas de `lessonsWithoutVideo` en `services/catalog/tests/http/submit.routes.test.ts` y en la revisión de la Dirección
-- [ ] T069 [US6] Migración `services/catalog/prisma/migrations/*_demo_sin_video/migration.sql`; caso de uso y ruta `services/progress/src/application/use-cases/complete-lesson.ts` (y volver a documentar `POST …/complete` en `services/progress/openapi.yaml`: se retiró en US2 para que el contrato reflejara solo rutas existentes); `lessonsWithoutVideo` en el envío y la revisión
-- [ ] T070 [US6] Web: botón «Marcar como vista» en clases sin video (`apps/web/src/components/Learn.tsx`), aviso al enviar (`TeacherPages.tsx`) y número en la revisión de la Dirección; quitar asignación de IDs en `.local-evidencias/seed-demo.mjs` (no versionado)
-- [ ] T071 [US6] Aplicar la migración en la base local, verificar 0 clases con IDs de prueba y commit `feat(catalog,progress,web): mark demo lessons without video and allow manual completion`
+- [x] T066 [P] [US6] Prueba de la migración en `services/catalog/tests/integration/demo-sin-video.test.ts`: `Lesson.videoUid` con patrón `^demo[A-Za-z0-9]*x$` → NULL y un `lesson.video.removed` por clase en el outbox; idempotente; otras clases intactas (data-model.md §1.3)
+- [x] T067 [P] [US6] Pruebas en `services/progress/tests/application/complete-lesson.test.ts` y `tests/http/complete.routes.test.ts`: sin video → completa y emite como por latidos; con video → 409 `LESSON_HAS_VIDEO`; sin inscripción → 403
+- [x] T068 [P] [US6] Pruebas de `lessonsWithoutVideo` en `services/catalog/tests/http/submit.routes.test.ts` y en la revisión de la Dirección
+- [x] T069 [US6] Migración `services/catalog/prisma/migrations/*_demo_sin_video/migration.sql`; caso de uso y ruta `services/progress/src/application/use-cases/complete-lesson.ts` (y volver a documentar `POST …/complete` en `services/progress/openapi.yaml`: se retiró en US2 para que el contrato reflejara solo rutas existentes); `lessonsWithoutVideo` en el envío y la revisión
+- [x] T070 [US6] Web: botón «Marcar como vista» en clases sin video (`apps/web/src/components/Learn.tsx`), aviso al enviar (`TeacherPages.tsx`) y número en la revisión de la Dirección; quitar asignación de IDs en `.local-evidencias/seed-demo.mjs` (no versionado)
+- [x] T071 [US6] Aplicar la migración en la base local, verificar 0 clases con IDs de prueba y commit `feat(catalog,progress,web): mark demo lessons without video and allow manual completion`
+
+> Nota de implementación (US6): pruebas en `services/catalog/tests/integration/{demo-sin-video,publication-flow}.test.ts`
+> y `services/progress/tests/{unit/application/use-cases,integration/progress,integration/openapi-contract}.test.ts`.
+> «Marcar como vista» registra un latido al final de la clase, así el volcado emite lo mismo que al verla (incluido
+> `course.completed`); clases con video o en proceso → 409 `LESSON_HAS_VIDEO`. `lessonsWithoutVideo` va en el
+> detalle del curso del panel (respuesta del envío), en el de la Dirección y en su bandeja. Migración aplicada en la
+> base local el 2026-12-10: 30 clases demo → 0 con IDs de prueba, 30 eventos `lesson.video.removed` en el outbox.
 
 ---
 

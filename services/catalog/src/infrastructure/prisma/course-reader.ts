@@ -71,6 +71,10 @@ export class PrismaCourseReader implements CourseReader {
       })),
       submissions: row.submissions.map(toSubmission),
       includeHistory: opts.includeHistory,
+      lessonsWithoutVideo: row.sections.reduce(
+        (n, s) => n + s.lessons.filter((l) => l.streamVideoUid === null).length,
+        0,
+      ),
     });
   }
 
@@ -138,7 +142,16 @@ export class PrismaCourseReader implements CourseReader {
       // La bandeja de la Dirección: los más antiguos primero.
       orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
       take: opts.limit + 1,
-      include: { course: { select: { title: true, teacherName: true } } },
+      include: {
+        course: {
+          select: {
+            title: true,
+            teacherName: true,
+            // Spec 015 (FR-028): clases sin video listo
+            _count: { select: { lessons: { where: { streamVideoUid: null } } } },
+          },
+        },
+      },
     });
     const page = rows.slice(0, opts.limit);
     const last = page[page.length - 1];
@@ -147,6 +160,7 @@ export class PrismaCourseReader implements CourseReader {
         submissionToDto(toSubmission(s), {
           courseTitle: s.course.title,
           teacherName: s.course.teacherName,
+          lessonsWithoutVideo: s.course._count.lessons,
         }),
       ),
       nextCursor:
