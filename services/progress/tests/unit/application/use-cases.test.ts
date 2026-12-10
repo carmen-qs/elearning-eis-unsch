@@ -80,11 +80,14 @@ describe('PlaybackUseCase', () => {
   const play = (lesson = 0, user = USER, courseId = s.course.courseId) =>
     s.playback.execute({ userId: user, courseId, lessonId: s.course.lessons[lesson]!.id });
 
-  it('devuelve una URL firmada de 1 h y la posición de retoma', async () => {
+  it('devuelve una URL firmada de 15 min, subtítulos y la posición de retoma', async () => {
     const first = await play();
     expect(first.resumePositionSeconds).toBe(0);
-    expect(new Date(first.expiresAt).getTime() - s.clock.now().getTime()).toBe(3_600_000);
+    expect(new Date(first.expiresAt).getTime() - s.clock.now().getTime()).toBe(900_000);
     expect(first.url).toContain('abcdef1234567890');
+    expect(first.kind).toBe('file');
+    expect(first.captionsUrl).toContain('captions.es.vtt');
+    expect(first.embedUrl).toBeNull();
     await s.beat(0, 200);
     expect((await play()).resumePositionSeconds).toBe(200);
   });
@@ -115,6 +118,48 @@ describe('PlaybackUseCase', () => {
         s.playback.execute({ userId: USER, courseId: randomUUID(), lessonId: randomUUID() }),
       ),
     ).toBe('NO_ACCESS');
+  });
+  it('la dueña del curso y la Dirección ven sin inscripción; otra docente no', async () => {
+    const lessonId = s.course.lessons[0]!.id;
+    const courseId = s.course.courseId;
+    const owner = await s.playback.execute({
+      userId: s.course.teacherId,
+      role: 'teacher',
+      courseId,
+      lessonId,
+    });
+    expect(owner.url).toContain('abcdef1234567890');
+    const director = await s.playback.execute({
+      userId: randomUUID(),
+      role: 'director',
+      courseId,
+      lessonId,
+    });
+    expect(director.resumePositionSeconds).toBe(0);
+    expect(
+      await code(s.playback.execute({ userId: randomUUID(), role: 'teacher', courseId, lessonId })),
+    ).toBe('NO_ACCESS');
+    // la dueña ve aunque Redis de accesos esté caído (no lo consulta)
+    s.access.down = true;
+    expect(
+      await code(
+        s.playback.execute({ userId: s.course.teacherId, role: 'teacher', courseId, lessonId }),
+      ),
+    ).toBe('ok');
+  });
+  it('video en proceso: VIDEO_PROCESSING', async () => {
+    const pending = s.outlines.add(1, 75, null);
+    pending.lessons[0]!.videoPending = true;
+    s.access.grant(USER, pending.courseId);
+    expect(
+      await code(
+        s.playback.execute({
+          userId: USER,
+          courseId: pending.courseId,
+          lessonId: pending.lessons[0]!.id,
+        }),
+      ),
+    ).toBe('VIDEO_PROCESSING');
   });
   it('catálogo o acceso caídos: SERVICE_UNAVAILABLE', async () => {
     s.outlines.down = true;

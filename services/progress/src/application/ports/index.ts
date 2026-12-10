@@ -13,6 +13,8 @@ export interface OutlineLesson {
   durationSeconds: number;
   position: number;
   videoUid: string | null;
+  /** Spec 015: hay un video subido que aún se valida (409 `VIDEO_PROCESSING` si no hay otro vigente). */
+  videoPending?: boolean;
 }
 
 export interface CourseOutline {
@@ -40,12 +42,17 @@ export interface OutlineSource {
 }
 
 export interface SignedPlayback {
+  /** `file`: MP4/WebM firmado (CloudFront, S3/MinIO); `stream`: HLS de Cloudflare Stream (opción). */
+  kind: 'file' | 'stream';
   url: string;
-  embedUrl: string;
+  /** Solo `stream`. */
+  embedUrl: string | null;
+  /** Subtítulos WebVTT con la misma vigencia (`null` en `stream`). */
+  captionsUrl: string | null;
   expiresAt: Date;
 }
 
-/** Firma el acceso a un video de Cloudflare Stream. Nunca llama a la red. */
+/** Firma el acceso a un video (y sus subtítulos). Nunca llama a la red. */
 export interface VideoSigner {
   sign(videoUid: string, ttlSeconds: number, now: Date): Promise<SignedPlayback>;
 }

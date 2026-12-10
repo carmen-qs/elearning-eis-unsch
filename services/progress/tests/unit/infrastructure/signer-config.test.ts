@@ -29,7 +29,9 @@ describe('CloudflareStreamSigner', () => {
       expect(r.url).toBe(
         `https://customer-abc123.cloudflarestream.com/${token}/manifest/video.m3u8`,
       );
-      expect(r.embedUrl.endsWith('/iframe')).toBe(true);
+      expect(r.embedUrl?.endsWith('/iframe')).toBe(true);
+      expect(r.kind).toBe('stream');
+      expect(r.captionsUrl).toBeNull();
       const pub = await importSPKI(
         await exportSPKI(await importSPKI(keys.publicKey, 'RS256')),
         'RS256',

@@ -85,6 +85,20 @@ describe('GET /internal/courses/{courseId}/outline', () => {
       videoUid: 'abcdef1234567890',
     });
     expect(res.body.lessons[1].videoUid).toBeNull();
+    expect(res.body.lessons[1].videoPending).toBe(false);
+
+    // Spec 015: un video subido que aún se valida se anuncia como pendiente
+    await h.db.write.$executeRawUnsafe(
+      `INSERT INTO catalog.lesson_videos (id, lesson_id, course_id, status, content_type, size_bytes,
+         declared_duration_seconds, upload_expires_at, created_by)
+       VALUES ('${'c'.repeat(32)}', '${ids[1]}'::uuid, '${course.id}'::uuid, 'processing', 'video/mp4', 1000, 60,
+         now() + interval '1 day', '${t.sub}'::uuid)`,
+    );
+    const again = await request(h.app)
+      .get(`/internal/courses/${course.id}/outline`)
+      .set('X-Internal-Token', TOKEN);
+    expect(again.body.lessons[1]).toMatchObject({ videoUid: null, videoPending: true });
+    expect(again.body.lessons[0].videoPending).toBe(false);
   });
 
   it('rechaza sin token o con token erróneo, curso no publicado, uuid inválido', async () => {

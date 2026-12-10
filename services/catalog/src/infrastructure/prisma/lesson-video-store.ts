@@ -13,6 +13,8 @@ export interface CourseOutline {
     durationSeconds: number;
     position: number;
     videoUid: string | null;
+    /** Spec 015: hay un video subido que aún se valida. */
+    videoPending: boolean;
   }>;
 }
 
@@ -68,9 +70,17 @@ export class PrismaLessonVideoStore {
       const c = course[0];
       if (!c) return null;
       const lessons = await db.$queryRaw<
-        Array<{ id: string; duration_seconds: number; position: number; uid: string | null }>
+        Array<{
+          id: string;
+          duration_seconds: number;
+          position: number;
+          uid: string | null;
+          pending: boolean;
+        }>
       >`SELECT l.id, l.duration_seconds, ROW_NUMBER() OVER (ORDER BY s.position, l.position)::int AS position,
-               l.stream_video_uid AS uid
+               l.stream_video_uid AS uid,
+               EXISTS (SELECT 1 FROM catalog.lesson_videos v
+                        WHERE v.lesson_id = l.id AND v.status = 'processing') AS pending
           FROM catalog.lessons l JOIN catalog.sections s ON s.id = l.section_id
          WHERE l.course_id = ${courseId}::uuid
          ORDER BY s.position, l.position`;
@@ -86,6 +96,7 @@ export class PrismaLessonVideoStore {
           durationSeconds: l.duration_seconds,
           position: l.position,
           videoUid: l.uid,
+          videoPending: l.pending,
         })),
       };
     });

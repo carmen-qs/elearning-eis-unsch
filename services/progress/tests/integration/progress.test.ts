@@ -84,14 +84,56 @@ describe('POST /playback/courses/{courseId}/lessons/{lessonId}', () => {
       resumePositionSeconds: 0,
       completed: false,
     });
-    expect(new Date(ok.body.expiresAt).getTime() - Date.now()).toBeGreaterThan(3_590_000);
+    // Spec 015: 15 min, archivo con subtítulos firmados
+    const ttl = new Date(ok.body.expiresAt).getTime() - Date.now();
+    expect(ttl).toBeGreaterThan(890_000);
+    expect(ttl).toBeLessThanOrEqual(900_000);
+    expect(ok.body).toMatchObject({ kind: 'file', embedUrl: null });
+    expect(ok.body.captionsUrl).toContain('captions.es.vtt');
     expect(ok.body.url).toContain('abcdef1234567890'); // el UID viaja solo dentro de la URL firmada
     expect(ok.headers['cache-control']).toBe('private, no-store');
     await beat(s, course.courseId, lesson.id, 250);
     expect((await request(h.app).post(url).set(as(s))).body.resumePositionSeconds).toBe(250);
   });
 
-  it('403 con otros roles y acceso gratuito vencido; 404/409/400/401', async () => {
+  it('la docente dueña y la Dirección ven sin inscripción; otra docente no (spec 015)', async () => {
+    const course = h.outlines.add();
+    const owner = await h.teacher();
+    h.outlines.setTeacher(course.courseId, owner.sub);
+    const url = `/playback/courses/${course.courseId}/lessons/${course.lessons[0]!.id}`;
+    const mine = await request(h.app).post(url).set(as(owner));
+    expect(mine.status).toBe(200);
+    expect(mine.body.kind).toBe('file');
+    expect(
+      (
+        await request(h.app)
+          .post(url)
+          .set(as(await h.director()))
+      ).status,
+    ).toBe(200);
+    const other = await request(h.app)
+      .post(url)
+      .set(as(await h.teacher()));
+    expect(other.status).toBe(403);
+    expect(other.body.error.code).toBe('NO_ACCESS');
+  });
+
+  it('409 VIDEO_PROCESSING mientras el video se valida', async () => {
+    const course = h.outlines.add(1, 75, null);
+    course.lessons[0]!.videoPending = true;
+    const s = await h.student();
+    await enroll(s, course.courseId);
+    const r = await request(h.app)
+      .post(`/playback/courses/${course.courseId}/lessons/${course.lessons[0]!.id}`)
+      .set(as(s));
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({
+      code: 'VIDEO_PROCESSING',
+      message: 'El video se está procesando',
+    });
+  });
+
+  it('403 con otra docente y acceso gratuito vencido; 404/409/400/401', async () => {
     const course = h.outlines.add();
     const noVideo = h.outlines.add(1, 75, null);
     const s = await h.student();
@@ -100,9 +142,6 @@ describe('POST /playback/courses/{courseId}/lessons/{lessonId}', () => {
     const play = (u: TestUser, c: string, l: string) =>
       request(h.app).post(`/playback/courses/${c}/lessons/${l}`).set(as(u));
     expect((await play(await h.teacher(), course.courseId, course.lessons[0]!.id)).status).toBe(
-      403,
-    );
-    expect((await play(await h.director(), course.courseId, course.lessons[0]!.id)).status).toBe(
       403,
     );
     expect((await play(s, course.courseId, randomUUID())).status).toBe(404);

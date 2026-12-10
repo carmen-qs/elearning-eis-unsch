@@ -95,29 +95,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
-  /progress/courses/{courseId}/lessons/{lessonId}/complete:
-    post:
-      tags: [Progreso]
-      summary: Marca como vista una clase sin video (spec 015)
-      description: Solo inscritos. Emite los mismos eventos que completar por latidos.
-      operationId: completeLessonWithoutVideo
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { $ref: '#/components/parameters/CourseId' }
-        - { $ref: '#/components/parameters/LessonId' }
-      responses:
-        '204': { description: Clase completada }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: La clase tiene video; se completa viéndolo (`LESSON_HAS_VIDEO`)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '503': { $ref: '#/components/responses/Unavailable' }
-
   /teacher/courses/{courseId}/stats:
     get:
       tags: [Progreso]

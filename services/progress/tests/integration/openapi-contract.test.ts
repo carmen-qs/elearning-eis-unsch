@@ -190,7 +190,15 @@ describe('todos los errores están en español', () => {
     const play = (u: TestUser, c: string, l: string) =>
       request(h.app).post(`/playback/courses/${c}/lessons/${l}`).set(as(u));
     collect(await request(h.app).get(`/progress/courses/${course.courseId}`), 401); // UNAUTHORIZED
-    collect(await play(await h.teacher(), course.courseId, course.lessons[0]!.id), 403); // FORBIDDEN
+    // Spec 015: la docente puede pedir reproducción (si es dueña); los latidos siguen siendo solo de alumnos
+    collect(
+      await request(h.app)
+        .post('/progress/heartbeat')
+        .set(as(await h.teacher()))
+        .send({ courseId: course.courseId, lessonId: course.lessons[0]!.id, positionSeconds: 1 }),
+      403,
+    ); // FORBIDDEN
+    collect(await play(await h.teacher(), course.courseId, course.lessons[0]!.id), 403); // NO_ACCESS (no es dueña)
     collect(await play(await h.student(), course.courseId, course.lessons[0]!.id), 403); // NO_ACCESS
     collect(await request(h.app).get('/progress/courses/xyz').set(as(s)), 400); // VALIDATION_ERROR
     collect(await play(s, course.courseId, randomUUID()), 404); // NOT_FOUND
