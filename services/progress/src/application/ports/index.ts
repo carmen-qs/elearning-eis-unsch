@@ -26,6 +26,8 @@ export interface CourseOutline {
   teacherId: string;
   teacherName: string;
   minProgressPct: number | null;
+  /** Spec 015: estado del curso en el catálogo (siempre `published` sin `review`). */
+  status?: 'draft' | 'in_review' | 'published' | 'rejected';
   lessons: OutlineLesson[];
 }
 
@@ -38,7 +40,11 @@ export class OutlineUnavailableError extends Error {
 
 /** Temario del catálogo (API interna). `null` si el curso no existe o no está publicado. */
 export interface OutlineSource {
-  get(courseId: string): Promise<CourseOutline | null>;
+  /**
+   * Sin opciones: solo cursos publicados. `review` (spec 015, FR-030; solo para la Dirección): también borradores y
+   * cursos en revisión, con su `status`, con una caché aparte.
+   */
+  get(courseId: string, opts?: { review?: boolean }): Promise<CourseOutline | null>;
 }
 
 export interface SignedPlayback {

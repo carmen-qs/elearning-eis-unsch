@@ -147,6 +147,37 @@ describe('PlaybackUseCase', () => {
       ),
     ).toBe('ok');
   });
+  it('curso en revisión (FR-030): solo la Dirección lo ve; borradores y rechazados no', async () => {
+    const lessonId = s.course.lessons[0]!.id;
+    const courseId = s.course.courseId;
+    s.course.status = 'in_review';
+    s.access.grant(USER, courseId); // aunque tuviera un acceso, un alumno no ve un curso no publicado
+    const director = await s.playback.execute({
+      userId: randomUUID(),
+      role: 'director',
+      courseId,
+      lessonId,
+    });
+    expect(director.url).toContain('abcdef1234567890');
+    expect(director.captionsUrl).toContain('captions.es.vtt');
+    expect(await code(play())).toBe('NOT_FOUND');
+    expect(
+      await code(
+        s.playback.execute({ userId: s.course.teacherId, role: 'teacher', courseId, lessonId }),
+      ),
+    ).toBe('NO_ACCESS'); // la dueña revisa en su panel; el reproductor solo le sirve con el curso publicado
+    expect(
+      await code(s.playback.execute({ userId: randomUUID(), role: 'teacher', courseId, lessonId })),
+    ).toBe('NO_ACCESS');
+    for (const status of ['draft', 'rejected'] as const) {
+      s.course.status = status;
+      expect(
+        await code(
+          s.playback.execute({ userId: randomUUID(), role: 'director', courseId, lessonId }),
+        ),
+      ).toBe('NOT_FOUND');
+    }
+  });
   it('video en proceso: VIDEO_PROCESSING', async () => {
     const pending = s.outlines.add(1, 75, null);
     pending.lessons[0]!.videoPending = true;

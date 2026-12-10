@@ -6,20 +6,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatClock, formatDuration } from '@/lib/format';
-import type { CourseProgress, Playback } from '@/lib/purchase';
+import type { CourseProgress } from '@/lib/purchase';
 import type { CourseDetail } from '@/lib/types';
 import { AssistantPanel } from './AssistantPanel';
+import { LessonPlayer, type LoadedPlayback } from './LessonPlayer';
 import { Alert, ProgressBar, cardClass } from './ui';
 
 const HEARTBEAT_MS = 15_000;
-/** Spec 015: la URL firmada se renueva 60 s antes de vencer, sin cortar el video. */
-const RENEW_BEFORE_MS = 60_000;
-/** Si el reloj del equipo va adelantado respecto al servidor, no renovar en bucle: como mucho cada 30 s. */
-const RENEW_MIN_WAIT_MS = 30_000;
-/** Códigos de «la clase no tiene video» (aviso informativo, no error). */
-const NO_VIDEO = new Set(['VIDEO_NOT_AVAILABLE', 'VIDEO_PROCESSING']);
-
-type LoadedPlayback = Playback & { renewed?: boolean };
 
 interface Loaded {
   course: CourseDetail;
@@ -33,13 +26,7 @@ export function Learn({ slug }: { slug: string }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string>('');
   const [playback, setPlayback] = useState<LoadedPlayback | null>(null);
-  const [playError, setPlayError] = useState<{
-    message: string;
-    noAccess: boolean;
-    noVideo: boolean;
-  } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<{ destroy(): void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const lessons = data?.course.sections.flatMap((s) => s.lessons) ?? [];
@@ -68,95 +55,7 @@ export function Learn({ slug }: { slug: string }) {
     };
   }, [slug, loadProgress]);
 
-  // 2) Reproducción (URL firmada de 15 min y posición de retoma)
-  const requestPlayback = useCallback(
-    (id: string, lesson: string) =>
-      authedApi<Playback>(`/api/progress/playback/courses/${id}/lessons/${lesson}`, {
-        method: 'POST',
-      }),
-    [authedApi],
-  );
-  useEffect(() => {
-    if (!courseId || !lessonId) return;
-    let alive = true;
-    setPlayback(null);
-    setPlayError(null);
-    requestPlayback(courseId, lessonId).then(
-      (p) => alive && setPlayback(p),
-      (err: unknown) => {
-        if (!alive) return;
-        if (err instanceof ApiError)
-          setPlayError({
-            message: err.message,
-            noAccess: err.code === 'NO_ACCESS',
-            noVideo: NO_VIDEO.has(err.code),
-          });
-        else
-          setPlayError({
-            message: 'No pudimos preparar la clase.',
-            noAccess: false,
-            noVideo: false,
-          });
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [courseId, lessonId, requestPlayback]);
-
-  // 2b) Renovar la URL antes de que venza (el enlace dura poco: copiarlo no sirve)
-  useEffect(() => {
-    if (!playback || !courseId || !lessonId) return;
-    const wait = Math.max(
-      RENEW_MIN_WAIT_MS,
-      new Date(playback.expiresAt).getTime() - Date.now() - RENEW_BEFORE_MS,
-    );
-    const t = setTimeout(() => {
-      requestPlayback(courseId, lessonId).then(
-        (p) => setPlayback({ ...p, renewed: true }),
-        () => undefined, // si falla, el video sigue hasta que venza y el error lo muestra el navegador
-      );
-    }, wait);
-    return () => clearTimeout(t);
-  }, [playback, courseId, lessonId, requestPlayback]);
-
-  // 3) Conectar el video (hls.js si hace falta) y retomar
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !playback) return;
-    let cancelled = false;
-    // Al renovar se conserva el punto y si se estaba reproduciendo.
-    const at = playback.renewed ? video.currentTime : playback.resumePositionSeconds;
-    const wasPlaying = playback.renewed && !video.paused;
-    const resume = () => {
-      if (at > 0) video.currentTime = at;
-      if (wasPlaying) void video.play().catch(() => undefined);
-    };
-    (async () => {
-      if (playback.kind === 'file') {
-        video.src = playback.url;
-      } else if (!video.canPlayType('application/vnd.apple.mpegurl')) {
-        const { default: Hls } = await import('hls.js');
-        if (cancelled) return;
-        if (Hls.isSupported()) {
-          const hls = new Hls();
-          hls.loadSource(playback.url);
-          hls.attachMedia(video);
-          hlsRef.current = hls;
-        }
-      } else {
-        video.src = playback.url;
-      }
-      resume();
-    })();
-    video.addEventListener('loadedmetadata', resume, { once: true });
-    return () => {
-      cancelled = true;
-      hlsRef.current?.destroy();
-      hlsRef.current = null;
-      video.removeEventListener('loadedmetadata', resume);
-    };
-  }, [playback]);
+  // 2) Reproducción: <LessonPlayer> pide, renueva y conecta la URL firmada (spec 015)
 
   // 4) Latidos: cada 15 s mientras se reproduce, al pausar y al terminar (DA-005)
   const heartbeat = useCallback(() => {
@@ -251,47 +150,17 @@ export function Learn({ slug }: { slug: string }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-3 lg:col-start-1 lg:row-start-1">
-          {playError?.noVideo ? (
-            <Alert kind="info">
-              <p>{playError.message}</p>
-            </Alert>
-          ) : playError ? (
-            <Alert kind="error">
-              <p>{playError.message}</p>
-              {playError.noAccess ? (
-                <Link
-                  href={`/cursos/${encodeURIComponent(slug)}`}
-                  className="mt-2 inline-block font-semibold"
-                >
-                  Ver cómo obtener acceso
-                </Link>
-              ) : null}
-            </Alert>
-          ) : (
-            <div className="overflow-hidden rounded-card bg-black shadow-card ring-1 ring-line">
-              <video
-                ref={videoRef}
-                controls
-                playsInline
-                preload="metadata"
-                // Los subtítulos vienen de otro origen (CloudFront o MinIO) con CORS.
-                crossOrigin="anonymous"
-                aria-label={`Video de la clase ${lesson?.title ?? ''}`}
-                className="aspect-video w-full"
-                data-testid="player"
-              >
-                {playback?.captionsUrl ? (
-                  <track
-                    key={playback.captionsUrl}
-                    kind="subtitles"
-                    srcLang="es"
-                    label="Español"
-                    src={playback.captionsUrl}
-                  />
-                ) : null}
-              </video>
-            </div>
-          )}
+          {lesson && courseId ? (
+            <LessonPlayer
+              key={lesson.id}
+              courseId={courseId}
+              lessonId={lesson.id}
+              lessonTitle={lesson.title}
+              videoRef={videoRef}
+              onPlayback={setPlayback}
+              noAccessHref={`/cursos/${encodeURIComponent(slug)}`}
+            />
+          ) : null}
           {playback?.completed ? (
             <p className="text-sm font-semibold text-success">Ya completaste esta clase.</p>
           ) : null}

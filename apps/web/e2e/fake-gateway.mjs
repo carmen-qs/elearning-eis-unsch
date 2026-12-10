@@ -321,6 +321,7 @@ const server = createServer(async (req, res) => {
   if (path === '/__control/admin-state')
     return json(res, 200, {
       statuses: state.admin.managed.map((c) => `${c.title}:${c.status}`),
+      reviewPlaybackCalls: state.playback.reviewCalls ?? 0,
       roleChanges: state.admin.roleChanges,
       hidden: [...state.admin.hiddenReviews],
     });
@@ -935,7 +936,14 @@ const server = createServer(async (req, res) => {
     const body = req.method === 'POST' ? await readBody(req) : {};
     const pm = /^\/playback\/courses\/([^/]+)\/lessons\/([^/]+)$/.exec(rest);
     if (pm && req.method === 'POST') {
-      const c = courseById(pm[1]);
+      // Spec 015 (FR-030): un curso en revisión solo lo reproduce la Dirección; para el resto «no disponible»
+      const managed = state.admin.managed.find((x) => x.id === pm[1] && x.status !== 'published');
+      if (managed) {
+        if (roleOf() !== 'director' || managed.status !== 'in_review')
+          return err(res, 404, 'NOT_FOUND', 'El curso no está disponible');
+        state.playback.reviewCalls = (state.playback.reviewCalls ?? 0) + 1;
+      }
+      const c = managed ?? courseById(pm[1]);
       // Spec 015: la docente (dueña de los cursos de prueba) y la Dirección ven sin inscripción
       const reviewer = ['teacher', 'director'].includes(roleOf());
       if (!c || (!reviewer && !state.enrollments.some((e) => e.courseId === c.id)))

@@ -22,6 +22,7 @@ const adminState = async (page: Page) =>
     statuses: string[];
     roleChanges: Array<{ role: string }>;
     hidden: string[];
+    reviewPlaybackCalls: number;
   }>;
 
 test('docente: crea un borrador, lo envía a revisión y ve las estadísticas', async ({ page }) => {
@@ -78,7 +79,22 @@ test('Dirección: autoriza y rechaza con motivo', async ({ page }) => {
   await expectAccessible(page);
 
   await page.getByRole('button', { name: /Examinar Redes para principiantes/ }).click();
-  await expect(page.getByText('Modelo OSI').or(page.getByText('1 clases'))).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Clases de Redes para principiantes' }),
+  ).toContainText('Capas · Modelo OSI');
+  // Spec 015 (FR-030): la Dirección ve el video de una clase antes de autorizar (URL firmada y subtítulos)
+  await page.getByRole('button', { name: 'Ver video de «Modelo OSI»' }).click();
+  const player = page.getByTestId('player');
+  await expect(player).toHaveAttribute('src', /\/fake-video\.mp4\?firma=\d+/);
+  await expect(player.locator('track[kind="subtitles"]')).toHaveAttribute(
+    'src',
+    /\/fake-captions\.vtt\?firma=\d+/,
+  );
+  await expect(player).toHaveAccessibleName('Video de la clase Modelo OSI');
+  expect((await adminState(page)).reviewPlaybackCalls).toBe(1);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Cerrar video de «Modelo OSI»' }).click();
+  await expect(player).toHaveCount(0);
   await page.getByRole('button', { name: 'Autorizar', exact: true }).click();
   await page.getByRole('button', { name: 'Sí, autorizar' }).click();
   await expect(page.getByText('Redes para principiantes')).toHaveCount(0);

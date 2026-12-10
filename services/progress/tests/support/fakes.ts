@@ -52,9 +52,11 @@ export class MemoryOutlines implements OutlineSource {
     this.map.set(courseId, o);
     return o;
   }
-  async get(courseId: string) {
+  async get(courseId: string, opts: { review?: boolean } = {}) {
     if (this.down) throw new OutlineUnavailableError();
-    return this.map.get(courseId) ?? null;
+    const o = this.map.get(courseId) ?? null;
+    // Igual que el catálogo: sin `review` solo cursos publicados; con `review`, cualquiera con su estado.
+    return o && (opts.review || (o.status ?? 'published') === 'published') ? o : null;
   }
 }
 

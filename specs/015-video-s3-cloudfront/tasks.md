@@ -210,10 +210,17 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 **Goal**: la Dirección ve los videos de un curso en revisión desde su pantalla de revisión, con la misma firma y
 control de acceso. **Independent Test**: e2e en la revisión de la Dirección; un alumno u otra docente no obtienen enlace.
 
-- [ ] T071a [P] [US2] Pruebas primero: catalog `tests/integration/lesson-video.test.ts` (`GET /internal/courses/{id}/outline?review=1` devuelve cursos en revisión solo con el token interno; sin `review` siguen 404); progress `tests/unit/application/use-cases.test.ts` y `tests/integration/progress.test.ts` (Dirección reproduce una clase de un curso en revisión; alumno, otra docente y la dueña → 403/404)
-- [ ] T071b [US2] catalog: parámetro `review=1` en el temario interno (`lesson-video-store.ts`, `lessons.routes.ts`, `openapi.yaml`) para cursos `in_review`; progress: `OutlineSource.get(courseId, {review})` con caché aparte, usado solo cuando el rol es `director` (`http-outline-source.ts`, `playback.ts`)
-- [ ] T071c [US2] web: reproductor reutilizable `apps/web/src/components/LessonPlayer.tsx` (firma, renovación y subtítulos de `Learn.tsx`) y su uso en la revisión de la Dirección (`apps/web/src/components/DirectorPages.tsx`): lista de clases del curso con «Ver video»
-- [ ] T071d [US2] e2e `apps/web/e2e/docente-direccion.spec.ts`: la Dirección reproduce una clase de un curso en revisión (URL firmada, `<track>`), axe en claro y oscuro; commit `feat(catalog,progress,web): let Dirección watch videos of courses under review`
+- [x] T071a [P] [US2] Pruebas primero: catalog `tests/integration/lesson-video.test.ts` (`GET /internal/courses/{id}/outline?review=1` devuelve cursos en revisión solo con el token interno; sin `review` siguen 404); progress `tests/unit/application/use-cases.test.ts` y `tests/integration/progress.test.ts` (Dirección reproduce una clase de un curso en revisión; alumno, otra docente y la dueña → 403/404)
+- [x] T071b [US2] catalog: parámetro `review=1` en el temario interno (`lesson-video-store.ts`, `lessons.routes.ts`, `openapi.yaml`) para cursos `in_review`; progress: `OutlineSource.get(courseId, {review})` con caché aparte, usado solo cuando el rol es `director` (`http-outline-source.ts`, `playback.ts`)
+- [x] T071c [US2] web: reproductor reutilizable `apps/web/src/components/LessonPlayer.tsx` (firma, renovación y subtítulos de `Learn.tsx`) y su uso en la revisión de la Dirección (`apps/web/src/components/DirectorPages.tsx`): lista de clases del curso con «Ver video»
+- [x] T071d [US2] e2e `apps/web/e2e/docente-direccion.spec.ts`: la Dirección reproduce una clase de un curso en revisión (URL firmada, `<track>`), axe en claro y oscuro; commit `feat(catalog,progress,web): let Dirección watch videos of courses under review`
+
+> Nota de implementación (8b): en lugar de `review=1` se usa `include=unpublished` (el mismo parámetro que usa
+> ai-assistant), que devuelve el `status` del curso. Es solo entre servicios: `X-Internal-Token` (401 sin él, aun con
+> sesión de alumno, docente o Dirección) y nginx responde 404 a `/api/*/internal/` (`tests/integration/
+> gateway-internal.test.ts`, plantillas dev y apps). progress lo pide solo con rol `director`, guarda una copia de 30 s
+> aparte (`progress:outline:review:{id}`) y acepta solo `in_review` y `published`; alumno → 404, la dueña y otra
+> docente → 403, anónimo → 401. El reproductor quedó en `LessonPlayer.tsx` y lo usan `/aprender` y la revisión.
 
 ---
 

@@ -8,6 +8,7 @@ import { formatDateTime, formatPrice } from '@/lib/format';
 import { localInputToIso, STATUS_LABEL } from '@/lib/teacher';
 import type { Category, Review } from '@/lib/types';
 import { Alert, Button, Field, PageTitle, secondaryButtonClass } from './ui';
+import { LessonPlayer } from './LessonPlayer';
 
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Inténtalo de nuevo.';
@@ -269,6 +270,48 @@ interface DirectorCourse {
   pendingChange: { proposed: { modality: string; priceCents: number | null } } | null;
 }
 
+/**
+ * Spec 015 (FR-030): la Dirección ve los videos del curso antes de aprobarlo. La URL firmada y el control de acceso
+ * son los mismos que para el alumno (progress decide: solo Dirección para cursos en revisión).
+ */
+function ReviewLessons({ course }: { course: DirectorCourse }) {
+  const [watching, setWatching] = useState<string | null>(null);
+  const lessons = course.sections.flatMap((x) => x.lessons);
+  const current = lessons.find((l) => l.id === watching) ?? null;
+  return (
+    <section aria-label={`Clases de ${course.title}`} className="space-y-3">
+      <ol className="space-y-1">
+        {course.sections.map((sec) =>
+          sec.lessons.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {sec.title} · {l.title}
+              </span>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                aria-pressed={watching === l.id}
+                onClick={() => setWatching(watching === l.id ? null : l.id)}
+              >
+                {watching === l.id ? 'Cerrar video' : 'Ver video'}{' '}
+                <span className="sr-only">de «{l.title}»</span>
+              </button>
+            </li>
+          )),
+        )}
+      </ol>
+      {current ? (
+        <LessonPlayer
+          key={current.id}
+          courseId={course.id}
+          lessonId={current.id}
+          lessonTitle={current.title}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
   const { authedApi } = useAuth();
   const [course, setCourse] = useState<DirectorCourse | null>(null);
@@ -339,6 +382,9 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
                 <strong>Temario:</strong> {course.sections.length} secciones,{' '}
                 {course.sections.reduce((n, x) => n + x.lessons.length, 0)} clases
               </p>
+              {course.status === 'in_review' || course.status === 'published' ? (
+                <ReviewLessons course={course} />
+              ) : null}
               {course.pendingChange ? (
                 <p>
                   <strong>Cambio propuesto:</strong>{' '}

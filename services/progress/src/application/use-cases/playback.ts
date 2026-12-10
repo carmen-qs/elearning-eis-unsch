@@ -25,8 +25,8 @@ export interface PlaybackDeps {
 export type PlaybackRole = 'student' | 'teacher' | 'director';
 
 /**
- * URL firmada de corta vigencia con la posición de retoma. Acceso: inscripción vigente, o la docente dueña del curso
- * o la Dirección (para revisar), sin inscripción.
+ * URL firmada de corta vigencia con la posición de retoma. Acceso: inscripción vigente, o la docente dueña de un curso
+ * publicado, o la Dirección (cursos publicados o en revisión, FR-030), sin inscripción.
  */
 export class PlaybackUseCase {
   constructor(private readonly d: PlaybackDeps) {}
@@ -42,6 +42,13 @@ export class PlaybackUseCase {
     if (role === 'student') {
       await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
       outline = await loadOutline(this.d.outlines, input.courseId);
+    } else if (role === 'director') {
+      // FR-030: la Dirección revisa cursos en revisión además de los publicados; borradores y rechazados no.
+      outline = await loadOutline(this.d.outlines, input.courseId, { review: true });
+      const status = outline.status ?? 'published';
+      if (status !== 'in_review' && status !== 'published') {
+        throw new DomainError('NOT_FOUND', 'El curso no está disponible');
+      }
     } else {
       outline = await loadOutline(this.d.outlines, input.courseId).catch((err: unknown) => {
         // A quien no es dueña ni Dirección no se le revela si el curso existe.
@@ -49,8 +56,7 @@ export class PlaybackUseCase {
           return null;
         throw err;
       });
-      const reviewer = role === 'director' || outline?.teacherId === input.userId;
-      if (!reviewer) {
+      if (outline?.teacherId !== input.userId) {
         await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
         outline ??= await loadOutline(this.d.outlines, input.courseId);
       }

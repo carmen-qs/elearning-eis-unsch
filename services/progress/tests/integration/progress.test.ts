@@ -118,6 +118,36 @@ describe('POST /playback/courses/{courseId}/lessons/{lessonId}', () => {
     expect(other.body.error.code).toBe('NO_ACCESS');
   });
 
+  it('curso en revisión (FR-030): la Dirección reproduce; alumno, otra docente, la dueña y anónimo no', async () => {
+    const course = h.outlines.add();
+    const owner = await h.teacher();
+    h.outlines.setTeacher(course.courseId, owner.sub);
+    h.outlines.setStatus(course.courseId, 'in_review');
+    const url = `/playback/courses/${course.courseId}/lessons/${course.lessons[0]!.id}`;
+    const before = h.outlines.reviewCalls;
+    const dir = await request(h.app)
+      .post(url)
+      .set(as(await h.director()));
+    expect(dir.status).toBe(200);
+    expect(dir.body).toMatchObject({ kind: 'file', embedUrl: null });
+    expect(dir.body.captionsUrl).toContain('captions.es.vtt');
+    expect(dir.headers['cache-control']).toBe('private, no-store');
+    expect(h.outlines.reviewCalls).toBe(before + 1);
+
+    const student = await h.student();
+    await enroll(student, course.courseId);
+    const denied = [
+      await request(h.app).post(url).set(as(student)),
+      await request(h.app).post(url).set(as(owner)),
+      await request(h.app)
+        .post(url)
+        .set(as(await h.teacher())),
+    ];
+    expect(denied.map((r) => r.status)).toEqual([404, 403, 403]);
+    expect(h.outlines.reviewCalls).toBe(before + 1); // solo la Dirección pide el temario de revisión
+    expect((await request(h.app).post(url)).status).toBe(401);
+  });
+
   it('409 VIDEO_PROCESSING mientras el video se valida', async () => {
     const course = h.outlines.add(1, 75, null);
     course.lessons[0]!.videoPending = true;
