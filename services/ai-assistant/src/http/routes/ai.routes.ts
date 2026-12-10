@@ -4,15 +4,26 @@ import { AppError, requireRole, type AuthContext } from '@eis/shared';
 import type { z } from 'zod';
 import type { AskQuestionUseCase } from '../../application/use-cases/ask-question.js';
 import type { IngestTranscriptUseCase } from '../../application/use-cases/ingest-transcript.js';
+import type { CaptionsAdminUseCase } from '../../application/use-cases/captions-admin.js';
 import { verifyStreamSignature } from '../../infrastructure/captions/webhook-signature.js';
 import { validate, validated } from '../middleware/validate.js';
-import { chatBody, courseParams, ingestBody, lessonParams } from '../schemas/index.js';
+import {
+  chatBody,
+  courseLessonParams,
+  courseParams,
+  ingestBody,
+  lessonParams,
+} from '../schemas/index.js';
 
 import type { FrequentQuestionsUseCase } from '../../application/use-cases/frequent-questions.js';
 
 export interface AiRouteDeps {
   ask: AskQuestionUseCase;
   ingest: IngestTranscriptUseCase;
+  /** Spec 015: estado y reintento de subtítulos propios (solo con `CAPTIONS_PROVIDER=storage`). */
+  captions?: CaptionsAdminUseCase | undefined;
+  /** El webhook de Stream solo existe con `CAPTIONS_PROVIDER=cloudflare`. */
+  streamWebhook?: boolean;
   frequent: FrequentQuestionsUseCase;
   internalToken: string;
   webhookSecret: string;
@@ -78,6 +89,7 @@ export function aiRoutes(deps: AiRouteDeps, guard: RequestHandler): Router {
   // Ingesta por webhook de Cloudflare Stream (firmado). Cuerpo crudo para verificar la firma.
   r.post('/ai/webhooks/stream', async (req, res, next) => {
     try {
+      if (deps.streamWebhook === false) throw new AppError('No encontrado', 404, 'NOT_FOUND');
       const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       const ok = verifyStreamSignature({
         secret: deps.webhookSecret,
@@ -137,6 +149,42 @@ export function aiRoutes(deps: AiRouteDeps, guard: RequestHandler): Router {
     async (_req, res, next) => {
       try {
         res.json(await deps.frequent.forAll());
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Spec 015: subtítulos automáticos (docente dueña o Dirección).
+  const captionsGuard = [noStore, guard, requireRole('teacher', 'director')];
+  const actor = (res: { locals: Record<string, unknown> }) => {
+    const a = res.locals['auth'] as AuthContext;
+    return { userId: a.sub, role: a.role as 'teacher' | 'director' };
+  };
+  r.get(
+    '/teacher/courses/:courseId/captions',
+    ...captionsGuard,
+    validate({ params: courseParams }),
+    async (_req, res, next) => {
+      try {
+        if (!deps.captions) throw new AppError('No encontrado', 404, 'NOT_FOUND');
+        const { courseId } = validated(res, 'params', courseParams);
+        res.json(await deps.captions.status({ ...actor(res), courseId }));
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+  r.post(
+    '/teacher/courses/:courseId/lessons/:lessonId/captions/retry',
+    ...captionsGuard,
+    validate({ params: courseLessonParams }),
+    async (_req, res, next) => {
+      try {
+        if (!deps.captions) throw new AppError('No encontrado', 404, 'NOT_FOUND');
+        const p = validated(res, 'params', courseLessonParams);
+        await deps.captions.retry({ ...actor(res), ...p });
+        res.status(202).json({ status: 'pending' });
       } catch (err) {
         next(err);
       }

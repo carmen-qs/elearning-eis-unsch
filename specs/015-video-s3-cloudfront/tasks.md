@@ -132,25 +132,33 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T040 [P] [US3] Pruebas de dominio en `services/ai-assistant/tests/domain/vtt.test.ts`: segmentos de varias partes con desfase → tiempos absolutos, formato WebVTT válido, texto vacío → VTT sin cues
-- [ ] T041 [P] [US3] Pruebas de dominio en `services/ai-assistant/tests/domain/retry-policy.test.ts`: esperas de `LessonCaptions.nextAttemptAt` (1 min, 5 min, 15 min, 1 h, 4 h, 12 h), tope `LessonCaptions.attempts` = 6 → `failed`, aplazamiento por cuota sin sumar intento (data-model.md §3.1)
-- [ ] T042 [P] [US3] Pruebas en `services/ai-assistant/tests/infrastructure/transcription-quota.test.ts` (Redis real de pruebas): reserva con mínimo 10 s, topes 7 200 s/h, 28 800 s/día y 2 000 solicitudes/día, `retryAt` correcto (data-model.md §3.2)
-- [ ] T043 [P] [US3] Pruebas del caso de uso en `services/ai-assistant/tests/application/transcribe-lesson.test.ts` con falsos: éxito → VTT guardado, `LessonCaptions.status = ready` e ingesta llamada con `execute` (curso en borrador incluido); error del proveedor → reintento; 429 → `retry-after`; `LessonCaptions.lastError` sin llaves ni URLs; video reemplazado durante el trabajo → descarta el resultado
-- [ ] T044 [P] [US3] Pruebas del consumidor en `services/ai-assistant/tests/infrastructure/catalog-events-consumer.test.ts`: `lesson.video.ready` crea o reinicia la fila (idempotente por `lessonId`+`videoId`); `lesson.video.removed` borra fragmentos, transcripción, fila y VTT
-- [ ] T045 [P] [US3] Prueba de integración en `services/ai-assistant/tests/integration/ffmpeg-audio-extractor.test.ts`: video de 25 s desde MinIO con partes de 10 s → 3 partes Opus con desfases 0/10/20 y < 25 MB
-- [ ] T046 [P] [US3] Prueba de contrato en `services/ai-assistant/tests/infrastructure/groq-whisper.test.ts` con servidor HTTP falso: multipart con `model=whisper-large-v3-turbo`, `language=es`, `response_format=verbose_json`; 429 con `retry-after`; la llave solo en la cabecera
-- [ ] T047 [P] [US3] Pruebas HTTP en `services/ai-assistant/tests/http/captions.routes.test.ts`: estado y reintento (dueña/Dirección 200/202; otros 403; reintento fuera de `failed` → 409); webhook de Stream → 404 con `CAPTIONS_PROVIDER=storage`
+- [x] T040 [P] [US3] Pruebas de dominio en `services/ai-assistant/tests/domain/vtt.test.ts`: segmentos de varias partes con desfase → tiempos absolutos, formato WebVTT válido, texto vacío → VTT sin cues
+- [x] T041 [P] [US3] Pruebas de dominio en `services/ai-assistant/tests/domain/retry-policy.test.ts`: esperas de `LessonCaptions.nextAttemptAt` (1 min, 5 min, 15 min, 1 h, 4 h, 12 h), tope `LessonCaptions.attempts` = 6 → `failed`, aplazamiento por cuota sin sumar intento (data-model.md §3.1)
+- [x] T042 [P] [US3] Pruebas en `services/ai-assistant/tests/infrastructure/transcription-quota.test.ts` (Redis real de pruebas): reserva con mínimo 10 s, topes 7 200 s/h, 28 800 s/día y 2 000 solicitudes/día, `retryAt` correcto (data-model.md §3.2)
+- [x] T043 [P] [US3] Pruebas del caso de uso en `services/ai-assistant/tests/application/transcribe-lesson.test.ts` con falsos: éxito → VTT guardado, `LessonCaptions.status = ready` e ingesta llamada con `execute` (curso en borrador incluido); error del proveedor → reintento; 429 → `retry-after`; `LessonCaptions.lastError` sin llaves ni URLs; video reemplazado durante el trabajo → descarta el resultado
+- [x] T044 [P] [US3] Pruebas del consumidor en `services/ai-assistant/tests/infrastructure/catalog-events-consumer.test.ts`: `lesson.video.ready` crea o reinicia la fila (idempotente por `lessonId`+`videoId`); `lesson.video.removed` borra fragmentos, transcripción, fila y VTT
+- [x] T045 [P] [US3] Prueba de integración en `services/ai-assistant/tests/integration/ffmpeg-audio-extractor.test.ts`: video de 25 s desde MinIO con partes de 10 s → 3 partes Opus con desfases 0/10/20 y < 25 MB
+- [x] T046 [P] [US3] Prueba de contrato en `services/ai-assistant/tests/infrastructure/groq-whisper.test.ts` con servidor HTTP falso: multipart con `model=whisper-large-v3-turbo`, `language=es`, `response_format=verbose_json`; 429 con `retry-after`; la llave solo en la cabecera
+- [x] T047 [P] [US3] Pruebas HTTP en `services/ai-assistant/tests/http/captions.routes.test.ts`: estado y reintento (dueña/Dirección 200/202; otros 403; reintento fuera de `failed` → 409); webhook de Stream → 404 con `CAPTIONS_PROVIDER=storage`
 
 ### Implementation for User Story 3
 
-- [ ] T048 [P] [US3] Dominio `services/ai-assistant/src/domain/vtt.ts` y `retry-policy.ts`
-- [ ] T049 [P] [US3] Puertos en `services/ai-assistant/src/application/ports/index.ts`: `AudioExtractor`, `Transcriber`, `CaptionsStore`, `TranscriptionQuota`, `TranscriptionLock`
-- [ ] T050 [US3] Caso de uso `services/ai-assistant/src/application/use-cases/transcribe-lesson.ts` y `captions-admin.ts` (estado y reintento con `CourseOwners`)
-- [ ] T051 [P] [US3] Adaptadores `services/ai-assistant/src/infrastructure/media/ffmpeg-audio-extractor.ts`, `transcription/groq-whisper.ts`, `transcription/fake-transcriber.ts` (determinista), `storage/storage-captions.ts` (`CaptionsClient` + `CaptionsStore`)
-- [ ] T052 [P] [US3] Adaptadores Redis `services/ai-assistant/src/infrastructure/redis/transcription-quota.ts` y `transcription-lock.ts`
-- [ ] T053 [US3] Consumidor `services/ai-assistant/src/infrastructure/prisma/catalog-events-consumer.ts` (grupo `ai-assistant` sobre `catalog:events`) y trabajador `src/infrastructure/jobs/transcription-worker.ts` (_lease_ `LessonCaptions.leaseUntil` de 30 min renovable); rutas en `src/http/routes/ai.routes.ts`; cableado en `src/main.ts`
-- [ ] T054 [US3] Mostrar el estado de subtítulos y «Reintentar subtítulos» en `apps/web/src/components/TeacherPages.tsx`
-- [ ] T055 [US3] Ejecutar pruebas de ai-assistant y web; commit `feat(ai-assistant): Whisper captions via Groq with quota, retries and RAG ingestion`
+- [x] T048 [P] [US3] Dominio `services/ai-assistant/src/domain/vtt.ts` y `retry-policy.ts`
+- [x] T049 [P] [US3] Puertos en `services/ai-assistant/src/application/ports/index.ts`: `AudioExtractor`, `Transcriber`, `CaptionsStore`, `TranscriptionQuota`, `TranscriptionLock`
+- [x] T050 [US3] Caso de uso `services/ai-assistant/src/application/use-cases/transcribe-lesson.ts` y `captions-admin.ts` (estado y reintento con `CourseOwners`)
+- [x] T051 [P] [US3] Adaptadores `services/ai-assistant/src/infrastructure/media/ffmpeg-audio-extractor.ts`, `transcription/groq-whisper.ts`, `transcription/fake-transcriber.ts` (determinista), `storage/storage-captions.ts` (`CaptionsClient` + `CaptionsStore`)
+- [x] T052 [P] [US3] Adaptadores Redis `services/ai-assistant/src/infrastructure/redis/transcription-quota.ts` y `transcription-lock.ts`
+- [x] T053 [US3] Consumidor `services/ai-assistant/src/infrastructure/prisma/catalog-events-consumer.ts` (grupo `ai-assistant` sobre `catalog:events`) y trabajador `src/infrastructure/jobs/transcription-worker.ts` (_lease_ `LessonCaptions.leaseUntil` de 30 min renovable); rutas en `src/http/routes/ai.routes.ts`; cableado en `src/main.ts`
+- [x] T054 [US3] Mostrar el estado de subtítulos y «Reintentar subtítulos» en `apps/web/src/components/TeacherPages.tsx`
+> Nota de implementación (US3): pruebas en `tests/unit/{domain/captions,application/transcribe-lesson,
+> infrastructure/groq-whisper}.test.ts` y `tests/integration/captions.test.ts` (Redis, MinIO y ffmpeg reales). Las
+> esperas son 1 min, 5 min, 15 min, 1 h y 4 h; al sexto fallo queda `failed` (el tope `attempts ≤ 6` no deja usar
+> la de 12 h). El estado se lista por curso (`GET /teacher/courses/{id}/captions`) y el reintento devuelve
+> `CAPTIONS_NOT_FAILED`. **Hallazgo**: el ffmpeg estático se cae (SIGSEGV) al resolver nombres de host; el extractor
+> usa un puente HTTP en 127.0.0.1 (Node hace DNS, TLS y rangos). El temario interno del catálogo acepta
+> `include=unpublished` para que la dueña vea el estado de cursos en borrador.
+
+- [x] T055 [US3] Ejecutar pruebas de ai-assistant y web; commit `feat(ai-assistant): Whisper captions via Groq with quota, retries and RAG ingestion`
 
 ---
 

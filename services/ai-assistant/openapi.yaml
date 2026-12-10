@@ -96,28 +96,24 @@ paths:
               schema: { $ref: '#/components/schemas/IngestResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
-  /teacher/courses/{courseId}/lessons/{lessonId}/captions:
+  /teacher/courses/{courseId}/captions:
     get:
       tags: [Subtítulos]
-      summary: Estado de los subtítulos automáticos de una clase (spec 015)
-      operationId: getLessonCaptions
+      summary: Estado de los subtítulos automáticos de las clases de un curso (spec 015)
+      description: Solo la docente dueña del curso o la Dirección.
+      operationId: listCourseCaptions
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Estado
+          description: Una entrada por clase con video
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CaptionsStatus' }
+              schema: { $ref: '#/components/schemas/CourseCaptions' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404':
-          description: La clase no tiene subtítulos en proceso (`NOT_FOUND`)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
 
   /teacher/courses/{courseId}/lessons/{lessonId}/captions/retry:
     post:
@@ -133,7 +129,10 @@ paths:
           description: Vuelve a `pending` con los intentos en cero
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CaptionsStatus' }
+              schema:
+                type: object
+                required: [status]
+                properties: { status: { type: string, enum: [pending] } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
@@ -142,7 +141,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Solo se reintenta lo que falló (`INVALID_STATE`)
+          description: Solo se reintenta lo que falló (`CAPTIONS_NOT_FAILED`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -247,6 +246,13 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    CourseCaptions:
+      type: object
+      required: [lessons]
+      properties:
+        lessons:
+          type: array
+          items: { $ref: '#/components/schemas/CaptionsStatus' }
     CaptionsStatus:
       type: object
       required: [lessonId, status, attempts, nextAttemptAt, lastError]
@@ -275,6 +281,7 @@ components:
                 - ASSISTANT_NOT_READY
                 - RATE_LIMITED
                 - SERVICE_UNAVAILABLE
+                - CAPTIONS_NOT_FAILED
             message: { type: string, description: En español }
             details: {}
             requestId: { type: string }

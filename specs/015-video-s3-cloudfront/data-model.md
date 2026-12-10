@@ -70,7 +70,7 @@ dice `videoUid = null` para esa clase.
 | `video_id`         | `char(32)` NOT NULL   | Video al que corresponden los subtítulos; un `lesson.video.ready` con otro id reinicia la fila.                       |
 | `status`           | enum `CaptionsStatus` | `pending` → `running` → `ready` \| `pending` (reintento) \| `failed`; `failed` → `pending` solo por reintento manual. |
 | `attempts`         | `int`                 | `0 ≤ attempts ≤ 6`; un aplazamiento por cuota **no** suma.                                                            |
-| `next_attempt_at`  | `timestamptz`         | Espera creciente: 1 min, 5 min, 15 min, 1 h, 4 h, 12 h.                                                               |
+| `next_attempt_at`  | `timestamptz`         | Espera tras cada fallo: 1 min, 5 min, 15 min, 1 h, 4 h; al 6.º fallo, `failed`.                                                               |
 | `lease_until`      | `timestamptz` NULL    | _Lease_ mientras `running` (30 min, renovable).                                                                       |
 | `duration_seconds` | `numeric(8,2)`        | Del evento; para reservar cuota.                                                                                      |
 | `last_error`       | `varchar(200)` NULL   | Código y mensaje corto; nunca llaves ni URLs firmadas.                                                                |

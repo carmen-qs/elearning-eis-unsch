@@ -4,6 +4,8 @@ import { DomainError } from '../../domain/errors.js';
 
 const STATUS: Record<string, number> = {
   NOT_FOUND: 404,
+  FORBIDDEN: 403,
+  CAPTIONS_NOT_FAILED: 409,
   NO_ACCESS: 403,
   ASSISTANT_NOT_READY: 409,
   RATE_LIMITED: 429,

@@ -56,6 +56,13 @@ export class PrismaChunkRepository implements ChunkRepository {
     );
   }
 
+  async removeLesson(lessonId: string) {
+    await this.db.$transaction([
+      this.db.$executeRaw`DELETE FROM ai.transcript_chunks WHERE lesson_id = ${lessonId}::uuid`,
+      this.db.$executeRaw`DELETE FROM ai.lesson_transcripts WHERE lesson_id = ${lessonId}::uuid`,
+    ]);
+  }
+
   /** Coseno (`<=>`); el filtro por clase va siempre en la consulta (FR-009: sin fugas entre clases). */
   async topK(lessonId: string, embedding: number[], k: number): Promise<RetrievedChunk[]> {
     const vec = toVectorLiteral(embedding);

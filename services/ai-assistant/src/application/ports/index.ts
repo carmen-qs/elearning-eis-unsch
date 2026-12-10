@@ -63,6 +63,8 @@ export interface ChunkRepository {
     chunks: StoredChunk[];
     at: Date;
   }): Promise<void>;
+  /** Spec 015: borra fragmentos y transcripción de la clase (video quitado). */
+  removeLesson(lessonId: string): Promise<void>;
   /** Los `k` fragmentos más cercanos **de esa clase**. */
   topK(lessonId: string, embedding: number[], k: number): Promise<RetrievedChunk[]>;
 }
@@ -118,4 +120,112 @@ export interface QuestionStats {
 /** Dueño del curso (API interna del catálogo); `null` si el curso no existe o no está publicado. */
 export interface CourseOwners {
   teacherOf(courseId: string): Promise<string | null>;
+}
+
+// ---- Spec 015 (US3): subtítulos propios con Whisper
+
+export type CaptionsStatus = 'pending' | 'running' | 'ready' | 'failed';
+
+/** Trabajo reclamado de `ai.lesson_captions` (con _lease_). */
+export interface CaptionsJob {
+  lessonId: string;
+  courseId: string;
+  videoId: string;
+  durationSeconds: number;
+  attempts: number;
+}
+
+export interface CaptionsStatusView {
+  lessonId: string;
+  status: CaptionsStatus;
+  attempts: number;
+  nextAttemptAt: Date | null;
+  lastError: string | null;
+}
+
+export interface CaptionsRepository {
+  /** `lesson.video.ready`: crea la fila o la reinicia si el video cambió (idempotente por clase + video). */
+  upsertForVideo(i: {
+    lessonId: string;
+    courseId: string;
+    videoId: string;
+    durationSeconds: number;
+    now: Date;
+  }): Promise<'created' | 'reset' | 'unchanged'>;
+  /** `lesson.video.removed`: borra la fila; devuelve el video que tenía (o `null`). */
+  removeLesson(lessonId: string): Promise<string | null>;
+  /** Reclama la siguiente fila vencida (`pending` con `next_attempt_at` ≤ ahora, o `running` con _lease_ vencido). */
+  claimNext(now: Date, leaseMs: number): Promise<CaptionsJob | null>;
+  renewLease(lessonId: string, videoId: string, until: Date): Promise<boolean>;
+  /** Sigue siendo el video vigente de la clase y el trabajo está en curso. */
+  isCurrent(lessonId: string, videoId: string): Promise<boolean>;
+  markReady(lessonId: string, videoId: string, now: Date): Promise<boolean>;
+  reschedule(
+    lessonId: string,
+    videoId: string,
+    s: {
+      status: 'pending' | 'failed';
+      attempts: number;
+      nextAttemptAt: Date;
+      lastError: string | null;
+    },
+    now: Date,
+  ): Promise<void>;
+  listCourse(courseId: string): Promise<CaptionsStatusView[]>;
+  /** Solo desde `failed`: `attempts = 0`, `pending`. */
+  retry(courseId: string, lessonId: string, now: Date): Promise<'ok' | 'not_failed' | 'not_found'>;
+}
+
+export interface AudioPart {
+  index: number;
+  offsetSeconds: number;
+  durationSeconds: number;
+  bytes: Uint8Array;
+  mime: string;
+}
+/** Extrae el audio del video en partes comprimidas (Opus) con su desfase. */
+export interface AudioExtractor {
+  extract(sourceUrl: string, partSeconds: number, totalSeconds: number): AsyncIterable<AudioPart>;
+}
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+/** Error del proveedor de transcripción; `retryAfterSeconds` en 429. Nunca lleva la llave. */
+export class TranscriberError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = 'TranscriberError';
+  }
+}
+export interface Transcriber {
+  transcribe(audio: Uint8Array, mime: string, language: 'es'): Promise<TranscriptSegment[]>;
+}
+
+/** VTT en el bucket junto al video; URL firmada de lectura para ffmpeg. */
+export interface CaptionsStore {
+  put(videoId: string, vtt: string): Promise<void>;
+  remove(videoId: string): Promise<void>;
+  sourceUrl(videoId: string, ttlSeconds: number): Promise<string>;
+}
+
+export interface TranscriptionQuota {
+  /** Reserva segundos de audio y solicitudes (mínimo 10 s por solicitud) o dice cuándo reintentar. */
+  reserve(
+    i: { seconds: number; requests: number },
+    now: Date,
+  ): Promise<{ ok: true } | { ok: false; retryAt: Date }>;
+}
+
+/** Una transcripción a la vez en todo el sistema (FR-019). */
+export interface TranscriptionLock {
+  acquire(): Promise<string | null>;
+  renew(token: string): Promise<boolean>;
+  release(token: string): Promise<void>;
 }

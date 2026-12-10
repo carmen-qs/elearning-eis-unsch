@@ -10,12 +10,28 @@ import {
 import type { RequestHandler } from 'express';
 import { CircuitBreaker } from './application/circuit-breaker.js';
 import type {
+  AudioExtractor,
   CaptionsClient,
+  CaptionsStore,
   CourseOwners,
   EmbeddingProvider,
   LessonDirectory,
   LlmProvider,
+  Transcriber,
 } from './application/ports/index.js';
+import { CaptionsAdminUseCase } from './application/use-cases/captions-admin.js';
+import { TranscribeLessonUseCase } from './application/use-cases/transcribe-lesson.js';
+import { TranscriptionWorker } from './infrastructure/jobs/transcription-worker.js';
+import { FfmpegAudioExtractor } from './infrastructure/media/ffmpeg-audio-extractor.js';
+import { PrismaCaptionsRepository } from './infrastructure/prisma/captions-repository.js';
+import { CatalogEventsConsumer } from './infrastructure/redis/catalog-events-consumer.js';
+import {
+  RedisTranscriptionLock,
+  RedisTranscriptionQuota,
+} from './infrastructure/redis/transcription.js';
+import { StorageCaptions } from './infrastructure/storage/storage-captions.js';
+import { FakeTranscriber } from './infrastructure/transcription/fake-transcriber.js';
+import { GroqWhisperTranscriber } from './infrastructure/transcription/groq-whisper.js';
 import { AskQuestionUseCase } from './application/use-cases/ask-question.js';
 import { FrequentQuestionsUseCase } from './application/use-cases/frequent-questions.js';
 import { HttpCourseOwners } from './infrastructure/catalog/http-course-owners.js';
@@ -52,6 +68,15 @@ export interface Container {
   redis: Redis;
   enrollmentConsumer: PurchaseEventsConsumer;
   deps: { routes: AiRouteDeps; ask: AskQuestionUseCase; ingest: IngestTranscriptUseCase };
+  /** Spec 015: subtítulos propios (solo con `CAPTIONS_PROVIDER=storage`). */
+  captions:
+    | {
+        repo: PrismaCaptionsRepository;
+        transcribe: TranscribeLessonUseCase;
+        worker: TranscriptionWorker;
+        consumer: CatalogEventsConsumer;
+      }
+    | undefined;
   auth: { guard: RequestHandler };
   startBackground(): void;
   health(): Promise<void>;
@@ -65,6 +90,11 @@ export interface ContainerOverrides {
   captions?: CaptionsClient;
   lessons?: LessonDirectory;
   owners?: CourseOwners;
+  /** Spec 015 (pruebas): dueños de cursos no publicados, transcriptor, extractor y almacén de VTT. */
+  captionOwners?: CourseOwners;
+  transcriber?: Transcriber;
+  extractor?: AudioExtractor;
+  captionsStore?: CaptionsStore & CaptionsClient;
   breaker?: CircuitBreaker;
   clock?: Clock;
 }
@@ -102,8 +132,13 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
           cacheDir: config.embeddings.cacheDir,
         })
       : new FakeEmbeddingProvider());
+  const storage =
+    config.captions.provider === 'storage'
+      ? (overrides.captionsStore ?? (config.s3 ? new StorageCaptions(config.s3) : undefined))
+      : undefined;
   const captions: CaptionsClient =
     overrides.captions ??
+    storage ??
     (config.captions.provider === 'cloudflare'
       ? new CloudflareCaptionsClient({
           accountId: config.captions.accountId,
@@ -146,10 +181,51 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       overrides.owners ?? new HttpCourseOwners(config.catalogBaseUrl, config.internalApiToken),
     clock,
   });
+  let captionsJobs: Container['captions'];
+  let captionsAdmin: CaptionsAdminUseCase | undefined;
+  if (storage) {
+    const repo = new PrismaCaptionsRepository(db);
+    const transcribe = new TranscribeLessonUseCase({
+      repo,
+      store: storage,
+      extractor: overrides.extractor ?? new FfmpegAudioExtractor(),
+      transcriber:
+        overrides.transcriber ??
+        (config.transcription.provider === 'groq'
+          ? new GroqWhisperTranscriber({
+              apiKey: config.transcription.apiKey,
+              baseUrl: config.transcription.baseUrl,
+              model: config.transcription.model,
+            })
+          : new FakeTranscriber()),
+      quota: new RedisTranscriptionQuota(redis),
+      lock: new RedisTranscriptionLock(redis),
+      ingest,
+      clock,
+      logger,
+    });
+    const worker = new TranscriptionWorker(transcribe, logger);
+    const consumer = new CatalogEventsConsumer({
+      redis: redis.duplicate(),
+      deps: { repo, chunks, store: storage, clock },
+      logger,
+      onQueued: () => worker.kick(),
+    });
+    captionsJobs = { repo, transcribe, worker, consumer };
+    captionsAdmin = new CaptionsAdminUseCase({
+      repo,
+      owners:
+        overrides.captionOwners ??
+        new HttpCourseOwners(config.catalogBaseUrl, config.internalApiToken, fetch, 3_000, true),
+      clock,
+    });
+  }
   const routes: AiRouteDeps = {
     ask,
     ingest,
     frequent,
+    captions: captionsAdmin,
+    streamWebhook: config.captions.provider !== 'storage',
     internalToken: config.internalApiToken,
     webhookSecret: config.captions.webhookSecret,
   };
@@ -170,9 +246,12 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     redis,
     enrollmentConsumer,
     deps: { routes, ask, ingest },
+    captions: captionsJobs,
     auth: { guard },
     startBackground() {
       enrollmentConsumer.start();
+      captionsJobs?.consumer.start();
+      captionsJobs?.worker.start();
     },
     async health() {
       await withTimeout(db.$queryRaw`SELECT 1`, HEALTH_TIMEOUT_MS);
@@ -180,6 +259,9 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     },
     async close() {
       await enrollmentConsumer.stop();
+      await captionsJobs?.worker.stop();
+      await captionsJobs?.consumer.stop();
+      if (storage instanceof StorageCaptions) storage.close();
       await db.$disconnect();
       await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(
         () => undefined,

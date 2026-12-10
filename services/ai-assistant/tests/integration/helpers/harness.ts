@@ -13,7 +13,7 @@ import {
 import { RedisContainer } from '@testcontainers/redis';
 import type { Express } from 'express';
 import { sessionKey, sessionsKey, type AuthRole, type Redis } from '@eis/shared';
-import { buildContainer, type Container } from '../../../src/container.js';
+import { buildContainer, type Container, type ContainerOverrides } from '../../../src/container.js';
 import { FakeEmbeddingProvider } from '../../../src/infrastructure/ai/fake-embeddings.js';
 import { FakeLlmProvider } from '../../../src/infrastructure/ai/fake-llm.js';
 import { FakeCaptionsClient } from '../../../src/infrastructure/captions/captions.js';
@@ -132,6 +132,8 @@ function poolUrl(pgc: StartedPostgreSqlContainer, bouncer: StartedTestContainer)
 export interface HarnessOptions {
   /** La aplicación se conecta por PgBouncer en modo transacción. También con `TEST_PGBOUNCER=1`. */
   pgbouncer?: boolean;
+  /** Spec 015: dobles extra (transcriptor, extractor, almacén de VTT…). */
+  overrides?: Partial<ContainerOverrides>;
 }
 
 /** Arnés de integración: PostgreSQL y Redis reales (Testcontainers) con migraciones aplicadas. */
@@ -200,11 +202,14 @@ export async function startHarness(
     clock,
     jwks: createLocalJWKSet({ keys: [publicJwk] }),
     llm,
-    captions,
+    // Con subtítulos propios (spec 015) la ingesta lee el VTT del almacenamiento real.
+    ...(extraEnv['CAPTIONS_PROVIDER'] === 'storage' ? {} : { captions }),
     embeddings: new FakeEmbeddingProvider(),
     lessons: { byVideo: async (uid: string) => videos.get(uid) ?? null },
     owners: { teacherOf: async (courseId: string) => owners.get(courseId) ?? null },
+    captionOwners: { teacherOf: async (courseId: string) => owners.get(courseId) ?? null },
     breaker: new CircuitBreaker(5, 30_000),
+    ...opts.overrides,
   });
   const { db, redis } = container;
 
@@ -248,7 +253,7 @@ export async function startHarness(
     async reset() {
       await redis.flushdb();
       await db.$executeRawUnsafe(
-        'TRUNCATE ai.chat_messages, ai.transcript_chunks, ai.lesson_transcripts, ai.enrollments RESTART IDENTITY CASCADE',
+        'TRUNCATE ai.chat_messages, ai.transcript_chunks, ai.lesson_transcripts, ai.enrollments, ai.lesson_captions RESTART IDENTITY CASCADE',
       );
     },
     async stopRedis() {
