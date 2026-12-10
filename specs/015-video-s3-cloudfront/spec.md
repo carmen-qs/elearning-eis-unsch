@@ -76,6 +76,10 @@ entrega enlace; un enlace vencido ya no descarga el video.
 6. **Given** una clase sin video («sin video» o «procesando»), **When** el alumno la abre, **Then** ve el mensaje «Esta
    clase aún no tiene video» (o «El video se está procesando») en lugar del reproductor, y el resto de la página
    (temario, asistente si hay transcripción) funciona.
+7. **Given** un curso **en revisión** (aún no publicado), **When** la Dirección abre su pantalla de revisión, **Then**
+   puede reproducir el video de cada clase con la misma URL firmada de corta vigencia y el mismo control de acceso
+   (solo la Dirección; un alumno, otra docente o un visitante no obtienen enlace), antes de aprobar o rechazar.
+   _(Agregado el 2026-12-10 a pedido de la estudiante.)_
 
 ---
 
@@ -278,6 +282,13 @@ tiene video»; al subir uno real, la clase pasa a «listo».
 - **FR-029**: MUST existir el ADR-024 que explica el cambio desde Cloudflare Stream: costo, seguridad y el trade-off de
   no tener calidad adaptativa (un solo archivo por clase).
 
+**Revisión de la Dirección** _(agregado el 2026-12-10)_
+
+- **FR-030**: La pantalla de revisión de la Dirección MUST permitir reproducir los videos `listo` de un curso en
+  revisión, usando el mismo endpoint de reproducción (URL firmada de 15 min con renovación y subtítulos). El temario de
+  un curso no publicado MUST entregarse a progress solo por la API interna y solo para pedidos de la Dirección; para
+  cualquier otro rol el curso no publicado sigue respondiendo como inexistente.
+
 ### Key Entities _(include if feature involves data)_
 
 - **Video de clase**: archivo vigente de una clase; estado (`sin video`, `subiendo`, `procesando`, `listo`,
@@ -311,6 +322,8 @@ tiene video»; al subir uno real, la clase pasa a «listo».
 - **SC-008**: 0 clases de los cursos demo apuntan a videos inexistentes tras la migración.
 - **SC-009**: La prueba e2e subir → procesar → reproducir → preguntar al asistente pasa en local sin servicios
   externos.
+- **SC-011**: La e2e de la revisión de la Dirección reproduce el video de una clase de un curso en revisión, y la
+  misma clase devuelve 403/404 a un alumno y a otra docente.
 - **SC-010**: El despliegue de 013 completa la prueba de humo de 6 flujos sin credenciales de Cloudflare Stream.
 
 ## Assumptions

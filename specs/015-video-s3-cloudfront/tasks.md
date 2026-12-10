@@ -77,6 +77,7 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [x] T027 [US1] Rutas `services/catalog/src/http/routes/video-upload.routes.ts` y cableado en `services/catalog/src/http/app.ts` y `src/main.ts`; tareas periódicas en `src/infrastructure/jobs/` (validación cada 10 s, limpieza cada 15 min); `PUT …/video` condicionado a `VIDEO_STORAGE`
 - [x] T028 [US1] Librería `apps/web/src/lib/video-upload.ts` (duración con `<video>` de metadatos, simple/multipart, 3 partes en paralelo, `ETag`, reintento y reanudación) y componente `apps/web/src/components/VideoUpload.tsx` (avance `role="progressbar"`, cancelar, reintentar, mensajes en español, tokens del sistema de diseño)
 - [x] T029 [US1] Integrar en `apps/web/src/components/TeacherPages.tsx`: reemplazar el campo de UID por `VideoUpload`, mostrar estado por clase (`GET …/videos`) y quitar video
+
 > Nota de implementación (US1): las pruebas quedaron en `tests/unit/{domain,application}/` y
 > `tests/integration/` (sondeo y almacenamiento juntos en `s3-video-storage.test.ts`; rutas HTTP contra
 > Postgres y MinIO reales en `video-upload-routes.test.ts`); los casos de uso en `use-cases/video/`; los
@@ -112,6 +113,7 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [x] T037a [US2] `videoPending` en el temario interno de catalog (`services/catalog/src/infrastructure/prisma/lesson-video-store.ts` y su prueba) y error `VIDEO_PROCESSING` en `services/progress/src/application/use-cases/playback.ts`
 - [x] T038 [US2] Reproductor en `apps/web/src/components/Learn.tsx`: `kind = file` sin hls.js, `<track kind="subtitles" srclang="es">`, renovación sin corte, estados sin video/procesando con texto en español
 - [x] T038a [US2] Enlace «Ver clase» desde el panel docente y la revisión de la Dirección hacia `/aprender/[slug]?clase=…` (`apps/web/src/components/TeacherPages.tsx`, páginas de Dirección), con prueba e2e en `apps/web/e2e/docente-direccion.spec.ts`
+
 > Nota de implementación (US2): pruebas en `tests/unit/{application,infrastructure}/` y
 > `tests/integration/{progress,s3-presign-signer}.test.ts`. La «Ver clase» solo aparece en cursos **publicados**:
 > `/aprender` carga el curso del catálogo público, así que la revisión de la Dirección (cursos en revisión) no
@@ -192,6 +194,18 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [ ] T069 [US6] Migración `services/catalog/prisma/migrations/*_demo_sin_video/migration.sql`; caso de uso y ruta `services/progress/src/application/use-cases/complete-lesson.ts` (y volver a documentar `POST …/complete` en `services/progress/openapi.yaml`: se retiró en US2 para que el contrato reflejara solo rutas existentes); `lessonsWithoutVideo` en el envío y la revisión
 - [ ] T070 [US6] Web: botón «Marcar como vista» en clases sin video (`apps/web/src/components/Learn.tsx`), aviso al enviar (`TeacherPages.tsx`) y número en la revisión de la Dirección; quitar asignación de IDs en `.local-evidencias/seed-demo.mjs` (no versionado)
 - [ ] T071 [US6] Aplicar la migración en la base local, verificar 0 clases con IDs de prueba y commit `feat(catalog,progress,web): mark demo lessons without video and allow manual completion`
+
+---
+
+## Phase 8b: Revisión de la Dirección con video (FR-030, agregado el 2026-12-10)
+
+**Goal**: la Dirección ve los videos de un curso en revisión desde su pantalla de revisión, con la misma firma y
+control de acceso. **Independent Test**: e2e en la revisión de la Dirección; un alumno u otra docente no obtienen enlace.
+
+- [ ] T071a [P] [US2] Pruebas primero: catalog `tests/integration/lesson-video.test.ts` (`GET /internal/courses/{id}/outline?review=1` devuelve cursos en revisión solo con el token interno; sin `review` siguen 404); progress `tests/unit/application/use-cases.test.ts` y `tests/integration/progress.test.ts` (Dirección reproduce una clase de un curso en revisión; alumno, otra docente y la dueña → 403/404)
+- [ ] T071b [US2] catalog: parámetro `review=1` en el temario interno (`lesson-video-store.ts`, `lessons.routes.ts`, `openapi.yaml`) para cursos `in_review`; progress: `OutlineSource.get(courseId, {review})` con caché aparte, usado solo cuando el rol es `director` (`http-outline-source.ts`, `playback.ts`)
+- [ ] T071c [US2] web: reproductor reutilizable `apps/web/src/components/LessonPlayer.tsx` (firma, renovación y subtítulos de `Learn.tsx`) y su uso en la revisión de la Dirección (`apps/web/src/components/DirectorPages.tsx`): lista de clases del curso con «Ver video»
+- [ ] T071d [US2] e2e `apps/web/e2e/docente-direccion.spec.ts`: la Dirección reproduce una clase de un curso en revisión (URL firmada, `<track>`), axe en claro y oscuro; commit `feat(catalog,progress,web): let Dirección watch videos of courses under review`
 
 ---
 
