@@ -445,6 +445,38 @@ export class FakeStore implements UnitOfWork, CourseReader {
     return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
   }
 
+  async listAudit(
+    f: { courseId?: string; actorId?: string; teacherId?: string; action?: string },
+    o: { cursor?: string; limit: number },
+  ) {
+    const rows = this.audit.entries
+      .map((e, i) => ({ e, id: i + 1 }))
+      .filter(
+        ({ e }) =>
+          (!f.courseId || e.courseId === f.courseId) && (!f.actorId || e.actorId === f.actorId),
+      )
+      .filter(({ e }) => !f.action || e.action === f.action)
+      .filter(
+        ({ e }) => !f.teacherId || this.courses.get(e.courseId ?? '')?.teacherId === f.teacherId,
+      )
+      .filter(({ id }) => !o.cursor || id < Number(o.cursor))
+      .reverse();
+    const page = rows.slice(0, o.limit);
+    return {
+      items: page.map(({ e, id }) => ({
+        id: String(id),
+        action: e.action,
+        actorId: e.actorId,
+        courseId: e.courseId ?? null,
+        courseTitle: this.courses.get(e.courseId ?? '')?.title ?? null,
+        before: e.before ?? null,
+        after: e.after ?? null,
+        createdAt: this.clock.now().toISOString(),
+      })),
+      nextCursor: rows.length > o.limit ? String(page.at(-1)!.id) : null,
+    };
+  }
+
   async listManaged(o: { status?: CourseStatus; q?: string; cursor?: string; limit: number }) {
     const norm = (x: string) =>
       x

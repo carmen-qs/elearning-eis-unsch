@@ -51,3 +51,18 @@ export const directorCoursesQuery = z
     limit: z.coerce.number().int().min(1).max(50).default(20),
   })
   .strict();
+
+/** Spec 017 (US4): auditoría de cursos. El cursor es el id numérico de la última fila. */
+export const auditQuery = z
+  .object({
+    courseId: z.uuid().optional(),
+    actorId: z.uuid().optional(),
+    teacherId: z.uuid().optional(),
+    action: z.string().max(40).optional(),
+    cursor: z
+      .string()
+      .regex(/^\d{1,19}$/, 'El cursor de paginación no es válido')
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();

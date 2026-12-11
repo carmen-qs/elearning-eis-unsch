@@ -12,6 +12,7 @@ import {
   rejectSubmission,
   transferCourse,
   listCoursesAsDirector,
+  listAudit,
   updateCategory,
   type DirectorDeps,
 } from '../../application/use-cases/director/index.js';
@@ -27,6 +28,7 @@ import {
   submissionIdParams,
   transferBody,
   directorCoursesQuery,
+  auditQuery,
 } from '../schemas/director.js';
 
 const directorOf = (res: { locals: Record<string, unknown> }) =>
@@ -62,6 +64,21 @@ export function directorRoutes(
       );
     },
   );
+
+  // Spec 017 (US4): auditoría de cursos.
+  r.get('/director/audit', ...director, validate({ query: auditQuery }), async (_req, res) => {
+    const q = validated(res, 'query', auditQuery);
+    res.json(
+      await listAudit(deps, {
+        limit: q.limit,
+        ...(q.courseId ? { courseId: q.courseId } : {}),
+        ...(q.actorId ? { actorId: q.actorId } : {}),
+        ...(q.teacherId ? { teacherId: q.teacherId } : {}),
+        ...(q.action ? { action: q.action } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      }),
+    );
+  });
 
   // Spec 017: cualquier curso, para transferirlo o cambiar su estado.
   r.get(

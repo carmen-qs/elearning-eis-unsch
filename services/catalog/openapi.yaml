@@ -1008,6 +1008,54 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /director/audit:
+    get:
+      tags: [Dirección]
+      summary: Auditoría de cursos, de la más reciente a la más antigua (spec 017, US4)
+      description: |
+        Registro de solo anexar. `teacherId` incluye los cursos actuales del docente y las
+        transferencias donde fue el anterior o el nuevo. El cursor es el id de la última fila.
+      operationId: listAudit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: query, schema: { type: string, format: uuid } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: teacherId, in: query, schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: cursor, in: query, schema: { type: string, pattern: '^\d{1,19}$' } }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Página de la auditoría
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [id, action, actorId, courseId, courseTitle, before, after, createdAt]
+                      properties:
+                        id: { type: string }
+                        action: { type: string }
+                        actorId: { type: string, format: uuid }
+                        courseId: { type: [string, 'null'], format: uuid }
+                        courseTitle: { type: [string, 'null'] }
+                        before: {}
+                        after: {}
+                        createdAt: { type: string, format: date-time }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /director/courses:
     get:
       tags: [Dirección]

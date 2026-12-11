@@ -12,6 +12,7 @@ import type {
   SubmissionDto,
 } from '../../application/ports/course-dtos.js';
 import type { CourseStatus } from '../../domain/course.js';
+import type { AuditFilter, AuditItemDto } from '../../application/ports/course-dtos.js';
 import type { Submission } from '../../domain/submission.js';
 import type { CatalogPrismaClient, Clients } from './client.js';
 import { courseInclude, toCourseRecord, toReview, toSubmission } from './mappers.js';
@@ -119,6 +120,56 @@ export class PrismaCourseReader implements CourseReader {
   ): Promise<Page<ManagedCourseSummaryDto>> {
     const page = await this.listWhere({ teacherId }, opts, false);
     return page;
+  }
+
+  async listAudit(
+    f: AuditFilter,
+    opts: { cursor?: string; limit: number },
+  ): Promise<Page<AuditItemDto>> {
+    const rows = await this.db.read.$queryRawUnsafe<
+      Array<{
+        id: bigint;
+        action: string;
+        actor_id: string;
+        course_id: string | null;
+        title: string | null;
+        before: unknown;
+        after: unknown;
+        created_at: Date;
+      }>
+    >(
+      `SELECT a.id, a.action, a.actor_id::text, a.course_id::text, c.title, a.before, a.after, a.created_at
+         FROM catalog.audit_log a
+         LEFT JOIN catalog.courses c ON c.id = a.course_id
+        WHERE ($1::uuid IS NULL OR a.course_id = $1::uuid)
+          AND ($2::uuid IS NULL OR a.actor_id = $2::uuid)
+          AND ($3::text IS NULL OR a.action = $3)
+          AND ($4::uuid IS NULL OR c.teacher_id = $4::uuid
+               OR a.before->>'teacherId' = $4::text OR a.after->>'teacherId' = $4::text)
+          AND ($5::bigint IS NULL OR a.id < $5::bigint)
+        ORDER BY a.id DESC
+        LIMIT $6`,
+      f.courseId ?? null,
+      f.actorId ?? null,
+      f.action ?? null,
+      f.teacherId ?? null,
+      opts.cursor ?? null,
+      opts.limit + 1,
+    );
+    const page = rows.slice(0, opts.limit);
+    return {
+      items: page.map((r) => ({
+        id: String(r.id),
+        action: r.action,
+        actorId: r.actor_id,
+        courseId: r.course_id,
+        courseTitle: r.title,
+        before: r.before ?? null,
+        after: r.after ?? null,
+        createdAt: r.created_at.toISOString(),
+      })),
+      nextCursor: rows.length > opts.limit ? String(page.at(-1)!.id) : null,
+    };
   }
 
   async listManaged(opts: {

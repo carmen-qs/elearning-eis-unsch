@@ -3,7 +3,13 @@ import type { CourseDraft } from '../../domain/course-draft.js';
 import type { Review, RatingDelta } from '../../domain/review.js';
 import type { Submission } from '../../domain/submission.js';
 import type { AuditLog } from './audit-log.js';
-import type { ManagedCourseDto, ManagedCourseSummaryDto, SubmissionDto } from './course-dtos.js';
+import type {
+  ManagedCourseDto,
+  ManagedCourseSummaryDto,
+  SubmissionDto,
+  AuditFilter,
+  AuditItemDto,
+} from './course-dtos.js';
 import type { Outbox } from './outbox.js';
 
 export interface CategoryRecord {
@@ -196,6 +202,11 @@ export interface CourseReader {
     teacherId: string,
     opts: { status?: CourseStatus; cursor?: string; limit: number },
   ): Promise<Page<ManagedCourseSummaryDto>>;
+  /** Spec 017 (US4): auditoría de cursos, de la más reciente a la más antigua; el cursor es el id. */
+  listAudit(
+    filter: AuditFilter,
+    opts: { cursor?: string; limit: number },
+  ): Promise<Page<AuditItemDto>>;
   /** Spec 017: todos los cursos para la Dirección; `q` busca en el título y el nombre del docente. */
   listManaged(opts: {
     status?: CourseStatus;

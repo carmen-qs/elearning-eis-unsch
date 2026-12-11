@@ -79,7 +79,7 @@ const UNKNOWN = randomUUID();
 describe('openapi.yaml', () => {
   it('es OpenAPI 3.1, cada operación tiene operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(38);
+    expect(operations).toHaveLength(39);
     const ids = operations.map((o) => o.op.operationId);
     expect(new Set(ids).size).toBe(operations.length);
     for (const { op, method, path } of operations) {
@@ -119,7 +119,7 @@ describe('openapi.yaml', () => {
       [...documented].filter((d) => !registered.has(d)).sort(),
       'rutas documentadas que no existen',
     ).toEqual([]);
-    expect(registered.size).toBe(38);
+    expect(registered.size).toBe(39);
   });
 });
 
@@ -520,6 +520,21 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       await request(h.app).get('/director/courses').set(as(t)).expect(403),
       'get',
       '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/audit').set(as(d)).expect(200),
+      'get',
+      '/director/audit',
+    );
+    conforms(
+      await request(h.app).get('/director/audit?cursor=abc').set(as(d)).expect(400),
+      'get',
+      '/director/audit',
+    );
+    conforms(
+      await request(h.app).get('/director/audit').set(as(t)).expect(403),
+      'get',
+      '/director/audit',
     );
     // Spec 017 (US3): transferencia
     const tr = '/director/courses/{courseId}/transfer';

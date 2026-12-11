@@ -52,6 +52,26 @@ export interface DraftSummaryDto {
   updatedAt: string;
 }
 
+/** Spec 017 (US4): fila de auditoría para la Dirección. */
+export interface AuditItemDto {
+  id: string;
+  action: string;
+  actorId: string;
+  courseId: string | null;
+  courseTitle: string | null;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+}
+
+export interface AuditFilter {
+  courseId?: string;
+  actorId?: string;
+  /** Cursos actuales del docente y transferencias donde fue el anterior o el nuevo. */
+  teacherId?: string;
+  action?: string;
+}
+
 export interface ManagedCourseSummaryDto {
   id: string;
   slug: string;
