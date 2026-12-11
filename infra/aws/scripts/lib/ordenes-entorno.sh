@@ -154,14 +154,22 @@ orden_migrar() {
   verificar_identidad
   [[ "$(etiqueta_imagen)" != "pendiente" ]] || morir "$SALIDA_ESTADO" "Primero publica las imágenes: elearning.sh imagenes"
   arrancar_rds
-  local subredes sg red tarea estado codigo
+  local subredes sg red tarea estado codigo tag definicion migrador="elearning-demo-migrator"
+  # Terraform crea el migrador con la etiqueta vigente al aplicar («pendiente» en el primer despliegue): si no es
+  # la publicada, se registra una revisión con ella antes de lanzar la tarea.
+  tag="$(etiqueta_imagen)"
+  definicion="$(aws ecs describe-task-definition --task-definition "$migrador" --query taskDefinition --output json)"
+  if [[ "$definicion" != *"/elearning/migrator:$tag\""* ]]; then
+    migrador="$(registrar_revision "$definicion" "$tag")"
+    info "[migrator] revisión con la etiqueta $tag"
+  fi
   subredes="$(aws ec2 describe-subnets --filters Name=tag:Name,Values=elearning-demo-publica-* \
     --query 'Subnets[].SubnetId' --output text | tr '\t' ',')"
   sg="$(aws ec2 describe-security-groups --filters Name=group-name,Values=elearning-demo-tareas \
     --query 'SecurityGroups[0].GroupId' --output text)"
   red="awsvpcConfiguration={subnets=[$subredes],securityGroups=[$sg],assignPublicIp=ENABLED}"
   info "Lanzando la tarea de migraciones (on-demand)…"
-  tarea="$(aws ecs run-task --cluster "$CLUSTER" --task-definition elearning-demo-migrator \
+  tarea="$(aws ecs run-task --cluster "$CLUSTER" --task-definition "$migrador" \
     --launch-type FARGATE --network-configuration "$red" --query 'tasks[0].taskArn' --output text)"
   aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$tarea"
   codigo="$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$tarea" \
