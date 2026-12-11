@@ -356,15 +356,15 @@ resumen de la fase.
 
 **⚠️ Antes de empezar: detenerse y pedir a la usuaria los nombres de los 3 docentes (FR-029).**
 
-- [ ] T080 [US6] Script `scripts/demo/fase-a-docentes.mjs`, que usa solo la API pública y Mailpit:
+- [x] T080 [US6] Script `scripts/demo/fase-a-docentes.mjs`, que usa solo la API pública y Mailpit:
   - se niega a correr si la URL no es `localhost`;
   - invita a los 3 docentes con `DEMO_TEACHER_{1,2,3}_NAME` y `DEMO_TEACHER_PASSWORD` (sin secretos en el repositorio);
   - acepta las invitaciones;
   - transfiere SQL → 1, Redes → 2 y Python → 3;
   - retira los 4 cursos restantes de Rosa Tineo con motivo;
   - es idempotente.
-- [ ] T081 [US6] Borrado local de los 2 certificados de prueba con el nombre de Rosa Tineo, en `certificate.certificates` y `certificate_pdfs`, dentro del mismo script vía `docker exec` sobre Postgres local, acotado por `teacher_name` (FR-032).
-- [ ] T082 [US6] Verificación en `apps/web/e2e/sistema/demo-fase-a.spec.ts`:
+- [x] T081 [US6] Borrado local de los 2 certificados de prueba con el nombre de Rosa Tineo, en `certificate.certificates` y `certificate_pdfs`, dentro del mismo script vía `docker exec` sobre Postgres local, acotado por `teacher_name` (FR-032).
+- [x] T082 [US6] Verificación en `apps/web/e2e/sistema/demo-fase-a.spec.ts`:
   - el catálogo muestra exactamente 3 cursos con 3 docentes distintos;
   - «Rosa Tineo» no aparece en el catálogo, los detalles, las clases, el asistente ni la verificación de certificados (SC-007);
   - una segunda ejecución del script no cambia nada.
