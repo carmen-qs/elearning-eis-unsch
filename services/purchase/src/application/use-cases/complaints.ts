@@ -143,6 +143,13 @@ export class FileComplaintUseCase {
             name: c.consumerName,
             filedAt: now.toISOString(),
             responseDueOn: c.responseDueOn,
+            // La copia por correo es la hoja completa.
+            document: `${c.docType} ${c.docNumber}`,
+            goodKind: c.goodKind,
+            description: c.description,
+            amountCents: c.amountCents,
+            detail: c.detail,
+            request: c.request,
           },
         },
       ]);
