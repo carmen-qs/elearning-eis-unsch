@@ -755,7 +755,7 @@ paths:
                   [courseId, status, slug, title, teacherId, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
-                  status: { type: string, enum: [draft, in_review, published, rejected] }
+                  status: { type: string, enum: [draft, in_review, published, rejected, coming_soon] }
                   slug: { type: string }
                   title: { type: string }
                   teacherId: { type: string, format: uuid }
@@ -778,6 +778,56 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: Curso no publicado o recurso deshabilitado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /internal/teachers/{teacherId}/courses:
+    get:
+      tags: [Interno]
+      summary: Cursos de un docente por estado (servicio a servicio; no expuesto por el gateway)
+      description: >-
+        Spec 017: auth lo consulta antes de quitar el rol Docente (lee del primario). Con `X-Internal-Token`; sin
+        `INTERNAL_API_TOKEN` responde 404.
+      operationId: getInternalTeacherCourses
+      parameters:
+        - name: teacherId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          description: Estados separados por comas; sin él, todos
+          schema: { type: string, example: 'published,in_review,coming_soon' }
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cursos del docente, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        status:
+                          type: string
+                          enum: [draft, in_review, published, rejected, coming_soon]
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Recurso deshabilitado (sin token configurado)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

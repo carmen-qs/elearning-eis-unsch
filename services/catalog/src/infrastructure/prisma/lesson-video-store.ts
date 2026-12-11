@@ -4,7 +4,7 @@ import type { ReadExecutor } from './read-executor.js';
 export interface CourseOutline {
   courseId: string;
   /** Spec 015: `published` salvo que se pidan los no publicados. */
-  status: 'draft' | 'in_review' | 'published' | 'rejected';
+  status: 'draft' | 'in_review' | 'published' | 'rejected' | 'coming_soon';
   slug: string;
   title: string;
   teacherId: string;
@@ -40,6 +40,24 @@ export class PrismaLessonVideoStore {
        WHERE l.id = ${lessonId}::uuid AND l.course_id = c.id
          AND c.id = ${courseId}::uuid AND c.teacher_id = ${teacherId}::uuid`;
     return n === 1;
+  }
+
+  /**
+   * Spec 017 (R-05): cursos de un docente, opcionalmente filtrados por estado. Lee del primario: auth lo consulta
+   * justo antes de quitar el rol y no puede ver una réplica atrasada.
+   */
+  async coursesOfTeacher(
+    teacherId: string,
+    statuses: readonly string[] | undefined,
+  ): Promise<Array<{ id: string; title: string; status: string }>> {
+    const rows = await this.db.write.$queryRaw<
+      Array<{ id: string; title: string; status: string }>
+    >`
+      SELECT id, title, status::text AS status FROM catalog.courses
+       WHERE teacher_id = ${teacherId}::uuid
+         AND (${statuses ?? null}::text[] IS NULL OR status::text = ANY(${statuses ?? null}::text[]))
+       ORDER BY updated_at DESC, id`;
+    return rows;
   }
 
   /** Clase y curso de un video de Stream (solo cursos publicados); `null` si no existe. */

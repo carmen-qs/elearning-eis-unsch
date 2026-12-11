@@ -1,7 +1,10 @@
 import { DomainError } from './errors.js';
 
 /** `data-model.md` `courses.status` */
-export type CourseStatus = 'draft' | 'in_review' | 'published' | 'rejected';
+export type CourseStatus = 'draft' | 'in_review' | 'published' | 'rejected' | 'coming_soon';
+/** Spec 017: estados vivos (visibles en el catálogo). Sus cambios van a una versión en borrador (FR-034). */
+export const LIVE_STATUSES: readonly CourseStatus[] = ['published', 'coming_soon'];
+export const isLive = (s: CourseStatus): boolean => LIVE_STATUSES.includes(s);
 /** `data-model.md` `courses.modality` */
 export type CourseModality = 'paid' | 'free_limited';
 

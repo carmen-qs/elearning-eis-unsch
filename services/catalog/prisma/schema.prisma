@@ -16,6 +16,14 @@ enum CourseStatus {
   in_review
   published
   rejected
+  coming_soon
+
+  @@schema("catalog")
+}
+
+enum CourseDraftStatus {
+  editing
+  in_review
 
   @@schema("catalog")
 }
@@ -90,6 +98,7 @@ model Course {
   lessons     Lesson[]
   submissions Submission[]
   reviews     Review[]
+  draft       CourseDraft?
 
   @@index([teacherId, updatedAt(sort: Desc), id])
   @@index([status, updatedAt])
@@ -122,9 +131,8 @@ model Lesson {
   // Video vigente: id de `lesson_videos` (spec 015) o UID de Cloudflare Stream (opción). Nunca en la API pública.
   streamVideoUid  String? @map("stream_video_uid") @db.VarChar(64)
 
-  section Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  course  Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  videos  LessonVideo[]
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@unique([sectionId, position])
   @@index([courseId])
@@ -246,8 +254,9 @@ model LessonVideo {
   createdBy               String            @map("created_by") @db.Uuid
   createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   readyAt                 DateTime?         @map("ready_at") @db.Timestamptz(6)
-
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  // Spec 017 (R-08): listo en un borrador de un curso vivo y aún no aprobado. Sin FK a `lessons`: la clase puede
+  // existir solo en el borrador; el trigger `lessons_delete_videos` borra los no `staged` al quitar la clase.
+  staged                  Boolean           @default(false)
 
   @@index([lessonId, status])
   @@index([status, leaseUntil])
@@ -263,5 +272,21 @@ model VideoDeletion {
   attempts    Int      @default(0)
 
   @@map("video_deletions")
+  @@schema("catalog")
+}
+
+// Spec 017 (data-model.md §2.2): versión en borrador de un curso publicado o «Próximamente».
+model CourseDraft {
+  courseId            String            @id @map("course_id") @db.Uuid
+  content             Json
+  status              CourseDraftStatus @default(editing)
+  baseVersion         Int               @map("base_version")
+  lastRejectionReason String?           @map("last_rejection_reason") @db.VarChar(500)
+  createdBy           String            @map("created_by") @db.Uuid
+  updatedAt           DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("course_drafts")
   @@schema("catalog")
 }
