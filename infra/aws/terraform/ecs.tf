@@ -70,6 +70,8 @@ locals {
       PUBLIC_WEB_URL     = local.url_publica
       COOKIE_SECURE      = "true"
       TRUSTED_PROXY_HOPS = "1"
+      # Spec 017: auth consulta los cursos activos de un docente antes de quitarle el rol.
+      CATALOG_BASE_URL = local.interno.catalog
     })
     catalog = merge(local.entorno_comun, {
       AUTH_JWKS_URL      = "${local.interno.auth}/.well-known/jwks.json"
