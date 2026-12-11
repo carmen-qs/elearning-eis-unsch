@@ -49,3 +49,33 @@ export const acceptBody = z.object({
     .max(MAX_PASSWORD_LENGTH * 4, 'La contraseña es demasiado larga')
     .optional(),
 });
+
+/** Spec 017 (US1). Los límites de fondo están en el dominio (`validateApplication`). */
+const text = (field: string, max: number) =>
+  z.string(`${field} es obligatorio`).max(max * 2, `${field} es demasiado largo`);
+export const applicationBody = z.object({
+  specialty: text('La especialidad', 120),
+  bio: text('La presentación', 2000),
+  profileUrl: text('El enlace de perfil', 300),
+  proposedTitle: text('El título del curso propuesto', 120),
+  proposedSummary: text('El resumen del curso propuesto', 1000),
+});
+
+export const applicationIdParams = z.object({
+  applicationId: z.uuid('El identificador de la solicitud no es válido'),
+});
+
+export const applicationsQuery = z.object({
+  status: z
+    .enum(['pending', 'approved', 'rejected', 'approved_by_invitation'], 'El estado no es válido')
+    .default('pending'),
+  limit,
+  cursor: opaqueCursor.refine(
+    (c) => c === undefined || decodeCursor(c) !== null,
+    'El cursor no es válido',
+  ),
+});
+
+export const rejectBody = z.object({
+  reason: z.string('El motivo es obligatorio').max(1000, 'El motivo es demasiado largo'),
+});

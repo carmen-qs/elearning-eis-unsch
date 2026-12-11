@@ -29,6 +29,9 @@ const STATUS: Record<string, number> = {
   WEAK_PASSWORD: 400,
   NOT_A_TEACHER: 409,
   TEACHER_HAS_ACTIVE_COURSES: 409,
+  APPLICATION_PENDING: 409,
+  REAPPLY_TOO_SOON: 409,
+  APPLICATION_ALREADY_DECIDED: 409,
 };
 
 /** Traduce DomainError (sin dependencias de framework) a AppError para el middleware compartido. */

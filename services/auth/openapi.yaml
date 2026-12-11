@@ -576,6 +576,159 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   # Spec 017 (US2): invitaciones de docentes y quitar el rol (contracts/auth-onboarding.md)
+  /teacher-applications/me:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Mi última solicitud para enseñar
+      description: >-
+        Estado y, si fue rechazada, el motivo. `canApplyAt` indica desde cuándo se puede volver a postular tras un
+        rechazo reciente (30 días).
+      operationId: getMyTeacherApplication
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud (o `null`) y fecha de reintento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [application, canApplyAt]
+                properties:
+                  application:
+                    oneOf:
+                      - $ref: '#/components/schemas/TeacherApplication'
+                      - type: 'null'
+                  canApplyAt:
+                    type: [string, 'null']
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /teacher-applications:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Postular para enseñar (solo alumnos)
+      operationId: submitTeacherApplication
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherApplicationRequest'
+      responses:
+        '201':
+          description: Solicitud creada y pendiente de revisión
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teacher-applications:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Solicitudes, de la más antigua a la más reciente (solo Dirección)
+      operationId: listTeacherApplications
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TeacherApplicationStatus'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de solicitudes con la cuenta de cada una
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplicationPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /director/teacher-applications/{applicationId}/approve:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Aprobar una solicitud (solo Dirección)
+      description: Asigna el rol Docente (`role_changes.source = application`) y envía el correo de aprobación.
+      operationId: approveTeacherApplication
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: Solicitud aprobada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teacher-applications/{applicationId}/reject:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Rechazar una solicitud con motivo (solo Dirección)
+      operationId: rejectTeacherApplication
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+      responses:
+        '200':
+          description: Solicitud rechazada; la persona recibe el motivo por correo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /director/teacher-invitations:
     post:
       tags:
@@ -829,6 +982,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     InvitationId:
       name: invitationId
       in: path
@@ -1220,6 +1380,98 @@ components:
               type: string
               description: Mensaje en español para el usuario
             details: {}
+    TeacherApplicationStatus:
+      type: string
+      enum: [pending, approved, rejected, approved_by_invitation]
+    TeacherApplicationRequest:
+      type: object
+      required: [specialty, bio, profileUrl, proposedTitle, proposedSummary]
+      properties:
+        specialty:
+          type: string
+          minLength: 3
+          maxLength: 120
+        bio:
+          type: string
+          minLength: 50
+          maxLength: 2000
+        profileUrl:
+          type: string
+          format: uri
+          pattern: '^https://'
+          maxLength: 300
+        proposedTitle:
+          type: string
+          minLength: 5
+          maxLength: 120
+        proposedSummary:
+          type: string
+          minLength: 20
+          maxLength: 1000
+    TeacherApplication:
+      type: object
+      required:
+        [
+          id,
+          status,
+          specialty,
+          bio,
+          profileUrl,
+          proposedTitle,
+          proposedSummary,
+          rejectionReason,
+          decidedAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/TeacherApplicationStatus'
+        specialty:
+          type: string
+        bio:
+          type: string
+        profileUrl:
+          type: string
+        proposedTitle:
+          type: string
+        proposedSummary:
+          type: string
+        rejectionReason:
+          type: [string, 'null']
+        decidedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    TeacherApplicationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TeacherApplication'
+              - type: object
+                required: [user]
+                properties:
+                  user:
+                    type: object
+                    required: [id, name, email]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      email:
+                        type: string
+        nextCursor:
+          type: [string, 'null']
     InviteTeacherRequest:
       type: object
       required:

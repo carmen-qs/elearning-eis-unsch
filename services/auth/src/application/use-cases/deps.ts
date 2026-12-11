@@ -17,6 +17,7 @@ import type { TokenService } from '../ports/token-service.js';
 import type { UserRepository } from '../ports/user-repository.js';
 import type { CatalogTeacherCourses } from '../ports/catalog-teacher-courses.js';
 import type { TeacherInvitationRepository } from '../ports/teacher-invitation-repository.js';
+import type { TeacherApplicationRepository } from '../ports/teacher-application-repository.js';
 
 /** Dependencias (puertos) de los casos de uso. Crece con cada historia. */
 export interface Deps {
@@ -48,6 +49,8 @@ export interface Deps {
   /** Máximo de sesiones activas por cuenta (US3 lo fija en 2). */
   maxActiveSessions: number;
   newId: () => string;
+  /** Spec 017 (US1): postulaciones para enseñar. */
+  teacherApplications: TeacherApplicationRepository;
   /** Spec 017 (US2): invitaciones de docentes. */
   teacherInvitations: TeacherInvitationRepository;
   /** Spec 017: 10 intentos cada 15 min por IP en los enlaces de invitación. */

@@ -8,6 +8,15 @@ import type {
   ActiveCourse,
   CatalogTeacherCourses,
 } from '../../../src/application/ports/catalog-teacher-courses.js';
+import type {
+  ApplicationWithUser,
+  TeacherApplicationRecord,
+  TeacherApplicationRepository,
+} from '../../../src/application/ports/teacher-application-repository.js';
+import type {
+  ApplicationFields,
+  ApplicationStatus,
+} from '../../../src/domain/teacher-application.js';
 import type { RoleChangeSource } from '../../../src/application/ports/role-change-repository.js';
 import { effectiveStatus, type InvitationStatus } from '../../../src/domain/teacher-invitation.js';
 import { randomUUID } from 'node:crypto';
@@ -357,5 +366,74 @@ export class FakeCatalogTeacherCourses implements CatalogTeacherCourses {
   async activeCourses(teacherId: string) {
     if (this.down) throw new DomainError('CATALOG_UNAVAILABLE', 'El catálogo no responde');
     return this.courses.get(teacherId) ?? [];
+  }
+}
+
+/** Spec 017 (US1): postulaciones en memoria, con la misma regla «una pendiente» y decisión única. */
+export class FakeTeacherApplicationRepository implements TeacherApplicationRepository {
+  readonly rows = new Map<string, TeacherApplicationRecord>();
+  constructor(
+    private readonly users: FakeUserRepository,
+    private readonly roleChanges: FakeRoleChangeRepository,
+  ) {}
+  async create(userId: string, f: ApplicationFields, now: Date) {
+    if ([...this.rows.values()].some((r) => r.userId === userId && r.status === 'pending'))
+      throw new DomainError('APPLICATION_PENDING', 'Ya tienes una solicitud pendiente de revisión');
+    const rec: TeacherApplicationRecord = {
+      id: randomUUID(),
+      userId,
+      ...f,
+      status: 'pending',
+      rejectionReason: null,
+      decidedBy: null,
+      decidedAt: null,
+      createdAt: now,
+    };
+    this.rows.set(rec.id, rec);
+    return { ...rec };
+  }
+  async findById(id: string) {
+    const r = this.rows.get(id);
+    return r ? { ...r } : null;
+  }
+  async latestForUser(userId: string) {
+    const r = [...this.rows.values()]
+      .filter((x) => x.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    return r ? { ...r } : null;
+  }
+  async list(filter: { status: ApplicationStatus }, opts: { limit: number; cursor?: string }) {
+    const all = [...this.rows.values()]
+      .filter((r) => r.status === filter.status)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const start = opts.cursor ? Number(opts.cursor) : 0;
+    const next = start + opts.limit;
+    const items: ApplicationWithUser[] = all.slice(start, next).map((r) => {
+      const u = this.users.users.get(r.userId)!;
+      return { ...r, user: { id: u.id, name: u.name, email: u.email } };
+    });
+    return { items, nextCursor: next < all.length ? String(next) : null };
+  }
+  async approve(id: string, decidedBy: string, now: Date) {
+    const r = this.rows.get(id);
+    if (!r || r.status !== 'pending') return null;
+    Object.assign(r, { status: 'approved', decidedBy, decidedAt: now });
+    const u = this.users.users.get(r.userId)!;
+    const user =
+      u.role === 'teacher'
+        ? u
+        : await this.roleChanges.change({
+            targetUserId: u.id,
+            changedBy: decidedBy,
+            toRole: 'teacher',
+            source: 'application',
+          });
+    return { application: { ...r }, user };
+  }
+  async reject(id: string, reason: string, decidedBy: string, now: Date) {
+    const r = this.rows.get(id);
+    if (!r || r.status !== 'pending') return null;
+    Object.assign(r, { status: 'rejected', rejectionReason: reason, decidedBy, decidedAt: now });
+    return { ...r };
   }
 }

@@ -9,6 +9,7 @@ import { passwordRoutes } from './routes/password.routes.js';
 import { registerRoutes } from './routes/register.routes.js';
 import { sessionRoutes } from './routes/session.routes.js';
 import { directorTeacherRoutes } from './routes/director-teachers.routes.js';
+import { teacherApplicationRoutes } from './routes/teacher-applications.routes.js';
 import { teacherInvitationRoutes } from './routes/teacher-invitations.routes.js';
 
 export const SERVICE_NAME = 'auth';
@@ -50,6 +51,7 @@ export function createApp({
   app.use(adminRoutes(deps, { guard: auth.guard }));
   // Spec 017: incorporación de docentes
   app.use(directorTeacherRoutes(deps, { guard: auth.guard }));
+  app.use(teacherApplicationRoutes(deps, { guard: auth.guard }));
   app.use(teacherInvitationRoutes(deps, { guard: auth.guard, cookieSecure: config.cookieSecure }));
   app.use(sessionRoutes(deps, { guard: auth.guard, cookieSecure: config.cookieSecure }));
 

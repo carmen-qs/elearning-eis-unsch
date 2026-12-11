@@ -90,11 +90,11 @@ const cookiesOf = (res: request.Response) =>
 const UNKNOWN_ID = '3f6b2c1e-0d4a-4a53-9f43-0a1f6a2f8f11';
 
 describe('openapi.yaml', () => {
-  it('es un documento OpenAPI 3.1 con las 25 rutas, cada una con operationId único y respuestas', () => {
+  it('es un documento OpenAPI 3.1 con las 30 rutas, cada una con operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(25);
+    expect(operations).toHaveLength(30);
     const ids = operations.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(25);
+    expect(new Set(ids).size).toBe(30);
     for (const { op, method, path } of operations) {
       expect(Object.keys(op.responses ?? {}).length, `${method} ${path}`).toBeGreaterThan(0);
     }
@@ -116,7 +116,7 @@ describe('openapi.yaml', () => {
   });
 });
 
-describe('las respuestas reales cumplen openapi.yaml (25 rutas)', () => {
+describe('las respuestas reales cumplen openapi.yaml (30 rutas)', () => {
   it('sistema: GET /health y GET /.well-known/jwks.json', async () => {
     conforms(await call('get', '/health').expect(200), 'get', '/health');
     conforms(
@@ -273,6 +273,72 @@ describe('las respuestas reales cumplen openapi.yaml (25 rutas)', () => {
     conforms(await call('get', '/security-events', student).expect(403), 'get', '/security-events');
   });
 
+  it('postulaciones para enseñar (spec 017, US1)', async () => {
+    const dir = await directorSession(h);
+    await registerAccount(h, creds.email);
+    const student = await loginAs(h, creds.email);
+    const fields = {
+      specialty: 'Bases de datos',
+      bio: 'Ingeniero de sistemas con 8 años enseñando bases de datos en la UNSCH y en institutos.',
+      profileUrl: 'https://www.linkedin.com/in/luis-huaman',
+      proposedTitle: 'SQL desde cero',
+      proposedSummary: 'Consultas, índices y diseño de tablas con ejemplos reales.',
+    };
+    const me = '/teacher-applications/me';
+    const post = '/teacher-applications';
+    const list = '/director/teacher-applications';
+    conforms(await call('get', me, student).expect(200), 'get', me);
+    conforms(await call('get', me).expect(401), 'get', me);
+    conforms(await call('post', post).send(fields).expect(401), 'post', post);
+    conforms(await call('post', post, student).send({}).expect(400), 'post', post);
+    const a = await call('post', post, student).send(fields).expect(201);
+    conforms(a, 'post', post);
+    conforms(await call('post', post, student).send(fields).expect(409), 'post', post);
+    conforms(await call('post', post, dir.token).send(fields).expect(403), 'post', post);
+    conforms(await call('get', me, student).expect(200), 'get', me);
+    conforms(await call('get', list, dir.token).expect(200), 'get', list);
+    conforms(await call('get', `${list}?limit=0`, dir.token).expect(400), 'get', list);
+    conforms(await call('get', list).expect(401), 'get', list);
+    conforms(await call('get', list, student).expect(403), 'get', list);
+    for (const action of ['approve', 'reject'] as const) {
+      const spec = `${list}/{applicationId}/${action}`;
+      const send = action === 'reject' ? { reason: 'Motivo suficientemente largo' } : {};
+      conforms(
+        await call('post', `${list}/no-uuid/${action}`, dir.token).send(send).expect(400),
+        'post',
+        spec,
+      );
+      conforms(
+        await call('post', `${list}/${UNKNOWN_ID}/${action}`, dir.token).send(send).expect(404),
+        'post',
+        spec,
+      );
+      conforms(
+        await call('post', `${list}/${a.body.id}/${action}`).send(send).expect(401),
+        'post',
+        spec,
+      );
+      conforms(
+        await call('post', `${list}/${a.body.id}/${action}`, student).send(send).expect(403),
+        'post',
+        spec,
+      );
+    }
+    const spec = `${list}/{applicationId}/reject`;
+    conforms(
+      await call('post', `${list}/${a.body.id}/reject`, dir.token)
+        .send({ reason: 'Motivo suficientemente largo' })
+        .expect(200),
+      'post',
+      spec,
+    );
+    conforms(
+      await call('post', `${list}/${a.body.id}/approve`, dir.token).expect(409),
+      'post',
+      `${list}/{applicationId}/approve`,
+    );
+  });
+
   it('incorporación de docentes (spec 017): invitaciones, enlace público y quitar el rol', async () => {
     const dir = await directorSession(h);
     await registerAccount(h, creds.email);
@@ -411,7 +477,14 @@ describe('las respuestas reales cumplen openapi.yaml (25 rutas)', () => {
 
 describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
   // Rutas sin params, query ni body (no hay nada que validar): lo comprueba la prueba siguiente.
-  const withoutInput = ['/health', '/.well-known/jwks.json', '/logout', '/me', '/admin/metrics'];
+  const withoutInput = [
+    '/health',
+    '/.well-known/jwks.json',
+    '/logout',
+    '/me',
+    '/admin/metrics',
+    '/teacher-applications/me',
+  ];
 
   it('la lista de rutas sin entradas coincide con openapi.yaml', () => {
     const noInput = operations
@@ -461,6 +534,10 @@ describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
     { method: 'delete', path: '/director/teachers/no-uuid' },
     { method: 'get', path: '/invitations/corto' },
     { method: 'post', path: '/invitations/corto/accept', send: {} },
+    { method: 'post', path: '/teacher-applications', send: { specialty: 5 } },
+    { method: 'get', path: '/director/teacher-applications?status=nada' },
+    { method: 'post', path: '/director/teacher-applications/no-uuid/approve' },
+    { method: 'post', path: '/director/teacher-applications/no-uuid/reject', send: {} },
   ];
   /** Ruta concreta → ruta de openapi.yaml. */
   const specPath = (p: string) =>
@@ -472,6 +549,10 @@ describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
         '/director/teacher-invitations/{invitationId}/',
       )
       .replace(/^\/director\/teachers\/[^/]+$/, '/director/teachers/{userId}')
+      .replace(
+        /\/director\/teacher-applications\/[^/]+\//,
+        '/director/teacher-applications/{applicationId}/',
+      )
       .replace(/^\/invitations\/[^/]+/, '/invitations/{token}');
 
   it('cubre cada ruta con entradas de openapi.yaml', () => {
@@ -487,7 +568,8 @@ describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
     const needsAuth =
       c.path.startsWith('/users') ||
       c.path.startsWith('/security-events') ||
-      c.path.startsWith('/director');
+      c.path.startsWith('/director') ||
+      c.path.startsWith('/teacher-applications');
     const r = call(c.method, c.path, needsAuth ? dir.token : undefined);
     if (c.cookie) r.set('Cookie', c.cookie);
     const res = await (c.send ? r.send(c.send) : r);

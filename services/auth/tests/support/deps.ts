@@ -17,6 +17,7 @@ import {
   FakeUserRepository,
   FakeTeacherInvitationRepository,
   FakeCatalogTeacherCourses,
+  FakeTeacherApplicationRepository,
 } from './fakes/index.js';
 import { FakeRoleChangeRepository as RoleChanges } from './fakes/index.js';
 
@@ -35,6 +36,7 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
   const roleChanges = new RoleChanges(users, clock);
   const invitations = new FakeTeacherInvitationRepository(users, roleChanges);
   const catalog = new FakeCatalogTeacherCourses();
+  const applications = new FakeTeacherApplicationRepository(users, roleChanges);
   const deps: Deps = {
     users,
     emailTokens,
@@ -66,6 +68,7 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     maxActiveSessions: 1000,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     teacherInvitations: invitations,
+    teacherApplications: applications,
     invitationLimiter: new FakeResendLimiter(clock, 10, 900_000),
     catalogCourses: catalog,
     ...overrides,
@@ -74,6 +77,7 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     deps,
     roleChanges: deps.roleChanges as FakeRoleChangeRepository,
     invitations,
+    applications,
     catalog,
     clock,
     users,
