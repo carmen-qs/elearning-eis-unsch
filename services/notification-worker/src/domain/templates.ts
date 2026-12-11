@@ -182,6 +182,45 @@ function renderRaw(n: Notification, ctx: RenderContext): RenderedEmail {
         ]),
       };
     }
+    case 'teacher_invitation': {
+      return {
+        subject: 'Te invitan a enseñar en EIS UNSCH',
+        ...layout(
+          'Te invitan a ser docente',
+          [
+            hello,
+            `${v['inviterName']} te invita a ser docente en la plataforma de cursos de la Escuela de Ingeniería de Sistemas de la UNSCH.`,
+            'Al aceptar podrás crear cursos; cada curso y cada cambio los revisa la Dirección antes de publicarse.',
+            `La invitación vence el ${dateFmt.format(new Date(v['expiresAt'] as string))}. Si no esperabas este correo, ignóralo.`,
+          ],
+          { label: 'Aceptar la invitación', url: v['link'] as string },
+        ),
+      };
+    }
+    case 'teacher_application_approved': {
+      return {
+        subject: 'Tu postulación para enseñar fue aprobada',
+        ...layout(
+          '¡Bienvenido como docente!',
+          [
+            hello,
+            'La Dirección de Escuela aprobó tu postulación. Ya puedes crear tu primer curso y enviarlo a revisión.',
+          ],
+          { label: 'Ir a mi panel docente', url: v['link'] as string },
+        ),
+      };
+    }
+    case 'teacher_application_rejected': {
+      return {
+        subject: 'Decisión sobre tu postulación para enseñar',
+        ...layout('La Dirección no aprobó tu postulación', [
+          hello,
+          'Gracias por tu interés en enseñar en la Escuela de Ingeniería de Sistemas.',
+          `Motivo: ${v['reason']}`,
+          'Podrás volver a postular dentro de 30 días.',
+        ]),
+      };
+    }
     case 'free_access_expiring': {
       const subject = `Tu acceso gratuito a «${course}» está por cerrar`;
       return {

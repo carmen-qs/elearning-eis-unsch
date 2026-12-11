@@ -53,6 +53,44 @@ const RELEVANT: Record<string, string[]> = {
 export function planMessage(stream: string, fields: Record<string, string>): Plan {
   if (stream === STREAMS.email) {
     const type = fields['type'];
+    const recipient = () => ({
+      email: email(fields['to']),
+      name: str(fields['name'], 'name', 120),
+    });
+    const dedupeKey = () => `email:${type}:${str(fields['requestId'], 'requestId', 100)}`;
+    const link = () => str(fields['link'], 'link', 2_000);
+    // Spec 017: incorporación de docentes
+    if (type === 'teacher_invitation') {
+      return {
+        type: 'notify',
+        notification: {
+          dedupeKey: dedupeKey(),
+          kind: type,
+          recipient: recipient(),
+          vars: {
+            link: link(),
+            expiresAt: date(fields['expiresAt'], 'expiresAt').toISOString(),
+            inviterName: str(fields['inviterName'], 'inviterName', 120),
+          },
+        },
+      };
+    }
+    if (type === 'teacher_application_approved' || type === 'teacher_application_rejected') {
+      return {
+        type: 'notify',
+        notification: {
+          dedupeKey: dedupeKey(),
+          kind: type,
+          recipient: recipient(),
+          vars: {
+            link: link(),
+            ...(type === 'teacher_application_rejected'
+              ? { reason: str(fields['reason'], 'reason', 500) }
+              : {}),
+          },
+        },
+      };
+    }
     if (type !== 'verify_email' && type !== 'reset_password') return { type: 'ignore' };
     return {
       type: 'notify',
