@@ -4,12 +4,12 @@
  * revise un abogado.
  */
 export const LEGAL = {
-  razonSocial: '[RAZÓN SOCIAL]',
-  ruc: '[RUC]',
-  direccion: '[DIRECCIÓN]',
-  correo: '[CORREO DE CONTACTO]',
+  razonSocial: 'QUISPE SOCA LUCY CARMEN',
+  ruc: '10706861004',
+  direccion: 'Jr. 8 de Octubre, San Juan Bautista, Huamanga, Ayacucho',
+  correo: 'lucycarmenquispesoca@gmail.com',
   /** Código de inscripción del banco de datos personales ante la Autoridad Nacional de Protección de Datos. */
-  bancoDeDatos: '[CÓDIGO DEL BANCO DE DATOS]',
+  bancoDeDatos: 'En trámite',
   /** Fecha de la versión vigente de los textos legales. */
   vigencia: '11 de diciembre de 2026',
   marca: 'EIS-UNSCH',

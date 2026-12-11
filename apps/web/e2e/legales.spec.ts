@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { LEGAL } from '../src/lib/legal';
 import { expectAccessible, resetGateway } from './helpers';
 
 // Spec 018: páginas legales y Libro de Reclamaciones virtual.
@@ -17,13 +18,15 @@ test('el pie de página muestra los datos del proveedor y lleva a las tres pági
 }) => {
   await page.goto('/cursos');
   const legal = page.getByRole('navigation', { name: 'Información legal' });
-  await expect(page.getByRole('contentinfo')).toContainText('[RAZÓN SOCIAL] · RUC [RUC]');
+  await expect(page.getByRole('contentinfo')).toContainText(
+    `${LEGAL.razonSocial} · RUC ${LEGAL.ruc}`,
+  );
 
   await legal.getByRole('link', { name: 'Términos y condiciones' }).click();
   await expect(
     page.getByRole('heading', { name: 'Términos y condiciones', level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('[RUC]');
+  await expect(page.getByRole('main')).toContainText(LEGAL.ruc);
   await expectAccessible(page);
 
   await legal.getByRole('link', { name: 'Política de privacidad' }).click();
