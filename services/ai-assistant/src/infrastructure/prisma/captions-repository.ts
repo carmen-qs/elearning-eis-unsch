@@ -61,29 +61,86 @@ export class PrismaCaptionsRepository implements CaptionsRepository {
           FOR UPDATE SKIP LOCKED)
       RETURNING lesson_id, course_id, video_id, duration_seconds, attempts`;
     const r = rows[0];
-    return r
+    if (r) {
+      return {
+        lessonId: r.lesson_id,
+        courseId: r.course_id,
+        videoId: r.video_id.trim(),
+        durationSeconds: Number(r.duration_seconds),
+        attempts: r.attempts,
+      };
+    }
+    // Spec 017: luego los videos de borradores (la Dirección los revisa con subtítulos).
+    const staged = await this.db.$queryRaw<
+      Array<{
+        lesson_id: string;
+        course_id: string;
+        video_id: string;
+        duration_seconds: unknown;
+        attempts: number;
+      }>
+    >`
+      UPDATE ai.staged_captions SET status = 'running', lease_until = ${until}::timestamptz,
+                                    updated_at = ${now}::timestamptz
+       WHERE video_id = (
+         SELECT video_id FROM ai.staged_captions
+          WHERE (status = 'pending' AND next_attempt_at <= ${now}::timestamptz)
+             OR (status = 'running' AND lease_until <= ${now}::timestamptz)
+          ORDER BY next_attempt_at
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED)
+      RETURNING lesson_id, course_id, video_id, duration_seconds, attempts`;
+    const st = staged[0];
+    return st
       ? {
-          lessonId: r.lesson_id,
-          courseId: r.course_id,
-          videoId: r.video_id.trim(),
-          durationSeconds: Number(r.duration_seconds),
-          attempts: r.attempts,
+          lessonId: st.lesson_id,
+          courseId: st.course_id,
+          videoId: st.video_id.trim(),
+          durationSeconds: Number(st.duration_seconds),
+          attempts: st.attempts,
+          staged: true,
         }
       : null;
+  }
+
+  async upsertStaged(i: {
+    lessonId: string;
+    courseId: string;
+    videoId: string;
+    durationSeconds: number;
+    now: Date;
+  }) {
+    const n = await this.db.$executeRaw`
+      INSERT INTO ai.staged_captions (video_id, lesson_id, course_id, status, attempts, next_attempt_at,
+                                      duration_seconds, updated_at)
+      VALUES (${i.videoId}, ${i.lessonId}::uuid, ${i.courseId}::uuid, 'pending', 0, ${i.now}::timestamptz,
+              ${i.durationSeconds}, ${i.now}::timestamptz)
+      ON CONFLICT (video_id) DO NOTHING`;
+    return n === 1 ? ('created' as const) : ('unchanged' as const);
+  }
+
+  async removeStaged(videoId: string) {
+    await this.db.$executeRaw`DELETE FROM ai.staged_captions WHERE video_id = ${videoId}`;
   }
 
   async renewLease(lessonId: string, videoId: string, until: Date) {
     const n = await this.db.$executeRaw`
       UPDATE ai.lesson_captions SET lease_until = ${until}::timestamptz
        WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId} AND status = 'running'`;
-    return n === 1;
+    const m = await this.db.$executeRaw`
+      UPDATE ai.staged_captions SET lease_until = ${until}::timestamptz
+       WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId} AND status = 'running'`;
+    return n + m >= 1;
   }
 
   async isCurrent(lessonId: string, videoId: string) {
     const rows = await this.db.$queryRaw<Array<{ ok: boolean }>>`
       SELECT true AS ok FROM ai.lesson_captions
+       WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId} AND status = 'running'
+      UNION ALL
+      SELECT true AS ok FROM ai.staged_captions
        WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId} AND status = 'running'`;
-    return rows.length === 1;
+    return rows.length >= 1;
   }
 
   async markReady(lessonId: string, videoId: string, now: Date) {
@@ -91,7 +148,11 @@ export class PrismaCaptionsRepository implements CaptionsRepository {
       UPDATE ai.lesson_captions SET status = 'ready', lease_until = NULL, last_error = NULL,
                                     updated_at = ${now}::timestamptz
        WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId}`;
-    return n === 1;
+    const m = await this.db.$executeRaw`
+      UPDATE ai.staged_captions SET status = 'ready', lease_until = NULL, last_error = NULL,
+                                    updated_at = ${now}::timestamptz
+       WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId}`;
+    return n + m >= 1;
   }
 
   async reschedule(
@@ -107,6 +168,12 @@ export class PrismaCaptionsRepository implements CaptionsRepository {
   ) {
     await this.db.$executeRaw`
       UPDATE ai.lesson_captions
+         SET status = ${s.status}::ai."CaptionsStatus", attempts = ${s.attempts},
+             next_attempt_at = ${s.nextAttemptAt}::timestamptz, last_error = ${s.lastError},
+             lease_until = NULL, updated_at = ${now}::timestamptz
+       WHERE lesson_id = ${lessonId}::uuid AND video_id = ${videoId}`;
+    await this.db.$executeRaw`
+      UPDATE ai.staged_captions
          SET status = ${s.status}::ai."CaptionsStatus", attempts = ${s.attempts},
              next_attempt_at = ${s.nextAttemptAt}::timestamptz, last_error = ${s.lastError},
              lease_until = NULL, updated_at = ${now}::timestamptz

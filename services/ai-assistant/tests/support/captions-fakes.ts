@@ -20,6 +20,39 @@ interface Row extends CaptionsJob {
 
 export class MemoryCaptions implements CaptionsRepository {
   rows = new Map<string, Row>();
+  /** Spec 017: trabajos de videos del borrador, por video. */
+  staged = new Map<string, Row>();
+  private find(lessonId: string, videoId: string): Row | undefined {
+    const r = this.rows.get(lessonId);
+    if (r?.videoId === videoId) return r;
+    const s = this.staged.get(videoId);
+    return s?.lessonId === lessonId ? s : undefined;
+  }
+  async upsertStaged(i: {
+    lessonId: string;
+    courseId: string;
+    videoId: string;
+    durationSeconds: number;
+    now: Date;
+  }) {
+    if (this.staged.has(i.videoId)) return 'unchanged' as const;
+    this.staged.set(i.videoId, {
+      lessonId: i.lessonId,
+      courseId: i.courseId,
+      videoId: i.videoId,
+      durationSeconds: i.durationSeconds,
+      attempts: 0,
+      staged: true,
+      status: 'pending',
+      nextAttemptAt: i.now,
+      leaseUntil: null,
+      lastError: null,
+    });
+    return 'created' as const;
+  }
+  async removeStaged(videoId: string) {
+    this.staged.delete(videoId);
+  }
   async upsertForVideo(i: {
     lessonId: string;
     courseId: string;
@@ -48,7 +81,7 @@ export class MemoryCaptions implements CaptionsRepository {
     return r?.videoId ?? null;
   }
   async claimNext(now: Date, leaseMs: number) {
-    const due = [...this.rows.values()]
+    const due = [...this.rows.values(), ...this.staged.values()]
       .filter(
         (r) =>
           (r.status === 'pending' && r.nextAttemptAt <= now) ||
@@ -58,22 +91,28 @@ export class MemoryCaptions implements CaptionsRepository {
     if (!due) return null;
     due.status = 'running';
     due.leaseUntil = new Date(now.getTime() + leaseMs);
-    const { lessonId, courseId, videoId, durationSeconds, attempts } = due;
-    return { lessonId, courseId, videoId, durationSeconds, attempts };
+    const { lessonId, courseId, videoId, durationSeconds, attempts, staged } = due;
+    return {
+      lessonId,
+      courseId,
+      videoId,
+      durationSeconds,
+      attempts,
+      ...(staged ? { staged } : {}),
+    };
   }
   async renewLease(lessonId: string, videoId: string, until: Date) {
-    const r = this.rows.get(lessonId);
-    if (r?.videoId !== videoId || r.status !== 'running') return false;
+    const r = this.find(lessonId, videoId);
+    if (!r || r.status !== 'running') return false;
     r.leaseUntil = until;
     return true;
   }
   async isCurrent(lessonId: string, videoId: string) {
-    const r = this.rows.get(lessonId);
-    return r?.videoId === videoId && r.status === 'running';
+    return this.find(lessonId, videoId)?.status === 'running';
   }
   async markReady(lessonId: string, videoId: string) {
-    const r = this.rows.get(lessonId);
-    if (r?.videoId !== videoId) return false;
+    const r = this.find(lessonId, videoId);
+    if (!r) return false;
     Object.assign(r, { status: 'ready', leaseUntil: null, lastError: null });
     return true;
   }
@@ -87,8 +126,8 @@ export class MemoryCaptions implements CaptionsRepository {
       lastError: string | null;
     },
   ) {
-    const r = this.rows.get(lessonId);
-    if (r?.videoId !== videoId) return;
+    const r = this.find(lessonId, videoId);
+    if (!r) return;
     Object.assign(r, s, { leaseUntil: null });
   }
   async listCourse(courseId: string): Promise<CaptionsStatusView[]> {
@@ -115,6 +154,9 @@ export class MemoryCaptionsStore implements CaptionsStore {
   vtts = new Map<string, string>();
   async put(videoId: string, vtt: string) {
     this.vtts.set(videoId, vtt);
+  }
+  async has(videoId: string) {
+    return this.vtts.has(videoId);
   }
   async remove(videoId: string) {
     // igual que el almacén real: solo ids de 32 hex

@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -49,6 +50,18 @@ export class StorageCaptions implements CaptionsStore, CaptionsClient {
         CacheControl: 'private, max-age=300',
       }),
     );
+  }
+
+  async has(videoId: string): Promise<boolean> {
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({ Bucket: this.c.bucket, Key: keysOf(videoId).captions }),
+      );
+      return true;
+    } catch (err) {
+      if (nameOf(err) === 'NoSuchKey' || nameOf(err) === 'NotFound') return false;
+      throw err;
+    }
   }
 
   async remove(videoId: string): Promise<void> {

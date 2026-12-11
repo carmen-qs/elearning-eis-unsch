@@ -133,6 +133,8 @@ export interface CaptionsJob {
   videoId: string;
   durationSeconds: number;
   attempts: number;
+  /** Spec 017 (R-08): video del borrador de un curso vivo; se genera el VTT pero no se ingiere el RAG. */
+  staged?: boolean;
 }
 
 export interface CaptionsStatusView {
@@ -154,6 +156,20 @@ export interface CaptionsRepository {
   }): Promise<'created' | 'reset' | 'unchanged'>;
   /** `lesson.video.removed`: borra la fila; devuelve el video que tenía (o `null`). */
   removeLesson(lessonId: string): Promise<string | null>;
+  /**
+   * Spec 017: `lesson.video.staged` crea el trabajo del video del borrador (por video, sin tocar la fila de la
+   * clase). Las demás operaciones de trabajo (`renewLease`, `isCurrent`, `markReady`, `reschedule`) aplican a
+   * ambas filas por clase + video.
+   */
+  upsertStaged(i: {
+    lessonId: string;
+    courseId: string;
+    videoId: string;
+    durationSeconds: number;
+    now: Date;
+  }): Promise<'created' | 'unchanged'>;
+  /** Al aprobarse (o quitarse) el video, su trabajo de borrador ya no hace falta. */
+  removeStaged(videoId: string): Promise<void>;
   /** Reclama la siguiente fila vencida (`pending` con `next_attempt_at` ≤ ahora, o `running` con _lease_ vencido). */
   claimNext(now: Date, leaseMs: number): Promise<CaptionsJob | null>;
   renewLease(lessonId: string, videoId: string, until: Date): Promise<boolean>;
@@ -211,6 +227,8 @@ export interface Transcriber {
 /** VTT en el bucket junto al video; URL firmada de lectura para ffmpeg. */
 export interface CaptionsStore {
   put(videoId: string, vtt: string): Promise<void>;
+  /** Spec 017: ya hay VTT del video (se generó mientras estaba en el borrador). */
+  has(videoId: string): Promise<boolean>;
   remove(videoId: string): Promise<void>;
   sourceUrl(videoId: string, ttlSeconds: number): Promise<string>;
 }

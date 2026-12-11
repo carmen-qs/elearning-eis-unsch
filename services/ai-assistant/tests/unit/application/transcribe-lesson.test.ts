@@ -232,3 +232,46 @@ describe('eventos del catálogo', () => {
     expect(s.chunks.transcripts.has(LESSON)).toBe(false);
   });
 });
+
+describe('spec 017 (R-08): video en el borrador de un curso vivo', () => {
+  const NEW = 'b'.repeat(32);
+  const staged = (over: Partial<CatalogEvent['payload']> = {}): CatalogEvent => ({
+    type: 'lesson.video.staged',
+    payload: { lessonId: LESSON, courseId: COURSE, videoId: NEW, durationSeconds: 90, ...over },
+  });
+
+  it('staged genera el VTT sin tocar los subtítulos vigentes de la clase ni el RAG', async () => {
+    const s = setup();
+    await applyCatalogEvent(s.events, ready());
+    expect(await s.uc.runOnce()).toBe('ready');
+    s.ingested.length = 0;
+
+    expect(await applyCatalogEvent(s.events, staged())).toBe('created');
+    expect(await applyCatalogEvent(s.events, staged())).toBe('unchanged');
+    expect(await s.uc.runOnce()).toBe('ready');
+    expect(s.store.vtts.has(NEW)).toBe(true);
+    expect(s.ingested).toEqual([]);
+    // La clase sigue con su video vigente y sus subtítulos.
+    expect(s.repo.rows.get(LESSON)).toMatchObject({ videoId: VIDEO, status: 'ready' });
+    expect((await s.repo.listCourse(COURSE)).find((r) => r.lessonId === LESSON)).toMatchObject({
+      status: 'ready',
+    });
+  });
+
+  it('al aprobar (ready del mismo video) se ingiere el RAG sin volver a transcribir', async () => {
+    const s = setup();
+    await applyCatalogEvent(s.events, staged());
+    expect(await s.uc.runOnce()).toBe('ready');
+    const calls = s.transcriber.calls;
+
+    await applyCatalogEvent(
+      s.events,
+      ready({ videoId: NEW, durationSeconds: 90, replacedVideoId: VIDEO }),
+    );
+    expect(s.repo.staged.size).toBe(0);
+    expect(await s.uc.runOnce()).toBe('ready');
+    expect(s.transcriber.calls).toBe(calls);
+    expect(s.ingested).toEqual([{ lessonId: LESSON, courseId: COURSE, videoUid: NEW }]);
+    expect(s.repo.rows.get(LESSON)).toMatchObject({ videoId: NEW, status: 'ready' });
+  });
+});

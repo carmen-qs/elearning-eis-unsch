@@ -18,7 +18,8 @@ const STORAGE_VIDEO_ID = /^[0-9a-f]{32}$/;
 
 /**
  * Eventos del catálogo para los subtítulos (idempotentes): `lesson.video.ready` crea o reinicia el trabajo;
- * `lesson.video.removed` borra fragmentos, transcripción, fila y VTT.
+ * `lesson.video.removed` borra fragmentos, transcripción, fila y VTT; `lesson.video.staged` (spec 017) solo genera
+ * el VTT de un video del borrador.
  */
 export async function applyCatalogEvent(
   d: CatalogEventDeps,
@@ -26,10 +27,21 @@ export async function applyCatalogEvent(
 ): Promise<'created' | 'reset' | 'unchanged' | 'removed' | 'ignored'> {
   const lessonId = str(e.payload['lessonId']);
   const courseId = str(e.payload['courseId']);
-  if (e.type === 'lesson.video.ready') {
+  if (e.type === 'lesson.video.ready' || e.type === 'lesson.video.staged') {
     const videoId = str(e.payload['videoId']);
     const durationSeconds = Number(e.payload['durationSeconds']);
     if (!lessonId || !courseId || !videoId || !(durationSeconds > 0)) return 'ignored';
+    if (e.type === 'lesson.video.staged') {
+      // Spec 017 (R-08): subtítulos para la revisión de la Dirección; el RAG espera a la aprobación.
+      return d.repo.upsertStaged({
+        lessonId,
+        courseId,
+        videoId,
+        durationSeconds,
+        now: d.clock.now(),
+      });
+    }
+    await d.repo.removeStaged(videoId);
     return d.repo.upsertForVideo({
       lessonId,
       courseId,
