@@ -14,6 +14,7 @@ const STATUS: Record<string, number> = {
   LOCKED: 429,
   RATE_LIMITED: 429,
   SERVICE_BUSY: 503,
+  CATALOG_UNAVAILABLE: 503,
 };
 
 /** Traduce DomainError (sin dependencias de framework) a AppError para el middleware compartido. */

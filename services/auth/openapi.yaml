@@ -444,8 +444,10 @@ paths:
     get:
       tags:
         - Interno
-      summary: Nombre visible de una cuenta (servicio a servicio; no expuesto por el gateway)
-      description: Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404.
+      summary: Nombre visible y rol de una cuenta (servicio a servicio; no expuesto por el gateway)
+      description: >-
+        Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404. Catalog usa el rol para validar el
+        docente de destino de una transferencia (spec 017).
       operationId: getInternalProfile
       parameters:
         - $ref: '#/components/parameters/UserId'
@@ -456,7 +458,7 @@ paths:
             type: string
       responses:
         '200':
-          description: Nombre de la cuenta
+          description: Nombre y rol de la cuenta
           content:
             application/json:
               schema:
@@ -464,12 +466,15 @@ paths:
                 required:
                   - id
                   - name
+                  - role
                 properties:
                   id:
                     type: string
                     format: uuid
                   name:
                     type: string
+                  role:
+                    $ref: '#/components/schemas/Role'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':

@@ -26,11 +26,19 @@ describe('base del servicio (integración)', () => {
     expect(res.headers['x-request-id']).toBe('rid-1');
   });
 
-  it('las migraciones crearon el esquema auth con sus 5 tablas', async () => {
+  it('las migraciones crearon el esquema auth con sus 7 tablas (spec 017: solicitudes e invitaciones docentes)', async () => {
     const rows = await h.db.write.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables WHERE table_schema = 'auth' ORDER BY table_name`;
     expect(rows.map((r) => r.table_name)).toEqual(
-      ['email_tokens', 'role_changes', 'security_events', 'sessions', 'users'].sort(),
+      [
+        'email_tokens',
+        'role_changes',
+        'security_events',
+        'sessions',
+        'teacher_applications',
+        'teacher_invitations',
+        'users',
+      ].sort(),
     );
   });
 
