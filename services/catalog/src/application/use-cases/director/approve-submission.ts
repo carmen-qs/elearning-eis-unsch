@@ -1,6 +1,7 @@
-import { termsIssues, type CourseTerms } from '../../../domain/course.js';
+import { isLive, termsIssues, type CourseTerms } from '../../../domain/course.js';
 import { DomainError } from '../../../domain/errors.js';
-import { assertPending } from '../../../domain/submission.js';
+import { assertPending, isDraftContent } from '../../../domain/submission.js';
+import { applyDraft } from './apply-draft.js';
 import { submissionToDto, termsToDto } from '../../managed-course-view.js';
 import type { SubmissionDto } from '../../ports/course-dtos.js';
 import type { OutboxEntry } from '../../ports/outbox.js';
@@ -70,6 +71,47 @@ export async function approveSubmission(
             publishedAt: now.toISOString(),
           },
         },
+      });
+    } else if (isDraftContent(submission.proposed)) {
+      // Spec 017 (FR-037): la versión completa en borrador reemplaza lo publicado.
+      if (!isLive(course.status))
+        throw new DomainError('INVALID_STATE', 'El curso ya no está publicado');
+      const applied = await applyDraft(tx, course, submission.proposed, {
+        requestId: input.requestId,
+        now,
+      });
+      if (applied.categorySlug !== course.category.slug) {
+        outbox.push({
+          kind: 'cache',
+          payload: {
+            list: true,
+            slugs: [],
+            categorySlug: applied.categorySlug,
+            requestId: input.requestId,
+          },
+        });
+      }
+      outbox.push(...applied.events, {
+        kind: 'event',
+        payload: {
+          type: 'course.change_approved',
+          occurredAt: now.toISOString(),
+          requestId: input.requestId,
+          payload: {
+            courseId: course.id,
+            slug: course.slug,
+            title: submission.proposed.title,
+            teacherId: course.teacherId,
+          },
+        },
+      });
+      await tx.audit.record({
+        courseId: course.id,
+        actorId: input.directorId,
+        action: 'course.change_approved',
+        before: { title: course.title },
+        after: { fields: applied.diff.fields.map((f) => f.field), lessons: applied.diff.lessons },
+        requestId: input.requestId,
       });
     } else {
       if (course.status !== 'published')

@@ -40,6 +40,7 @@ import {
 } from './infrastructure/prisma/client.js';
 import { PrismaCourseReader } from './infrastructure/prisma/course-reader.js';
 import { PrismaUnitOfWork } from './infrastructure/prisma/unit-of-work.js';
+import { prepareDraftLesson } from './application/use-cases/teacher/live-draft.js';
 import { ReadExecutor } from './infrastructure/prisma/read-executor.js';
 import { RedisCatalogCache } from './infrastructure/redis/catalog-cache.js';
 import { RedisCacheInvalidator } from './infrastructure/redis/cache-invalidator.js';
@@ -225,6 +226,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     presignTtlSeconds: 3_600,
     kick: () => relay.kick(),
     kickValidation: () => videoJobs?.kickValidation(),
+    drafts: { prepare: (i) => prepareDraftLesson(teacherDeps.uow, clock, i) },
   };
 
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).

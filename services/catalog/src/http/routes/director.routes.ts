@@ -6,6 +6,7 @@ import {
   approveSubmission,
   createCategory,
   getCourseAsDirector,
+  getSubmissionDiff,
   setReviewVisibility,
   listSubmissions,
   rejectSubmission,
@@ -65,6 +66,17 @@ export function directorRoutes(
     async (_req, res) => {
       const { courseId } = validated(res, 'params', courseIdParams);
       res.json(await getCourseAsDirector(deps, { courseId }));
+    },
+  );
+
+  // Spec 017 (FR-036): qué cambia un envío de cambios respecto de lo publicado.
+  r.get(
+    '/director/submissions/:submissionId/diff',
+    ...director,
+    validate({ params: submissionIdParams }),
+    async (_req, res) => {
+      const { submissionId } = validated(res, 'params', submissionIdParams);
+      res.json(await getSubmissionDiff(deps, { submissionId }));
     },
   );
 

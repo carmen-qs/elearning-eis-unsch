@@ -41,6 +41,15 @@ export interface SubmissionDto {
   reason: string | null;
   /** Spec 015 (FR-028): clases sin video listo del curso; solo en la bandeja de la Dirección. */
   lessonsWithoutVideo?: number;
+  /** Spec 017: el cambio propone una versión completa (ver `GET /director/submissions/{id}/diff`). */
+  hasDraftChanges: boolean;
+}
+
+/** Spec 017 (US7): estado de la versión en borrador de un curso vivo, para su docente. */
+export interface DraftSummaryDto {
+  status: 'editing' | 'in_review';
+  lastRejectionReason: string | null;
+  updatedAt: string;
 }
 
 export interface ManagedCourseSummaryDto {
@@ -68,6 +77,11 @@ export interface ManagedCourseDto extends ManagedCourseSummaryDto {
   lessonsWithoutVideo: number;
   pendingChange: PendingChangeDto | null;
   lastChangeDecision: ChangeDecisionDto | null;
+  /**
+   * Spec 017: versión en borrador del curso vivo. En la vista del docente dueño, título, descripción, categoría,
+   * condiciones y temario muestran el borrador (los alumnos ven lo publicado).
+   */
+  draft: DraftSummaryDto | null;
   /** Historial de revisiones (FR-021); solo en la vista de la Dirección. */
   submissions?: SubmissionDto[];
 }

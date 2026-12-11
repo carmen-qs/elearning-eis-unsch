@@ -167,7 +167,7 @@ describe('una sola revisión pendiente por curso (índice único parcial)', () =
       status: 'pending',
       proposed: { priceCents: 5000, modality: 'paid' },
     });
-    expect(pending!.proposed!.accessStart).toBeNull();
+    expect((pending!.proposed as { accessStart: Date | null }).accessStart).toBeNull();
   });
 
   it('decide() cierra la revisión y deja quién, cuándo y el motivo', async () => {

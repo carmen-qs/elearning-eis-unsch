@@ -10,6 +10,8 @@ import {
   type RequestContext,
   type TeacherDeps,
 } from './deps.js';
+import { editDraftSyllabus } from '../../../domain/course-draft.js';
+import { editsGoToDraft, openDraft } from './live-draft.js';
 
 export interface SyllabusInput {
   id?: string;
@@ -37,6 +39,38 @@ export async function replaceSyllabus(
     const course = await lockOwned(tx, input.courseId, input.actor.id);
     assertEditable(course.status);
     assertVersion(course, input.version);
+
+    if (editsGoToDraft(course)) {
+      // Spec 017 (FR-034): el temario de un curso vivo cambia solo en su borrador.
+      const now = deps.clock.now();
+      const draft = await openDraft(tx, course, input.actor.id, now);
+      const content = editDraftSyllabus(draft.content, input.sections, deps.newId);
+      const liveLessons = (await tx.courses.syllabusOf(course.id)).flatMap((s) =>
+        s.lessons.map((l) => l.id),
+      );
+      const kept = new Set(content.sections.flatMap((s) => s.lessons.map((l) => l.id)));
+      if (
+        liveLessons.some((id) => !kept.has(id)) &&
+        (await deps.enrollments.hasEnrollments(course.id))
+      ) {
+        throw new DomainError(
+          'SYLLABUS_HAS_ENROLLMENTS',
+          'Este curso ya tiene estudiantes inscritos: no se pueden eliminar clases, solo agregar, renombrar o reordenar.',
+        );
+      }
+      await tx.drafts.save({ ...draft, content, updatedAt: now });
+      await tx.audit.record({
+        courseId: course.id,
+        actorId: input.actor.id,
+        action: 'course.draft_syllabus_updated',
+        after: {
+          sections: content.sections.length,
+          lessons: content.sections.reduce((n, s) => n + s.lessons.length, 0),
+        },
+        requestId: input.requestId,
+      });
+      return false;
+    }
 
     const current = await tx.courses.syllabusOf(course.id);
     const knownSections = new Set(current.map((s) => s.id));

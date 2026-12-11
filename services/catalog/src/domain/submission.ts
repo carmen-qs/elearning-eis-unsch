@@ -1,5 +1,6 @@
 import { DomainError } from './errors.js';
 import type { CourseTerms } from './course.js';
+import type { CourseDraftContent } from './course-draft.js';
 
 /** `data-model.md` `submissions.kind` */
 export type SubmissionKind = 'initial' | 'change';
@@ -12,8 +13,11 @@ export interface Submission {
   courseId: string;
   kind: SubmissionKind;
   status: SubmissionStatus;
-  /** Solo `change` (`data-model.md` `submissions.proposed`): las condiciones nuevas completas. */
-  proposed: CourseTerms | null;
+  /**
+   * Solo `change` (`data-model.md` `submissions.proposed`). Spec 017: la versión completa del curso
+   * (`CourseDraftContent`); los cambios anteriores a la spec traen solo las condiciones (`CourseTerms`).
+   */
+  proposed: CourseTerms | CourseDraftContent | null;
   submittedBy: string;
   submittedAt: Date;
   decidedBy: string | null;
@@ -49,3 +53,7 @@ export function requireReason(reason: string | undefined | null): string {
   }
   return r;
 }
+
+/** Spec 017: el cambio propone una versión completa del curso (y no solo condiciones). */
+export const isDraftContent = (p: Submission['proposed']): p is CourseDraftContent =>
+  p !== null && typeof p === 'object' && 'sections' in p;

@@ -22,8 +22,19 @@ export interface LessonRef {
   lessonId: string;
   courseId: string;
   teacherId: string;
-  /** Video vigente (`lessons.stream_video_uid`). */
+  /**
+   * Video vigente (`lessons.stream_video_uid`). Spec 017: en un curso vivo con borrador, el de la clase en el
+   * borrador (la clase puede existir solo allí).
+   */
   currentVideoId: string | null;
+  /** Spec 017: el curso está `published` o `coming_soon`; sus videos van al borrador (`staged`). */
+  courseLive: boolean;
+}
+
+/** Spec 017 (R-08): prepara el borrador de un curso vivo para cambiar el video de una de sus clases. */
+export interface DraftVideoGate {
+  /** Crea el borrador si falta; `NOT_FOUND` si la clase no está en él; `COURSE_LOCKED` si está en revisión. */
+  prepare(i: { courseId: string; lessonId: string; actorId: string }): Promise<void>;
 }
 
 export type NewUpload = Omit<
@@ -57,6 +68,11 @@ export interface LessonVideoRepository {
   leaveUploading(id: string, to: 'processing' | 'cancelled'): Promise<boolean>;
   /** Quita el video vigente de la clase: `lesson.video.removed` al outbox y objetos a la cola de borrado. */
   removeCurrent(lesson: LessonRef, requestId: string, now: Date): Promise<boolean>;
+  /**
+   * Spec 017: deja la clase sin video en el borrador del curso vivo (lo publicado no cambia). Un video que solo
+   * estaba en el borrador se borra.
+   */
+  removeDraftVideo(courseId: string, lessonId: string): Promise<boolean>;
   listCourse(courseId: string): Promise<CourseVideoRow[]>;
 
   // Trabajos en segundo plano (cualquier instancia; el *lease* evita el doble trabajo).
@@ -64,6 +80,8 @@ export interface LessonVideoRepository {
   /**
    * `processing` → `ready` en una transacción: vigente de la clase, duración de la clase y del curso, borrado del
    * vigente anterior y outbox `lesson.video.ready` (y caché si el curso está publicado). `null` si ya no aplica.
+   * Spec 017: en un curso vivo el video queda `staged`, su id va al borrador (lo vivo no cambia) y se emite
+   * `lesson.video.staged`; sin borrador o sin la clase en él, el video se descarta.
    */
   markReady(
     id: string,
@@ -77,6 +95,8 @@ export interface LessonVideoRepository {
   expireDue(now: Date): Promise<number>;
   takeDeletions(limit: number): Promise<string[]>;
   deletionDone(videoId: string): Promise<void>;
+  /** Spec 017: borra los videos `staged` que ningún borrador ni clase usa, listos antes de `before`. */
+  purgeOrphanStaged(before: Date): Promise<number>;
   deletionFailed(videoId: string): Promise<void>;
   /** Borra filas terminales (`rejected`, `cancelled`, `expired`) anteriores a `before`. */
   purgeTerminal(before: Date): Promise<number>;

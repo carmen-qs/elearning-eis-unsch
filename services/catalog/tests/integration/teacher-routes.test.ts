@@ -21,6 +21,7 @@ const api = (u: TestUser) => ({
   post: (path: string) => request(h.app).post(path).set(auth(u)),
   patch: (path: string) => request(h.app).patch(path).set(auth(u)),
   put: (path: string) => request(h.app).put(path).set(auth(u)),
+  delete: (path: string) => request(h.app).delete(path).set(auth(u)),
 });
 
 async function createDraft(u: TestUser, over: Record<string, unknown> = {}) {
@@ -366,8 +367,9 @@ describe('validación y concurrencia', () => {
   });
 });
 
-describe('curso publicado: opción B (FR-013)', () => {
-  it('el título cambia de inmediato en el catálogo y el precio queda pendiente (el público conserva el vigente)', async () => {
+// Spec 017 (FR-034, reemplaza FR-013): en un curso publicado todo cambio va a su versión en borrador.
+describe('curso publicado: cambios en borrador (spec 017)', () => {
+  it('título y precio van al borrador: el catálogo público conserva lo vigente', async () => {
     const t = await h.teacher();
     const course = await seedPublishedCourse(h, {
       teacherId: t.sub,
@@ -375,11 +377,7 @@ describe('curso publicado: opción B (FR-013)', () => {
       priceCents: 9900,
       teacherName: 't',
     });
-
-    // el detalle público queda en la caché del origen
-    const warm = await request(h.app).get(`/courses/${course.slug}`).expect(200);
-    expect(warm.headers['x-cache']).toBe('MISS');
-    await request(h.app).get(`/courses/${course.slug}`).expect(200).expect('X-Cache', 'HIT');
+    await request(h.app).get(`/courses/${course.slug}`).expect(200);
 
     const res = await api(t)
       .patch(`/teacher/courses/${course.id}`)
@@ -387,74 +385,43 @@ describe('curso publicado: opción B (FR-013)', () => {
       .expect(200);
     expect(res.body).toMatchObject({
       title: 'Título nuevo',
-      priceCents: 9900,
+      priceCents: 4900,
       status: 'published',
-      hasPendingChange: true,
+      version: 1,
+      draft: { status: 'editing', lastRejectionReason: null },
     });
-    expect(res.body.pendingChange.proposed).toMatchObject({ modality: 'paid', priceCents: 4900 });
 
-    // el relé del outbox invalida lo que cambió (el precio pendiente no invalida nada por sí solo)
     await h.container.relay.runOnce();
-    const fresh = await request(h.app).get(`/courses/${course.slug}`).expect(200);
-    expect(fresh.headers['x-cache']).toBe('MISS');
-    expect(fresh.body).toMatchObject({ title: 'Título nuevo', priceCents: 9900 });
+    const pub = await request(h.app).get(`/courses/${course.slug}`).expect(200);
+    expect(pub.body).toMatchObject({ title: 'Título viejo', priceCents: 9900 });
     const list = await request(h.app).get('/courses').expect(200);
-    expect(list.body.items[0]).toMatchObject({ title: 'Título nuevo', priceCents: 9900 });
+    expect(list.body.items[0]).toMatchObject({ title: 'Título viejo', priceCents: 9900 });
 
-    // el docente ve el cambio pendiente y no puede proponer otro
-    const mine = await api(t).get(`/teacher/courses/${course.id}`).expect(200);
-    expect(mine.body).toMatchObject({ hasPendingChange: true, priceCents: 9900 });
-    const second = await api(t)
+    // se puede seguir editando el borrador mientras no se envíe
+    await api(t)
       .patch(`/teacher/courses/${course.id}`)
-      .send({ version: mine.body.version, priceCents: 3000 })
-      .expect(409);
-    expect(second.body.error.code).toBe('CHANGE_ALREADY_PENDING');
+      .send({ version: 1, priceCents: 3000 })
+      .expect(200);
   });
 
-  it('el docente puede retirar el cambio pendiente y el curso conserva sus valores', async () => {
+  it('el docente puede descartar el borrador y el curso conserva sus valores', async () => {
     const t = await h.teacher();
     const course = await seedPublishedCourse(h, { teacherId: t.sub, priceCents: 9900 });
     await api(t)
       .patch(`/teacher/courses/${course.id}`)
       .send({ version: 1, priceCents: 100 })
       .expect(200);
-    const back = await api(t).post(`/teacher/courses/${course.id}/withdraw`).expect(200);
+    await api(t).delete(`/teacher/courses/${course.id}/draft`).expect(204);
+    const back = await api(t).get(`/teacher/courses/${course.id}`).expect(200);
     expect(back.body).toMatchObject({
       status: 'published',
       hasPendingChange: false,
       priceCents: 9900,
+      draft: null,
     });
   });
 
-  it('tras rechazar el cambio, el docente ve el motivo en lastChangeDecision', async () => {
-    const t = await h.teacher();
-    const course = await seedPublishedCourse(h, { teacherId: t.sub, priceCents: 9900 });
-    const patched = await api(t)
-      .patch(`/teacher/courses/${course.id}`)
-      .send({ version: 1, priceCents: 100 })
-      .expect(200);
-    await h.db.write.submission.update({
-      where: { id: patched.body.pendingChange.submissionId },
-      data: {
-        status: 'rejected',
-        decidedBy: randomUUID(),
-        decidedAt: new Date(),
-        reason: 'El precio es demasiado bajo',
-      },
-    });
-    const view = await api(t).get(`/teacher/courses/${course.id}`).expect(200);
-    expect(view.body).toMatchObject({
-      priceCents: 9900,
-      hasPendingChange: false,
-      pendingChange: null,
-    });
-    expect(view.body.lastChangeDecision).toMatchObject({
-      status: 'rejected',
-      reason: 'El precio es demasiado bajo',
-    });
-  });
-
-  it('el temario de un curso publicado se ve de inmediato y no se pueden borrar clases si hay inscritos', async () => {
+  it('el temario del borrador no se ve en público y no se pueden borrar clases si hay inscritos', async () => {
     const t = await h.teacher();
     const course = await seedPublishedCourse(h, {
       teacherId: t.sub,
@@ -498,9 +465,13 @@ describe('curso publicado: opción B (FR-013)', () => {
         },
       ],
     };
-    await api(t).put(`/teacher/courses/${course.id}/syllabus`).send(adding).expect(200);
+    const saved = await api(t)
+      .put(`/teacher/courses/${course.id}/syllabus`)
+      .send(adding)
+      .expect(200);
+    expect(saved.body.sections[0].lessons).toHaveLength(3);
     await h.container.relay.runOnce();
     const detail = await request(h.app).get(`/courses/${course.slug}`).expect(200);
-    expect(detail.body.sections[0].lessons).toHaveLength(3);
+    expect(detail.body.sections[0].lessons).toHaveLength(2);
   });
 });

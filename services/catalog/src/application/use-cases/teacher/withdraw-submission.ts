@@ -1,3 +1,4 @@
+import { isLive } from '../../../domain/course.js';
 import { DomainError } from '../../../domain/errors.js';
 import type { ManagedCourseDto } from '../../ports/course-dtos.js';
 import { lockOwned, type Actor, type RequestContext, type TeacherDeps } from './deps.js';
@@ -45,7 +46,10 @@ export async function withdrawSubmission(
       return;
     }
 
-    if (course.status === 'published' && pending?.kind === 'change') {
+    if (isLive(course.status) && pending?.kind === 'change') {
+      // Spec 017: el borrador vuelve a edición (o, en un cambio anterior a la spec, solo se descarta el envío).
+      const draft = await tx.drafts.lock(course.id);
+      if (draft) await tx.drafts.save({ ...draft, status: 'editing', updatedAt: now });
       await tx.submissions.decide(pending.id, {
         status: 'withdrawn',
         decidedBy: input.actor.id,
@@ -55,7 +59,7 @@ export async function withdrawSubmission(
         courseId: course.id,
         actorId: input.actor.id,
         action: 'course.change_withdrawn',
-        before: { proposed: pending.proposed },
+        before: draft ? { draft: true } : { proposed: pending.proposed },
         requestId: input.requestId,
       });
       return;

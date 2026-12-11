@@ -79,11 +79,19 @@ export async function validateNextVideo(
 
 const DELETE_BATCH = 20;
 const TERMINAL_RETENTION_MS = 30 * 86_400_000;
+/** Spec 017 (T023): videos de borradores que ya no se usan. */
+const ORPHAN_STAGED_RETENTION_MS = 7 * 86_400_000;
 
 /** FR-007 y FR-024: vence subidas abandonadas, borra objetos huérfanos y purga el historial viejo. */
 export async function cleanupVideos(
   deps: Pick<VideoJobDeps, 'repo' | 'storage' | 'clock' | 'logger'>,
-): Promise<{ expired: number; deleted: number; failed: number; purged: number }> {
+): Promise<{
+  expired: number;
+  deleted: number;
+  failed: number;
+  purged: number;
+  orphanStaged: number;
+}> {
   const now = deps.clock.now();
   const expired = await deps.repo.expireDue(now);
   let deleted = 0;
@@ -103,5 +111,8 @@ export async function cleanupVideos(
     }
   }
   const purged = await deps.repo.purgeTerminal(new Date(now.getTime() - TERMINAL_RETENTION_MS));
-  return { expired, deleted, failed, purged };
+  const orphanStaged = await deps.repo.purgeOrphanStaged(
+    new Date(now.getTime() - ORPHAN_STAGED_RETENTION_MS),
+  );
+  return { expired, deleted, failed, purged, orphanStaged };
 }

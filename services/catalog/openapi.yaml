@@ -738,8 +738,11 @@ paths:
         - name: include
           in: query
           required: false
-          description: '`unpublished` también devuelve borradores y cursos en revisión (spec 015)'
-          schema: { type: string, enum: [unpublished] }
+          description: |
+            `unpublished` también devuelve borradores y cursos en revisión (spec 015). `draft` (spec 017) devuelve
+            la versión en borrador de un curso vivo, con los videos `staged`, o lo vigente si no hay borrador;
+            lo usan el docente dueño y la Dirección.
+          schema: { type: string, enum: [unpublished, draft] }
         - name: X-Internal-Token
           in: header
           required: true
@@ -880,7 +883,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Estado no permitido (`INVALID_STATE`)
+          description: |
+            Estado no permitido (`INVALID_STATE`, p. ej. un curso vivo sin cambios en borrador), cambios ya en
+            revisión (`COURSE_LOCKED`) o videos aún procesándose (`VIDEO_PROCESSING`). Spec 017: en un curso
+            publicado o «Próximamente» se envía su versión en borrador como un cambio (`kind=change`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -909,6 +915,62 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/draft:
+    get:
+      tags: [Docente]
+      summary: Versión en borrador de un curso publicado o «Próximamente» (spec 017, US7)
+      operationId: getCourseDraft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Lo que verán los alumnos cuando la Dirección apruebe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDraft' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Docente]
+      summary: Descarta la versión en borrador (solo si no está en revisión)
+      operationId: discardCourseDraft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '204': { description: Borrador descartado; sus videos no publicados se borran }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Los cambios están en revisión (`DRAFT_IN_REVIEW`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/submissions/{submissionId}/diff:
+    get:
+      tags: [Dirección]
+      summary: Qué cambia un envío de cambios respecto de lo publicado (spec 017, FR-036)
+      operationId: getSubmissionDiff
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SubmissionId' }
+      responses:
+        '200':
+          description: Campos, secciones y clases cambiadas, y videos nuevos o quitados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDiff' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /director/submissions:
@@ -1213,7 +1275,7 @@ components:
       enum: [paid, free_limited]
     CourseStatus:
       type: string
-      enum: [draft, in_review, published, rejected]
+      enum: [draft, in_review, published, rejected, coming_soon]
     SubmissionStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn]
@@ -1498,6 +1560,18 @@ components:
               oneOf:
                 - { $ref: '#/components/schemas/PendingChange' }
                 - { type: 'null' }
+            draft:
+              description: |
+                Spec 017: versión en borrador de un curso vivo. En la vista del docente, los datos y el temario
+                muestran el borrador; los alumnos siguen viendo lo publicado.
+              oneOf:
+                - type: object
+                  required: [status, lastRejectionReason, updatedAt]
+                  properties:
+                    status: { type: string, enum: [editing, in_review] }
+                    lastRejectionReason: { type: [string, 'null'] }
+                    updatedAt: { type: string, format: date-time }
+                - { type: 'null' }
             submissions:
               type: array
               description: Historial de revisiones (FR-021); solo en la vista de Dirección
@@ -1527,3 +1601,78 @@ components:
           type: integer
           minimum: 0
           description: Clases sin video listo del curso (spec 015, FR-028); solo en la bandeja de la Dirección
+        hasDraftChanges:
+          type: boolean
+          description: 'Spec 017: el cambio propone una versión completa (ver `GET /director/submissions/{id}/diff`)'
+    CourseDraft:
+      type: object
+      required: [content, status, lastRejectionReason, baseVersion, updatedAt]
+      properties:
+        status: { type: string, enum: [editing, in_review] }
+        lastRejectionReason: { type: [string, 'null'] }
+        baseVersion: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        content:
+          type: object
+          required: [title, description, categoryId, terms, sections]
+          properties:
+            title: { type: string }
+            description: { type: string }
+            categoryId: { type: string, format: uuid }
+            terms: { $ref: '#/components/schemas/PendingChange/properties/proposed' }
+            sections:
+              type: array
+              items:
+                type: object
+                required: [id, title, lessons]
+                properties:
+                  id: { type: string, format: uuid }
+                  title: { type: string }
+                  lessons:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, durationSeconds, videoId]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        durationSeconds: { type: integer }
+                        videoId: { type: [string, 'null'] }
+    CourseDiff:
+      type: object
+      required: [hasChanges, fields, sections, lessons]
+      properties:
+        hasChanges: { type: boolean }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [field]
+            properties:
+              field: { type: string }
+              before: {}
+              after: {}
+        sections:
+          type: object
+          properties:
+            added: { type: array, items: { type: object } }
+            removed: { type: array, items: { type: object } }
+            moved: { type: array, items: { type: object } }
+            renamed: { type: array, items: { type: object } }
+        lessons:
+          type: object
+          properties:
+            added: { type: array, items: { type: object } }
+            removed: { type: array, items: { type: object } }
+            moved: { type: array, items: { type: object } }
+            renamed: { type: array, items: { type: object } }
+            videoChanged:
+              type: array
+              items:
+                type: object
+                required: [lessonId, title, before, after]
+                properties:
+                  lessonId: { type: string, format: uuid }
+                  title: { type: string }
+                  before: { type: [string, 'null'] }
+                  after: { type: [string, 'null'] }

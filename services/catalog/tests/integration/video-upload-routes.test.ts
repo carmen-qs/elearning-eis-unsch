@@ -38,7 +38,12 @@ const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 
 async function setup() {
   const t = await h.teacher();
-  const course = await seedPublishedCourse(h, { teacherId: t.sub, lessonsPerSection: 2 });
+  // Curso aún no publicado: el video rige al quedar listo. En un curso vivo va al borrador (spec 017, course-draft).
+  const course = await seedPublishedCourse(h, {
+    teacherId: t.sub,
+    lessonsPerSection: 2,
+    status: 'draft',
+  });
   const [lesson, lesson2] = await lessonIds(course.id);
   const base = `/teacher/courses/${course.id}/lessons/${lesson}/video`;
   return { t, course, lesson: lesson!, lesson2: lesson2!, base };

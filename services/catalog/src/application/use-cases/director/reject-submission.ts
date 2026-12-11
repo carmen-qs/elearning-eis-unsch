@@ -46,11 +46,21 @@ export async function rejectSubmission(
         requestId: input.requestId,
       });
     } else {
+      // Spec 017: el borrador vuelve a edición con el motivo; lo publicado no cambia.
+      const draft = await tx.drafts.lock(course.id);
+      if (draft) {
+        await tx.drafts.save({
+          ...draft,
+          status: 'editing',
+          lastRejectionReason: reason,
+          updatedAt: now,
+        });
+      }
       await tx.audit.record({
         courseId: course.id,
         actorId: input.directorId,
         action: 'course.change_rejected',
-        before: { proposed: submission.proposed },
+        before: draft ? { draft: true } : { proposed: submission.proposed },
         after: { reason },
         requestId: input.requestId,
       });

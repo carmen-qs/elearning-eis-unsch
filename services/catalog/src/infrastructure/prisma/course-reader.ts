@@ -1,5 +1,10 @@
 import type { Prisma } from './generated/client.js';
-import { buildManagedCourse, submissionToDto } from '../../application/managed-course-view.js';
+import {
+  buildManagedCourse,
+  draftContentFromJson,
+  submissionToDto,
+  type DraftContentJson,
+} from '../../application/managed-course-view.js';
 import { decodeCursor, encodeCursor } from '../../application/cursor.js';
 import type { CourseReader, Page } from '../../application/ports/course-repository.js';
 import type {
@@ -45,7 +50,10 @@ export class PrismaCourseReader implements CourseReader {
     return row ? toReview(row) : null;
   }
 
-  async getManaged(courseId: string, opts: { includeHistory?: boolean } = {}) {
+  async getManaged(
+    courseId: string,
+    opts: { includeHistory?: boolean; overlayDraft?: boolean } = {},
+  ) {
     const row = await this.db.write.course.findUnique({
       where: { id: courseId },
       include: {
@@ -55,10 +63,31 @@ export class PrismaCourseReader implements CourseReader {
           include: { lessons: { orderBy: { position: 'asc' } } },
         },
         submissions: { orderBy: { submittedAt: 'asc' } },
+        draft: true,
       },
     });
     if (!row) return null;
+    const overlay = opts.overlayDraft !== false;
+    const draft = row.draft
+      ? {
+          courseId: row.draft.courseId,
+          content: draftContentFromJson(row.draft.content as unknown as DraftContentJson),
+          status: row.draft.status,
+          baseVersion: row.draft.baseVersion,
+          lastRejectionReason: row.draft.lastRejectionReason,
+          createdBy: row.draft.createdBy,
+          updatedAt: row.draft.updatedAt,
+        }
+      : null;
+    const draftCategory =
+      draft && overlay && draft.content.categoryId !== row.category.id
+        ? await this.db.write.category.findUnique({
+            where: { id: draft.content.categoryId },
+            select: { id: true, slug: true, name: true, description: true },
+          })
+        : null;
     return buildManagedCourse({
+      draft: draft ? { draft, category: draftCategory ?? row.category, overlay } : undefined,
       course: toCourseRecord(row),
       sections: row.sections.map((s) => ({
         id: s.id,
@@ -71,10 +100,16 @@ export class PrismaCourseReader implements CourseReader {
       })),
       submissions: row.submissions.map(toSubmission),
       includeHistory: opts.includeHistory,
-      lessonsWithoutVideo: row.sections.reduce(
-        (n, s) => n + s.lessons.filter((l) => l.streamVideoUid === null).length,
-        0,
-      ),
+      lessonsWithoutVideo:
+        draft && overlay
+          ? draft.content.sections.reduce(
+              (n, s) => n + s.lessons.filter((l) => l.videoId === null).length,
+              0,
+            )
+          : row.sections.reduce(
+              (n, s) => n + s.lessons.filter((l) => l.streamVideoUid === null).length,
+              0,
+            ),
     });
   }
 

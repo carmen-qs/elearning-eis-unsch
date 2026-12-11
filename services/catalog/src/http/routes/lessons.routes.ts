@@ -17,8 +17,11 @@ const videoBody = z
   })
   .strict();
 const outlineParams = z.object({ courseId: z.uuid() });
-/** Spec 015: `include=unpublished` también devuelve borradores y cursos en revisión (con su `status`). */
-const outlineQuery = z.object({ include: z.enum(['unpublished']).optional() });
+/**
+ * Spec 015: `include=unpublished` también devuelve borradores y cursos en revisión (con su `status`).
+ * Spec 017: `include=draft` devuelve la versión en borrador de un curso vivo (para su docente y la Dirección).
+ */
+const outlineQuery = z.object({ include: z.enum(['unpublished', 'draft']).optional() });
 const byVideoParams = z.object({ uid: z.string().regex(/^[A-Za-z0-9]{8,64}$/) });
 const teacherParams = z.object({ teacherId: z.uuid() });
 const STATUSES = ['draft', 'in_review', 'published', 'rejected', 'coming_soon'] as const;
@@ -125,9 +128,12 @@ export function lessonVideoRoutes(
     async (_req, res) => {
       const { courseId } = validated(res, 'params', outlineParams);
       const { include } = validated(res, 'query', outlineQuery);
-      const outline = await store.outline(courseId, {
-        includeUnpublished: include === 'unpublished',
-      });
+      const outline =
+        include === 'draft'
+          ? await store.draftOutline(courseId)
+          : await store.outline(courseId, {
+              includeUnpublished: include === 'unpublished',
+            });
       if (!outline) throw new AppError('El curso no está disponible', 404, 'NOT_FOUND');
       res.json(outline);
     },

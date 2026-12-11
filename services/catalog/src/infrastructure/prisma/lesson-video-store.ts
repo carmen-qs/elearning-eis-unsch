@@ -1,5 +1,9 @@
 import type { CatalogPrismaClient, Clients } from './client.js';
 import type { ReadExecutor } from './read-executor.js';
+import {
+  draftContentFromJson,
+  type DraftContentJson,
+} from '../../application/managed-course-view.js';
 
 export interface CourseOutline {
   courseId: string;
@@ -73,13 +77,64 @@ export class PrismaLessonVideoStore {
     });
   }
 
+  /**
+   * Spec 017 (R-09): con `draft`, el temario del borrador del curso (o lo vivo si no hay), con los videos `staged`.
+   * Solo para el docente dueño y la Dirección; lee del primario (lo recién editado debe verse).
+   */
+  async draftOutline(courseId: string): Promise<CourseOutline | null> {
+    const db = this.db.write;
+    const rows = await db.$queryRaw<
+      Array<{
+        id: string;
+        slug: string;
+        teacher_id: string;
+        teacher_name: string;
+        min_progress_pct: number | null;
+        status: CourseOutline['status'];
+        content: unknown;
+      }>
+    >`SELECT c.id, c.slug, c.teacher_id, c.teacher_name, c.min_progress_pct, c.status::text AS status,
+             d.content
+        FROM catalog.courses c JOIN catalog.course_drafts d ON d.course_id = c.id
+       WHERE c.id = ${courseId}::uuid`;
+    const c = rows[0];
+    if (!c) return this.outline(courseId, { includeUnpublished: true, primary: true });
+    const content = draftContentFromJson(c.content as DraftContentJson);
+    const lessons = content.sections.flatMap((s) => s.lessons);
+    const pending = new Set(
+      (
+        await db.$queryRaw<Array<{ lesson_id: string }>>`
+          SELECT DISTINCT lesson_id FROM catalog.lesson_videos
+           WHERE course_id = ${courseId}::uuid AND status = 'processing'`
+      ).map((r) => r.lesson_id),
+    );
+    return {
+      courseId: c.id,
+      status: c.status,
+      slug: c.slug,
+      title: content.title,
+      teacherId: c.teacher_id,
+      teacherName: c.teacher_name,
+      minProgressPct: content.terms.minProgressPct ?? c.min_progress_pct,
+      lessons: lessons.map((l, i) => ({
+        id: l.id,
+        durationSeconds: l.durationSeconds,
+        position: i + 1,
+        videoUid: l.videoId,
+        videoPending: pending.has(l.id),
+      })),
+    };
+  }
+
   /** Temario de un curso **publicado** en orden de reproducción; `null` si no existe o no está publicado. */
   outline(
     courseId: string,
-    opts: { includeUnpublished?: boolean } = {},
+    opts: { includeUnpublished?: boolean; primary?: boolean } = {},
   ): Promise<CourseOutline | null> {
     const any = opts.includeUnpublished === true;
-    return this.reads.run(async (db) => {
+    const run = <T>(fn: (db: CatalogPrismaClient) => Promise<T>): Promise<T> =>
+      opts.primary ? fn(this.db.write as CatalogPrismaClient) : this.reads.run(fn);
+    return run(async (db) => {
       const course = await db.$queryRaw<
         Array<{
           id: string;

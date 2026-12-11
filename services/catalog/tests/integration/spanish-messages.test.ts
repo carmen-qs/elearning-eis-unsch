@@ -137,20 +137,42 @@ describe('FR-029, SC-011: todos los mensajes que devuelve el servicio están en 
       409,
     ); // CONFLICT
 
-    // curso publicado: cambio pendiente y temario con inscritos
+    // curso publicado: borrador sin cambios, cambios en revisión, borrador en revisión y temario con inscritos
     const pub = await seedPublishedCourse(h, {
       teacherId: t.sub,
       sections: 1,
       lessonsPerSection: 2,
     });
+    collect(await request(h.app).post(`/teacher/courses/${pub.id}/submit`).set(as(t)), 409); // INVALID_STATE
     await request(h.app)
       .patch(`/teacher/courses/${pub.id}`)
       .set(as(t))
       .send({ version: 1, priceCents: 100 })
       .expect(200);
+    await request(h.app).post(`/teacher/courses/${pub.id}/submit`).set(as(t)).expect(200);
     collect(
       await request(h.app)
         .patch(`/teacher/courses/${pub.id}`)
+        .set(as(t))
+        .send({ version: 1, priceCents: 200 }),
+      409,
+    ); // COURSE_LOCKED
+    collect(await request(h.app).delete(`/teacher/courses/${pub.id}/draft`).set(as(t)), 409); // DRAFT_IN_REVIEW
+    await request(h.app).post(`/teacher/courses/${pub.id}/withdraw`).set(as(t)).expect(200);
+    // un cambio de condiciones pendiente de antes de la spec 017 impide abrir un borrador
+    const legacy = await seedPublishedCourse(h, { teacherId: t.sub });
+    await h.db.write.submission.create({
+      data: {
+        courseId: legacy.id,
+        kind: 'change',
+        status: 'pending',
+        proposed: { modality: 'paid', priceCents: 100, accessStart: null, accessEnd: null },
+        submittedBy: t.sub,
+      },
+    });
+    collect(
+      await request(h.app)
+        .patch(`/teacher/courses/${legacy.id}`)
         .set(as(t))
         .send({ version: 1, priceCents: 200 }),
       409,

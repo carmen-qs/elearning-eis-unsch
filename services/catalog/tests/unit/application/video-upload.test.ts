@@ -44,6 +44,7 @@ beforeEach(() => {
     presignTtlSeconds: 3_600,
     kick: () => kicks++,
     kickValidation: () => undefined,
+    drafts: { prepare: async () => undefined },
   };
 });
 
