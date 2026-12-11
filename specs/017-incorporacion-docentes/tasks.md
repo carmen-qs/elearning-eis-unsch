@@ -38,11 +38,16 @@ implementar. Cada endpoint nuevo tiene una prueba de integración.
 
 ## Phase 1: Setup
 
-- [ ] T001 Añadir marcadores a `.env.example`: `INVITATION_TTL_DAYS=7`, `REAPPLY_AFTER_DAYS=30` y `WEB_BASE_URL`. Añadir `CATALOG_INTERNAL_URL` en auth y `AUTH_INTERNAL_URL` en catalog, si no existen. Cablear esas variables en `infra/docker-compose.yml`.
+- [x] T001 Añadir marcadores a `.env.example`: `INVITATION_TTL_DAYS=7` y `REAPPLY_AFTER_DAYS=30`. Los enlaces usan el `PUBLIC_WEB_URL` existente. En `infra/docker-compose.yml`, cablear en auth `CATALOG_BASE_URL` (desde `CATALOG_BASE_URL_INTERNAL`) y en catalog `AUTH_BASE_URL` (desde `AUTH_BASE_URL_INTERNAL`), reutilizando las convenciones existentes.
 
 ---
 
 ## Phase 2: Foundational (bloquea todas las historias)
+
+> Nota de implementación: las pruebas de contrato cuentan las rutas de cada `openapi.yaml`, así que T002–T004 se
+> completan en la fase de cada historia, junto con sus rutas (en esta fase: `profile` con `role`,
+> `teachers/{id}/courses` y `coming_soon`). La ruta interna de T008 vive en `lessons.routes.ts`, junto a las demás
+> internas de catalog, y consulta directamente `lesson-video-store.ts` (sin caso de uso aparte).
 
 - [ ] T002 Actualizar `services/auth/openapi.yaml` con las rutas de contracts/auth-onboarding.md: postulación, invitación, docentes, historial y `profile` con `role`.
 - [ ] T003 [P] Actualizar `services/catalog/openapi.yaml` con contracts/catalog-courses.md:
@@ -51,25 +56,25 @@ implementar. Cada endpoint nuevo tiene una prueba de integración.
   - `include=draft`, `teachers/{id}/courses`;
   - `coming_soon` en los DTO.
 - [ ] T004 [P] Actualizar `services/purchase/openapi.yaml` con `409 COURSE_NOT_AVAILABLE`, y la descripción de la reproducción en `services/progress/openapi.yaml` (borrador para el dueño y la Dirección; inscritos en cursos retirados), según contracts/other-services.md.
-- [ ] T005 Migración de auth `services/auth/prisma/migrations/20261217000000_teacher_onboarding/` y modelos en `services/auth/prisma/schema.prisma`:
+- [x] T005 Migración de auth `services/auth/prisma/migrations/20261217000000_teacher_onboarding/` y modelos en `services/auth/prisma/schema.prisma`:
   - Tabla de data-model.md §1.1, con `TeacherApplication.specialty`, `.bio`, `.profileUrl`, `.proposedTitle`, `.proposedSummary`, `.status` (enum), `.rejectionReason` (CHECK: obligatorio solo si `rejected`), `.decidedBy`, `.decidedAt`, más el índice único parcial `(user_id) WHERE status='pending'`.
   - Tabla de §1.2, con `TeacherInvitation.email`, `.name`, `.tokenHash` (unique), `.status` (enum), `.expiresAt`, `.invitedBy`, `.resendCount`, `.lastSentAt`, `.acceptedUserId`, `.acceptedAt`, `.revokedAt`, más el índice único parcial `(email) WHERE status='pending'`.
   - `role_changes.source` (§1.3), con `manual` por defecto.
   - `REVOKE UPDATE, DELETE ON auth.security_events FROM current_user`.
-- [ ] T006 [P] Migración de catalog `services/catalog/prisma/migrations/20261217000000_course_drafts_coming_soon/` y modelos:
+- [x] T006 [P] Migración de catalog `services/catalog/prisma/migrations/20261217000000_course_drafts_coming_soon/` y modelos:
   - `coming_soon` en `CourseStatus` (§2.1).
   - Tabla `course_drafts` con `CourseDraft.courseId` (PK, FK en cascada), `.content` (jsonb), `.status` (enum `course_draft_status`), `.baseVersion`, `.lastRejectionReason` (≤ 500), `.createdBy`, `.updatedAt` (§2.2).
   - `LessonVideo.staged` (boolean, por defecto `false`); quitar la FK `lesson_videos.lesson_id` (§2.3).
   - `REVOKE UPDATE, DELETE ON catalog.audit_log FROM current_user` (§2.5).
-- [ ] T007 Prueba de integración, que debe fallar primero, en `services/auth/tests/integration/internal-profile.test.ts`: `GET /internal/users/{id}/profile` devuelve `role`. Luego implementarlo en `services/auth/src/http/routes/internal.routes.ts`.
-- [ ] T008 [P] Prueba de integración en `services/catalog/tests/integration/internal-teacher-courses.test.ts`:
+- [x] T007 Prueba de integración, que debe fallar primero, en `services/auth/tests/integration/internal-profile.test.ts`: `GET /internal/users/{id}/profile` devuelve `role`. Luego implementarlo en `services/auth/src/http/routes/internal.routes.ts`.
+- [x] T008 [P] Prueba de integración en `services/catalog/tests/integration/internal-teacher-courses.test.ts`:
   - `GET /internal/teachers/{id}/courses?status=…` filtra por estados;
   - sin token interno responde 401;
   - nginx la oculta, cubierto por `gateway-internal.test.ts`.
 
   Luego implementarlo en `services/catalog/src/http/routes/internal.routes.ts` y en el caso de uso `services/catalog/src/application/use-cases/internal/list-teacher-courses.ts`.
-- [ ] T009 [P] Puerto `TeacherDirectory` en `services/catalog/src/application/ports/teacher-directory.ts`, con su adaptador `services/catalog/src/infrastructure/auth/http-teacher-directory.ts` (perfil con `role`, 503 si falla) y un fake en `services/catalog/tests/support/`. Prueba unitaria del adaptador con `fetch` simulado.
-- [ ] T010 [P] Puerto `CatalogTeacherCourses` en `services/auth/src/application/ports/catalog-teacher-courses.ts`, con su adaptador `services/auth/src/infrastructure/catalog/http-catalog-teacher-courses.ts` y un fake. Prueba unitaria del adaptador.
+- [x] T009 [P] Puerto `TeacherDirectory` en `services/catalog/src/application/ports/teacher-directory.ts`, con su adaptador `services/catalog/src/infrastructure/auth/http-teacher-directory.ts` (perfil con `role`, 503 si falla) y un fake en `services/catalog/tests/support/`. Prueba unitaria del adaptador con `fetch` simulado.
+- [x] T010 [P] Puerto `CatalogTeacherCourses` en `services/auth/src/application/ports/catalog-teacher-courses.ts`, con su adaptador `services/auth/src/infrastructure/catalog/http-catalog-teacher-courses.ts` y un fake. Prueba unitaria del adaptador.
 
 **Checkpoint**: los contratos están actualizados, las migraciones se aplican en Testcontainers y las APIs internas
 responden.
