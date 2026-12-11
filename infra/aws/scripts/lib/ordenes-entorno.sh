@@ -93,7 +93,7 @@ orden_secretos() {
 
   local tmp valor
   tmp="$(umask 077 && mktemp)"
-  trap 'rm -f "$tmp"' RETURN
+  trap 'rm -f "$tmp"; trap - RETURN' RETURN
   for n in "${nombres[@]}"; do
     valor="$(leer_env "${n##*/}")"
     printf '%s' "$valor" >"$tmp"

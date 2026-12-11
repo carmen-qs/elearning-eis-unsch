@@ -29,7 +29,7 @@ orden_llave_video() {
   local dir
   dir="$(umask 077 && mktemp -d)"
   # shellcheck disable=SC2064  # se expande ahora a propósito: la ruta es fija
-  trap "rm -rf '$dir'" RETURN
+  trap "rm -rf '$dir'; trap - RETURN" RETURN
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/privada.pem" 2>/dev/null ||
     morir "$SALIDA_ERROR" "openssl no pudo generar la llave."
   openssl pkey -in "$dir/privada.pem" -pubout -out "$dir/publica.pem" 2>/dev/null ||
