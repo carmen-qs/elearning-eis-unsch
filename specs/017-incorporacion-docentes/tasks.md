@@ -302,13 +302,15 @@ resumen de la fase.
 
 **Independent Test**: quickstart §7.
 
-- [ ] T060 [P] [US4] Prueba de integración en `services/auth/tests/integration/onboarding-events.test.ts`:
+- [x] T060 [P] [US4] Prueba de integración en `services/auth/tests/integration/onboarding-events.test.ts`:
+  > El `REVOKE … FROM CURRENT_USER` no alcanza cuando la aplicación se conecta como superusuario (Postgres local y Testcontainers): las migraciones `20261219000000_*_append_only` agregan un disparador que rechaza `UPDATE` y `DELETE` para cualquier rol. La prueba lo verifica en auth y catalog.
   - `GET /director/onboarding-events` filtra por persona y tipo, pagina de 20 en 20 y ordena de la más reciente a la más antigua;
   - un `UPDATE` o `DELETE` sobre `auth.security_events` con el usuario de la aplicación falla (FR-024);
   - 403 para quien no es Dirección.
-- [ ] T061 [P] [US4] Prueba de integración en `services/catalog/tests/integration/director-audit.test.ts`: `GET /director/audit` con filtros, y el `REVOKE` sobre `catalog.audit_log` hace fallar `UPDATE` y `DELETE`.
-- [ ] T062 [US4] Implementar `services/auth/src/application/use-cases/teacher-onboarding/list-onboarding-events.ts` con su ruta, y `services/catalog/src/application/use-cases/director/list-audit.ts` con su ruta.
-- [ ] T063 [US4] Web: pestaña Historial en `DirectorTeachers.tsx`, con sub-pestañas Docentes y Cursos y filtros. Fake gateway y e2e con axe.
+- [x] T061 [P] [US4] Prueba de integración en `services/catalog/tests/integration/director-audit.test.ts`: `GET /director/audit` con filtros, y el `REVOKE` sobre `catalog.audit_log` hace fallar `UPDATE` y `DELETE`.
+- [x] T062 [US4] Implementar `services/auth/src/application/use-cases/teacher-onboarding/list-onboarding-events.ts` con su ruta, y `services/catalog/src/application/use-cases/director/list-audit.ts` con su ruta.
+  > `listOnboardingEvents` vive en `teacher-onboarding/onboarding-events.ts`; `userId` filtra donde la persona es destino o quien actuó. En catalog, `teacherId` incluye las transferencias donde fue el anterior o el nuevo.
+- [x] T063 [US4] Web: pestaña Historial en `DirectorTeachers.tsx`, con sub-pestañas Docentes y Cursos y filtros. Fake gateway y e2e con axe.
 
 **Checkpoint**: verde. Commits y resumen.
 
