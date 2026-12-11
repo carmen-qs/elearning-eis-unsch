@@ -65,6 +65,7 @@ function Failure({ m, retry }: { m: string; retry: () => void }) {
 const SUBNAV = [
   ['/direccion', 'Métricas'],
   ['/direccion/revision', 'Revisión de cursos'],
+  ['/direccion/docentes', 'Docentes'],
   ['/direccion/categorias', 'Categorías'],
   ['/direccion/cupones', 'Cupones'],
   ['/direccion/resenas', 'Reseñas'],
@@ -1098,6 +1099,15 @@ const EVENT_TYPES: Record<string, string> = {
   password_reset_done: 'Contraseña restablecida',
   email_verified: 'Correo verificado',
   role_changed: 'Cambio de rol',
+  'teacher_application.submitted': 'Postulación enviada',
+  'teacher_application.approved': 'Postulación aprobada',
+  'teacher_application.rejected': 'Postulación rechazada',
+  'teacher_invitation.created': 'Invitación a docente',
+  'teacher_invitation.resent': 'Invitación reenviada',
+  'teacher_invitation.revoked': 'Invitación revocada',
+  'teacher_invitation.accepted': 'Invitación aceptada',
+  'teacher_invitation.expired': 'Invitación vencida',
+  'teacher_role.removed': 'Rol Docente quitado',
   token_reuse: 'Reutilización de token',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

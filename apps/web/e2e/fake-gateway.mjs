@@ -210,6 +210,16 @@ const initialAdmin = () => ({
   coupons: [],
   hiddenReviews: new Set(),
   roleChanges: [],
+  // Spec 017 (US2): invitaciones { id, name, email, status, token, ... } y docentes sin cursos
+  invitations: [],
+  extraTeachers: [
+    {
+      id: '66666666-6666-4666-8666-666666666666',
+      name: 'Pedro Sin Cursos',
+      email: 'pedro@unsch.edu.pe',
+      since: '2026-11-20T10:00:00Z',
+    },
+  ],
 });
 state.admin = initialAdmin();
 const lessonDurations = { l1: 125, l2: 600, l3: 900 };
@@ -327,6 +337,9 @@ const server = createServer(async (req, res) => {
       roleChanges: state.admin.roleChanges,
       hidden: [...state.admin.hiddenReviews],
     });
+  // Spec 017: token en claro de la última invitación (solo pruebas; el real solo viaja por correo)
+  if (path === '/__control/last-invitation')
+    return json(res, 200, { token: state.admin.invitations.at(-1)?.token ?? null });
   if (path === '/__control/issue-certificate')
     return json(res, 200, { ok: (state.certificate = true) });
 
@@ -340,7 +353,7 @@ const server = createServer(async (req, res) => {
     /^\/api\/catalog\/(teacher|director)\//.test(path) ||
     /^\/api\/(progress|ai-assistant)\/(teacher|admin)\//.test(path) ||
     /^\/api\/purchase\/(admin|coupons)/.test(path) ||
-    /^\/api\/auth\/(admin|security-events|users\/)/.test(path) ||
+    /^\/api\/auth\/(admin|security-events|users\/|director\/)/.test(path) ||
     (/^\/api\/catalog\/(categories|reviews\/)/.test(path) && req.method !== 'GET');
   if (adminPath) {
     const role = roleOf();
@@ -674,6 +687,121 @@ const server = createServer(async (req, res) => {
         revenueCents: 441000,
         activeCoupons: a.coupons.filter((c) => c.active).length,
       });
+    // Spec 017 (US2): invitaciones y docentes
+    const invView = (i) => {
+      const { token: _t, ...rest } = i;
+      const expired = i.status === 'pending' && new Date(i.expiresAt) <= new Date();
+      return { ...rest, status: expired ? 'expired' : i.status };
+    };
+    if (path === '/api/auth/director/teacher-invitations' && req.method === 'POST') {
+      const email = String(body.email ?? '')
+        .trim()
+        .toLowerCase();
+      const name = String(body.name ?? '').trim();
+      const details = [];
+      if (name.length < 2)
+        details.push({ campo: 'name', motivo: 'El nombre debe tener entre 2 y 120 caracteres' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        details.push({ campo: 'email', motivo: 'Escribe un correo electrónico válido' });
+      if (details.length)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+      if (['teacher', 'director'].includes(state.users.get(email)?.role))
+        return err(res, 409, 'ALREADY_TEACHER', 'Esa cuenta ya es docente o de la Dirección');
+      if (a.invitations.some((i) => i.email === email && invView(i).status === 'pending'))
+        return err(
+          res,
+          409,
+          'INVITATION_PENDING',
+          'Ya hay una invitación pendiente para ese correo',
+        );
+      const now = new Date();
+      const inv = {
+        id: `77777777-7777-4777-8777-${String(a.invitations.length).padStart(12, '0')}`,
+        name,
+        email,
+        status: 'pending',
+        token: `invitacion-${a.invitations.length}-${Math.random().toString(36).slice(2, 12)}`,
+        expiresAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+        resendCount: 0,
+        lastSentAt: now.toISOString(),
+        acceptedAt: null,
+        revokedAt: null,
+        createdAt: now.toISOString(),
+      };
+      a.invitations.push(inv);
+      return json(res, 201, invView(inv));
+    }
+    if (path === '/api/auth/director/teacher-invitations')
+      return json(res, 200, {
+        items: [...a.invitations].reverse().map(invView),
+        nextCursor: null,
+      });
+    let im = /^\/api\/auth\/director\/teacher-invitations\/([^/]+)\/(resend|revoke)$/.exec(path);
+    if (im) {
+      const inv = a.invitations.find((i) => i.id === im[1]);
+      if (!inv) return err(res, 404, 'NOT_FOUND', 'La invitación no existe');
+      const st = invView(inv).status;
+      if (im[2] === 'resend') {
+        if (st !== 'pending' && st !== 'expired')
+          return err(
+            res,
+            409,
+            'INVITATION_NOT_RESENDABLE',
+            'Solo se reenvían invitaciones pendientes o vencidas',
+          );
+        Object.assign(inv, {
+          status: 'pending',
+          token: `${inv.token}-r`,
+          resendCount: inv.resendCount + 1,
+          lastSentAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        });
+      } else {
+        if (st !== 'pending')
+          return err(res, 409, 'INVITATION_NOT_PENDING', 'Solo se revocan invitaciones pendientes');
+        Object.assign(inv, { status: 'revoked', revokedAt: new Date().toISOString() });
+      }
+      return json(res, 200, invView(inv));
+    }
+    const teacherList = () => [
+      ...[...state.users.values()]
+        .filter((u) => u.role === 'teacher')
+        .map((u) => ({ id: u.id, name: u.name, email: u.email, since: u.createdAt })),
+      ...a.extraTeachers,
+    ];
+    if (path === '/api/auth/director/teachers') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      return json(res, 200, {
+        items: teacherList().filter(
+          (t) => !q || t.name.toLowerCase().includes(q) || t.email.includes(q),
+        ),
+        nextCursor: null,
+      });
+    }
+    im = /^\/api\/auth\/director\/teachers\/([^/]+)$/.exec(path);
+    if (im && req.method === 'DELETE') {
+      const t = teacherList().find((x) => x.id === im[1]);
+      if (!t) return err(res, 409, 'NOT_A_TEACHER', 'La cuenta no es docente');
+      if (t.id === TEACHER_ID) {
+        const courses = a.managed
+          .filter((c) => ['published', 'in_review', 'coming_soon'].includes(c.status))
+          .map((c) => ({ id: c.id, title: c.title, status: c.status }));
+        if (courses.length)
+          return err(
+            res,
+            409,
+            'TEACHER_HAS_ACTIVE_COURSES',
+            'El docente tiene cursos activos: transfiérelos o retíralos antes de quitarle el rol',
+            { details: { courses } },
+          );
+      }
+      a.extraTeachers = a.extraTeachers.filter((x) => x.id !== t.id);
+      const u = [...state.users.values()].find((x) => x.id === t.id);
+      if (u) u.role = 'student';
+      return json(res, 200, {
+        user: { id: t.id, name: t.name, email: t.email, role: 'student', emailVerified: true },
+      });
+    }
     if (path === '/api/auth/admin/metrics')
       return json(res, 200, {
         users: { total: 300, verified: 280, byRole: { student: 290, teacher: 8, director: 2 } },
@@ -1303,6 +1431,62 @@ const server = createServer(async (req, res) => {
       return void res
         .writeHead(204, { 'Set-Cookie': 'refresh_token=; Path=/api/auth; Max-Age=0' })
         .end();
+    }
+    // Spec 017 (US2): enlace público de invitación
+    const pm = /^\/invitations\/([^/]+)(\/accept)?$/.exec(rest);
+    if (pm) {
+      const inv = state.admin.invitations.find((i) => i.token === pm[1]);
+      if (!inv) return err(res, 404, 'INVITATION_INVALID', 'El enlace de invitación no es válido');
+      if (inv.status === 'accepted')
+        return err(res, 410, 'INVITATION_USED', 'Esta invitación ya fue usada');
+      if (inv.status === 'revoked')
+        return err(res, 410, 'INVITATION_REVOKED', 'La Dirección revocó esta invitación');
+      if (new Date(inv.expiresAt) <= new Date())
+        return err(res, 410, 'INVITATION_EXPIRED', 'La invitación venció');
+      const existing = state.users.get(inv.email);
+      if (!pm[2])
+        return json(res, 200, {
+          status: 'pending',
+          name: inv.name,
+          emailMasked: `${inv.email[0]}•••@${inv.email.split('@')[1]}`,
+          hasAccount: Boolean(existing),
+          expiresAt: inv.expiresAt,
+        });
+      if (existing)
+        return err(res, 401, 'LOGIN_REQUIRED', 'Ese correo ya tiene una cuenta: inicia sesión.');
+      if (typeof body.password !== 'string' || body.password.length < 10)
+        return err(res, 400, 'WEAK_PASSWORD', 'La contraseña debe tener entre 10 y 128 caracteres');
+      const u = {
+        id: '88888888-8888-4888-8888-888888888888',
+        name: body.name ?? inv.name,
+        email: inv.email,
+        role: 'teacher',
+        emailVerified: true,
+        createdAt: new Date().toISOString(),
+        password: body.password,
+      };
+      state.users.set(u.email, u);
+      Object.assign(inv, { status: 'accepted', acceptedAt: new Date().toISOString() });
+      const sid = `sess-${Math.random().toString(36).slice(2)}`;
+      state.userSessions.push({
+        id: sid,
+        email: u.email,
+        device: 'Navegador web',
+        createdAt: new Date().toISOString(),
+      });
+      state.sessions.add(sid);
+      return json(
+        res,
+        200,
+        {
+          accessToken: `tok-${sid}`,
+          tokenType: 'Bearer',
+          expiresIn: 900,
+          user: pub(u),
+          evictedSessions: [],
+        },
+        { 'Set-Cookie': `refresh_token=${sid}; Path=/api/auth; HttpOnly; SameSite=Strict` },
+      );
     }
     if (rest === '/password/forgot' && req.method === 'POST')
       return json(res, 202, { status: 'accepted' });
