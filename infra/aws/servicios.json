@@ -1,0 +1,93 @@
+{
+  "_comentario": "Contenedores del demo (data-model.md §3). Lo leen Terraform (locals.tf) y `elearning.sh costo`. cpu: 1024 = 1 vCPU; memoria en MiB.",
+  "web": {
+    "puerto": 3000,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/",
+    "descubrimiento": true
+  },
+  "gateway": {
+    "puerto": 80,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/healthz",
+    "descubrimiento": true
+  },
+  "pgbouncer": {
+    "puerto": 6432,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 2,
+    "tope_carga": 2,
+    "salud": "",
+    "descubrimiento": true
+  },
+  "auth": {
+    "puerto": 3001,
+    "cpu": 512,
+    "memoria": 1024,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "catalog": {
+    "puerto": 3002,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "purchase": {
+    "puerto": 3003,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "progress": {
+    "puerto": 3004,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "certificate": {
+    "puerto": 3005,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 3,
+    "tope_carga": 4,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "ai-assistant": {
+    "puerto": 3006,
+    "cpu": 512,
+    "memoria": 2048,
+    "tope_normal": 2,
+    "tope_carga": 2,
+    "salud": "/health",
+    "descubrimiento": true
+  },
+  "notification-worker": {
+    "puerto": 3007,
+    "cpu": 256,
+    "memoria": 512,
+    "tope_normal": 2,
+    "tope_carga": 2,
+    "salud": "/health",
+    "descubrimiento": false
+  }
+}

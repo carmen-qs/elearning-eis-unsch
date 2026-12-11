@@ -1,0 +1,76 @@
+# Botones de operación del demo en AWS (spec 013, contracts/ops-cli.md «operar.yml»). `estado` usa el environment
+# `lectura` (sin aprobación); el resto, el environment `operar`, que exige la aprobación de la estudiante. Una
+# operación a la vez. `destruir` no está aquí: solo desde la terminal.
+name: Operar demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: Qué hacer
+        type: choice
+        options: [estado, encender, apagar, nivel, capacidad]
+        default: estado
+      valor:
+        description: Solo para nivel (normal|carga) o capacidad (spot|on-demand)
+        type: choice
+        options: ['-', normal, carga, spot, on-demand]
+        default: '-'
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: elearning-demo
+  cancel-in-progress: false
+
+jobs:
+  estado:
+    if: inputs.accion == 'estado'
+    runs-on: ubuntu-latest
+    environment: lectura
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Estado
+        run: |
+          bash infra/aws/scripts/elearning.sh estado | tee estado.txt
+          { echo '### Estado del demo'; echo '```'; cat estado.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  operar:
+    if: inputs.accion != 'estado'
+    runs-on: ubuntu-latest
+    environment: operar
+    timeout-minutes: 60
+    env:
+      CLOUDFLARE_DNS_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_API_TOKEN }}
+      SES_DESTINATARIOS_DEMO: ${{ vars.SES_DESTINATARIOS_DEMO }}
+      ACCION: ${{ inputs.accion }}
+      VALOR: ${{ inputs.valor }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Validar la combinación
+        run: |
+          case "$ACCION:$VALOR" in
+            nivel:normal | nivel:carga | capacidad:spot | capacidad:on-demand | encender:- | apagar:-) ;;
+            *) echo "::error::Combinación no válida: $ACCION con valor «$VALOR»"; exit 1 ;;
+          esac
+      - name: Ejecutar
+        run: |
+          args=("$ACCION")
+          [[ "$VALOR" != "-" ]] && args+=("$VALOR")
+          bash infra/aws/scripts/elearning.sh "${args[@]}" --aprobado
+          bash infra/aws/scripts/elearning.sh estado >> "$GITHUB_STEP_SUMMARY"

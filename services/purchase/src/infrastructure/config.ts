@@ -33,6 +33,16 @@ const schema = z
       z.string().url().default('https://api.culqi.com/v2'),
     ),
     PAYMENT_WEBHOOK_SECRET: optionalString,
+    // Basic Auth opcional del webhook de Culqi (spec 013): ambas vacías = desactivado.
+    CULQI_WEBHOOK_USER: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .max(128)
+        .regex(/^[^:\s]+$/)
+        .optional(),
+    ),
+    CULQI_WEBHOOK_PASSWORD: optionalString,
     PURCHASE_RATE_LIMIT: int(10),
     RECONCILE_INTERVAL_MS: int(30_000),
     EXPIRY_INTERVAL_MS: int(60_000),
@@ -50,6 +60,9 @@ const schema = z
       if (sk && pk && sk[1] !== pk[1]) need('CULQI_PUBLIC_KEY');
       if (sk?.[1] === 'live' && e.NODE_ENV !== 'production') need('CULQI_SECRET_KEY');
     }
+    // Las credenciales del webhook van juntas: una sola es un error de configuración.
+    if (e.CULQI_WEBHOOK_USER && !e.CULQI_WEBHOOK_PASSWORD) need('CULQI_WEBHOOK_PASSWORD');
+    if (e.CULQI_WEBHOOK_PASSWORD && !e.CULQI_WEBHOOK_USER) need('CULQI_WEBHOOK_USER');
     if (
       e.NODE_ENV === 'production' &&
       e.PAYMENT_GATEWAY === 'fake' &&
@@ -70,6 +83,8 @@ export interface Config {
   gateway: 'fake' | 'culqi';
   culqi: { publicKey: string; secretKey: string; apiUrl: string };
   webhookSecret: string;
+  /** Basic Auth del webhook de Culqi; `null` = no se exige. */
+  webhookBasicAuth: { user: string; password: string } | null;
   rateLimit: number;
   reconcileIntervalMs: number;
   expiryIntervalMs: number;
@@ -98,6 +113,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       apiUrl: e.CULQI_API_URL.replace(/\/$/, ''),
     },
     webhookSecret: e.PAYMENT_WEBHOOK_SECRET ?? '',
+    webhookBasicAuth:
+      e.CULQI_WEBHOOK_USER && e.CULQI_WEBHOOK_PASSWORD
+        ? { user: e.CULQI_WEBHOOK_USER, password: e.CULQI_WEBHOOK_PASSWORD }
+        : null,
     rateLimit: e.PURCHASE_RATE_LIMIT,
     reconcileIntervalMs: e.RECONCILE_INTERVAL_MS,
     expiryIntervalMs: e.EXPIRY_INTERVAL_MS,

@@ -41,6 +41,22 @@ Redis caído ⇒ `503` sin cobrar (falla cerrada).
 4. **El webhook no está firmado**: `POST /webhooks/payment` solo toma el id del cargo del aviso y
    re-consulta `GET /v2/charges/{id}` con la llave secreta; únicamente esa respuesta cambia el pago, y
    cada `event.id` se procesa una sola vez.
+5. **Basic Auth opcional del webhook** (spec 013): si se definen `CULQI_WEBHOOK_USER` y
+   `CULQI_WEBHOOK_PASSWORD`, el aviso debe traer `Authorization: Basic …`; si falta o no coincide, responde
+   `401` (con `WWW-Authenticate: Basic realm="culqi-webhook"`) **antes de leer el cuerpo y sin consultar a
+   Culqi**. La comparación es en tiempo constante y nunca se registran la cabecera ni las credenciales. Con
+   las dos vacías no se exige (como antes); con solo una definida, el servicio no arranca. Es una capa extra:
+   la re-consulta a Culqi sigue siendo la que decide el pago.
+
+### Configurar el Basic Auth en el CulqiPanel
+
+1. Genera un usuario (sin «:») y una contraseña larga, distintos para Integración y Producción.
+2. Guárdalos como `CULQI_WEBHOOK_USER` y `CULQI_WEBHOOK_PASSWORD` (en `.env` local; en AWS los carga
+   `infra/aws/scripts/elearning.sh secretos` en SSM). Nunca en el repositorio.
+3. En el CulqiPanel → **Desarrollo → Webhooks**, edita el webhook y completa **Usuario** y **Contraseña** con
+   esos mismos valores. URL del demo: `https://elearning.kawsayyuyay.site/api/purchase/webhooks/payment`.
+4. Reinicia `purchase` y verifica: un aviso de prueba del panel responde 200; un `curl` sin credenciales
+   responde 401.
 
 ### Probar en local con Culqi (modo integración)
 

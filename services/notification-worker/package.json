@@ -22,6 +22,7 @@
     "@testcontainers/redis": "^12.2.2",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.10",
+    "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
@@ -35,16 +36,16 @@
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
     "vitest": "^5.1.2",
-    "yaml": "^2.9.1",
-    "@types/nodemailer": "^6.4.17"
+    "yaml": "^2.9.1"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1186.0",
     "@eis/shared": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "^7.10.1",
     "express": "^5.3.0",
+    "nodemailer": "^7.0.0",
     "pg": "8.23.1",
-    "zod": "^4.6.7",
-    "nodemailer": "^7.0.0"
+    "zod": "^4.6.7"
   }
 }

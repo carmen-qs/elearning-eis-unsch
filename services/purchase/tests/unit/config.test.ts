@@ -70,6 +70,48 @@ describe('loadConfig', () => {
       loadConfig({ ...base, NODE_ENV: 'production', ALLOW_FAKE_GATEWAY: 'true' }).gateway,
     ).toBe('fake');
   });
+  describe('Basic Auth del webhook (spec 013, data-model.md «Credenciales del webhook»)', () => {
+    const webhook = {
+      CULQI_WEBHOOK_USER: 'culqi-aviso',
+      CULQI_WEBHOOK_PASSWORD: 'contrasena-larga-123',
+    };
+    it('sin variables queda desactivado', () => {
+      expect(loadConfig(base).webhookBasicAuth).toBeNull();
+      expect(
+        loadConfig({ ...base, CULQI_WEBHOOK_USER: '', CULQI_WEBHOOK_PASSWORD: ' ' })
+          .webhookBasicAuth,
+      ).toBeNull();
+    });
+    it('con usuario y contraseña queda activo', () => {
+      expect(loadConfig({ ...base, ...webhook }).webhookBasicAuth).toEqual({
+        user: 'culqi-aviso',
+        password: 'contrasena-larga-123',
+      });
+    });
+    it('8. solo una de las dos variables impide arrancar, sin revelar valores', () => {
+      expect(() => loadConfig({ ...base, CULQI_WEBHOOK_USER: 'culqi-aviso' })).toThrow(
+        /CULQI_WEBHOOK_PASSWORD/,
+      );
+      try {
+        loadConfig({ ...base, CULQI_WEBHOOK_PASSWORD: 'VALOR-SECRETO-WEBHOOK' });
+        expect.unreachable();
+      } catch (e) {
+        expect((e as Error).message).toMatch(/CULQI_WEBHOOK_USER/);
+        expect((e as Error).message).not.toContain('VALOR-SECRETO-WEBHOOK');
+      }
+    });
+    it('el usuario no puede contener «:» ni superar 128 caracteres', () => {
+      expect(() => loadConfig({ ...base, ...webhook, CULQI_WEBHOOK_USER: 'a:b' })).toThrow(
+        /CULQI_WEBHOOK_USER/,
+      );
+      expect(() =>
+        loadConfig({ ...base, ...webhook, CULQI_WEBHOOK_USER: 'u'.repeat(129) }),
+      ).toThrow(/CULQI_WEBHOOK_USER/);
+      expect(
+        loadConfig({ ...base, ...webhook, CULQI_WEBHOOK_USER: 'u'.repeat(128) }).webhookBasicAuth,
+      ).not.toBeNull();
+    });
+  });
   it('rechaza variables obligatorias ausentes', () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });

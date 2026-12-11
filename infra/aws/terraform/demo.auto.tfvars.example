@@ -1,0 +1,12 @@
+# Copia este archivo como demo.auto.tfvars (ignorado por git) y reemplaza los marcadores.
+# Nunca pongas llaves aquí: los secretos se cargan con `elearning.sh secretos` desde .env.
+
+# Cuenta AWS donde se permite operar (12 dígitos). Protege contra usar otra cuenta por error.
+cuenta_aws_permitida = "000000000000"
+
+# Correos que recibirán los mensajes de la demo mientras SES esté en sandbox.
+# Cada dirección recibe un correo de AWS con un enlace de confirmación que hay que abrir.
+ses_destinatarios_demo = [
+  "estudiante@example.com",
+  "docente@example.com",
+]

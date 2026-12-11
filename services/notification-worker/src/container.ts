@@ -8,6 +8,7 @@ import type { Config } from './infrastructure/config.js';
 import { HttpCourseTitles, HttpUserContacts } from './infrastructure/directory/http-directories.js';
 import { PeriodicJob } from './infrastructure/jobs/periodic.js';
 import { FakeEmailSender, SmtpEmailSender } from './infrastructure/mail/email-senders.js';
+import { SesEmailSender } from './infrastructure/mail/ses-email-sender.js';
 import {
   createPrismaClient,
   type NotificationPrismaClient,
@@ -57,11 +58,14 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
   const db = createPrismaClient(config.databaseUrl);
   const redis = createRedisClient(config.redisUrl);
 
-  const smtp =
-    config.emailSender === 'smtp' && !overrides.sender
+  const real = overrides.sender
+    ? undefined
+    : config.emailSender === 'smtp'
       ? new SmtpEmailSender(config.smtp)
-      : undefined;
-  const sender: EmailSender = overrides.sender ?? smtp ?? new FakeEmailSender();
+      : config.emailSender === 'ses'
+        ? new SesEmailSender(config.ses)
+        : undefined;
+  const sender: EmailSender = overrides.sender ?? real ?? new FakeEmailSender();
   const send = new SendNotificationUseCase({
     contacts:
       overrides.contacts ?? new HttpUserContacts(config.authBaseUrl, config.internalApiToken),
@@ -120,7 +124,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     async close() {
       await job.stop();
       await consumer.stop();
-      smtp?.close();
+      real?.close();
       await db.$disconnect();
       await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(
         () => undefined,
