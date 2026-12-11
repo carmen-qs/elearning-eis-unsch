@@ -184,3 +184,18 @@ run "etiqueta_invalida" {
 
   expect_failures = [var.image_tag]
 }
+
+# Next.js standalone escucha en $HOSTNAME; Fargate lo fija al nombre de la tarea y la verificación de salud
+# (127.0.0.1) fallaría. web debe escuchar en todas las interfaces.
+run "web_escucha_en_todas_las_interfaces" {
+  command = plan
+
+  variables {
+    image_tag = "abc1234"
+  }
+
+  assert {
+    condition     = local.entorno.web.HOSTNAME == "0.0.0.0"
+    error_message = "web necesita HOSTNAME=0.0.0.0 para que su verificación de salud llegue a 127.0.0.1."
+  }
+}

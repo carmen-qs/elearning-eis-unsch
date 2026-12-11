@@ -52,7 +52,13 @@ locals {
 
   # Configuración no secreta por contenedor (data-model.md §4, origen `cfg`). Ningún ALLOW_FAKE_* (FR-018).
   entorno = {
-    web     = { NODE_ENV = "production", GATEWAY_INTERNAL_URL = "http://gateway.${local.dominio_interno}" }
+    web = {
+      NODE_ENV             = "production"
+      GATEWAY_INTERNAL_URL = "http://gateway.${local.dominio_interno}"
+      # Next.js standalone escucha en $HOSTNAME, que Fargate fija al nombre de la tarea: sin esto la
+      # verificación de salud (127.0.0.1) falla y el circuit breaker revierte el despliegue.
+      HOSTNAME = "0.0.0.0"
+    }
     gateway = {}
     pgbouncer = {
       DB_HOST = aws_db_instance.principal.address
