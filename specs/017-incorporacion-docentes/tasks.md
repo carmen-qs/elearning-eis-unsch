@@ -167,12 +167,12 @@ resumen de la fase.
 
 ### Tests (primero)
 
-- [ ] T030 [P] [US2] Pruebas unitarias de dominio en `services/auth/tests/unit/domain/teacher-invitation.test.ts`:
+- [x] T030 [P] [US2] Pruebas unitarias de dominio en `services/auth/tests/unit/domain/teacher-invitation.test.ts`:
   - estado efectivo según `TeacherInvitation.expiresAt`;
   - transiciones de `TeacherInvitation.status`;
   - el reenvío renueva `TeacherInvitation.tokenHash` y `.expiresAt`;
   - validación de nombre y correo.
-- [ ] T031 [P] [US2] Pruebas unitarias de casos de uso en `services/auth/tests/unit/application/teacher-invitations.test.ts`:
+- [x] T031 [P] [US2] Pruebas unitarias de casos de uso en `services/auth/tests/unit/application/teacher-invitations.test.ts`:
   - invitar, rechazando un duplicado o un correo que ya es docente o Dirección;
   - aceptar sin cuenta (crea la cuenta docente verificada y abre la sesión) y con cuenta (correo igual; si no, `INVITATION_EMAIL_MISMATCH`);
   - un token usado, vencido o revocado responde 410;
@@ -180,33 +180,35 @@ resumen de la fase.
   - el cambio de rol usa `source=invitation`;
   - aceptar cierra la solicitud pendiente como `approved_by_invitation`;
   - auditoría.
-- [ ] T032 [P] [US2] Pruebas unitarias en `services/auth/tests/unit/application/remove-teacher-role.test.ts`:
+- [x] T032 [P] [US2] Pruebas unitarias en `services/auth/tests/unit/application/remove-teacher-role.test.ts`:
   - 409 `TEACHER_HAS_ACTIVE_COURSES` con la lista;
   - 503 si el catálogo falla;
   - si procede: pasa a `student`, revoca las sesiones y registra `teacher_role.removed`;
   - `PUT /users/{id}/role` aplica la misma validación.
-- [ ] T033 [US2] Prueba de integración en `services/auth/tests/integration/teacher-invitations.test.ts`:
+- [x] T033 [US2] Prueba de integración en `services/auth/tests/integration/teacher-invitations.test.ts`:
   - recorre todos los endpoints de invitación y de docentes;
   - un uso concurrente del mismo token: solo uno gana;
   - límite de 10 intentos cada 15 min (429);
   - solo la Dirección (403 para alumno y docente);
   - el stream `notifications:email` recibe el mensaje.
-- [ ] T034 [P] [US2] Prueba unitaria de plantillas en `services/notification-worker/tests/unit/domain/templates.test.ts`: `teacher_invitation` en español, con quién invita, el enlace y la fecha de vencimiento.
+- [x] T034 [P] [US2] Prueba unitaria de plantillas en `services/notification-worker/tests/unit/domain/templates.test.ts`: `teacher_invitation` en español, con quién invita, el enlace y la fecha de vencimiento.
 
 ### Implementation
 
-- [ ] T035 [US2] Dominio `services/auth/src/domain/teacher-invitation.ts`. Puerto y adaptador Prisma `teacher-invitation-repository.ts`, con consumo atómico `WHERE status='pending' AND expires_at > now()`.
-- [ ] T036 [US2] Casos de uso en `services/auth/src/application/use-cases/teacher-onboarding/{invite,resend,revoke,get-invitation,accept-invitation,list-invitations,list-teachers,remove-teacher-role}.ts`. Ampliar `change-role.ts` con `source` y la validación de cursos activos.
-- [ ] T037 [US2] Ampliar `EmailMessage` en `services/auth/src/application/ports/email-sender.ts` y `redis-stream-email-sender.ts` con los nuevos `type` y campos opcionales.
-- [ ] T038 [US2] Rutas `services/auth/src/http/routes/{teacher-invitations,director-teachers}.routes.ts`, con esquemas zod en `http/schemas/` y el limitador de Redis. Cablear en `container.ts`.
-- [ ] T039 [P] [US2] Plantilla `teacher_invitation` en `services/notification-worker/src/domain/templates.ts` y en el planner.
-- [ ] T040 [P] [US2] Trabajo diario de vencimiento en `services/auth/src/application/use-cases/teacher-onboarding/expire-invitations.ts`: marca `expired` y registra `teacher_invitation.expired`. Se programa con el patrón de trabajos existente de auth, por ejemplo `reconcile-expired-sessions`. Prueba unitaria.
-- [ ] T041 [US2] Web:
+- [x] T035 [US2] Dominio `services/auth/src/domain/teacher-invitation.ts`. Puerto y adaptador Prisma `teacher-invitation-repository.ts`, con consumo atómico `WHERE status='pending' AND expires_at > now()`.
+- [x] T036 [US2] Casos de uso en `services/auth/src/application/use-cases/teacher-onboarding/{invite,resend,revoke,get-invitation,accept-invitation,list-invitations,list-teachers,remove-teacher-role}.ts`. Ampliar `change-role.ts` con `source` y la validación de cursos activos.
+  > Agrupados en `teacher-onboarding/{invitations,accept-invitation,teachers}.ts`. La apertura de sesión se extrajo de `login.ts` como `openSession`. Al quitar el rol o aceptar con una cuenta existente se cierran sus sesiones con el motivo nuevo `role_changed` (migración `20261218000000_session_end_role_changed`).
+- [x] T037 [US2] Ampliar `EmailMessage` en `services/auth/src/application/ports/email-sender.ts` y `redis-stream-email-sender.ts` con los nuevos `type` y campos opcionales.
+- [x] T038 [US2] Rutas `services/auth/src/http/routes/{teacher-invitations,director-teachers}.routes.ts`, con esquemas zod en `http/schemas/` y el limitador de Redis. Cablear en `container.ts`.
+- [x] T039 [P] [US2] Plantilla `teacher_invitation` en `services/notification-worker/src/domain/templates.ts` y en el planner.
+- [x] T040 [P] [US2] Trabajo diario de vencimiento en `services/auth/src/application/use-cases/teacher-onboarding/expire-invitations.ts`: marca `expired` y registra `teacher_invitation.expired`. Se programa con el patrón de trabajos existente de auth, por ejemplo `reconcile-expired-sessions`. Prueba unitaria.
+  > `expireInvitations` vive en `teacher-onboarding/invitations.ts`. auth no tenía trabajos programados: `infrastructure/jobs/daily-job.ts` revisa cada hora y un candado `SET NX EX` de 23 h en Redis hace que corra una vez al día entre réplicas.
+- [x] T041 [US2] Web:
   - página `apps/web/src/app/invitacion/[token]/page.tsx`: crear contraseña, o confirmar con la cuenta iniciada, y mensajes de vencida, usada o revocada;
   - `apps/web/src/app/direccion/docentes/page.tsx` con las pestañas Invitaciones y Docentes (quitar rol, con la lista de cursos si hay 409), en `components/DirectorTeachers.tsx`;
   - enlace en la navegación de la Dirección;
   - fake gateway.
-- [ ] T042 [US2] e2e `apps/web/e2e/incorporacion.spec.ts`, parte de invitación: invitar, aceptar, reusar el enlace (error), revocar, reenviar, y quitar el rol con y sin cursos activos. Incluye axe.
+- [x] T042 [US2] e2e `apps/web/e2e/incorporacion.spec.ts`, parte de invitación: invitar, aceptar, reusar el enlace (error), revocar, reenviar, y quitar el rol con y sin cursos activos. Incluye axe.
 
 **Checkpoint**: auth, notification-worker y web en verde. Commits y resumen.
 
