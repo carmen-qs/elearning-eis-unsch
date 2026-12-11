@@ -323,6 +323,7 @@ const server = createServer(async (req, res) => {
     state.playback = { ttlSeconds: 900, calls: 0, video: {} };
     state.manualCompletions = [];
     state.failures = 0;
+    state.complaints = [];
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
     state.admin = initialAdmin();
@@ -1180,6 +1181,81 @@ const server = createServer(async (req, res) => {
     createdAt: e.createdAt,
   });
 
+  // Spec 018: Libro de Reclamaciones (la hoja es pública; el registro, solo para la Dirección).
+  if (path === '/api/purchase/complaints' && req.method === 'POST') {
+    const b = await readBody(req);
+    const c = b.consumer ?? {};
+    const details = [];
+    const need = (ok, campo, motivo) => ok || details.push({ campo, motivo });
+    need(String(c.name ?? '').trim().length >= 3, 'consumer.name', 'Escribe tu nombre completo');
+    need(
+      c.docType !== 'DNI' || /^\d{8}$/.test(String(c.docNumber ?? '').trim()),
+      'consumer.docNumber',
+      'El número de documento no es válido para el tipo elegido',
+    );
+    need(String(c.address ?? '').trim().length >= 5, 'consumer.address', 'Escribe tu domicilio');
+    need(
+      /^\+?[\d\s-]{6,20}$/.test(String(c.phone ?? '').trim()),
+      'consumer.phone',
+      'Escribe un teléfono válido',
+    );
+    need(
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email ?? '').trim()),
+      'consumer.email',
+      'Escribe un correo válido',
+    );
+    need(
+      String(b.good?.description ?? '').trim().length >= 3,
+      'good.description',
+      'Indica el curso o servicio',
+    );
+    need(
+      String(b.detail ?? '').trim().length >= 20,
+      'detail',
+      'Describe lo ocurrido (entre 20 y 3000 caracteres)',
+    );
+    need(
+      String(b.request ?? '').trim().length >= 5,
+      'request',
+      'Indica tu pedido (entre 5 y 1000 caracteres)',
+    );
+    need(b.accepted === true, 'accepted', 'Confirma que los datos son correctos');
+    if (details.length)
+      return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+    state.complaints ??= [];
+    const n = state.complaints.length + 1;
+    const sheet = {
+      id: `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, '0')}`,
+      number: `${String(n).padStart(6, '0')}-2026`,
+      kind: b.kind,
+      consumer: {
+        name: c.name.trim(),
+        docType: c.docType,
+        docNumber: c.docNumber.trim(),
+        address: c.address.trim(),
+        phone: c.phone.trim(),
+        email: c.email.trim().toLowerCase(),
+        isMinor: Boolean(c.isMinor),
+        guardianName: c.guardianName ?? null,
+        guardianDoc: c.guardianDoc ?? null,
+      },
+      good: b.good,
+      detail: b.detail.trim(),
+      request: b.request.trim(),
+      filedAt: new Date().toISOString(),
+      responseDueOn: '2027-01-01',
+    };
+    state.complaints.unshift(sheet);
+    return json(res, 201, sheet);
+  }
+  if (path === '/api/purchase/director/complaints' && req.method === 'GET') {
+    const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+    const email = state.userSessions.find((x) => x.id === sid)?.email;
+    if (!email) return err(res, 401, 'UNAUTHORIZED', 'Inicia sesión para continuar');
+    if (state.users.get(email)?.role !== 'director')
+      return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+    return json(res, 200, { items: state.complaints ?? [], nextCursor: null });
+  }
   if (path.startsWith('/api/purchase/')) {
     if (!authedSid()) return;
     const rest = path.slice('/api/purchase'.length);

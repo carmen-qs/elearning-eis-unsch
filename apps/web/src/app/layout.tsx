@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { LEGAL } from '@/lib/legal';
 import { Cormorant_Garamond, Inter } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth-context';
 import { themeInitScript } from '@/lib/theme';
@@ -44,14 +45,30 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </main>
         </AuthProvider>
         <footer className="mt-12 border-t border-line bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-6 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              Escuela de Ingeniería de Sistemas · Universidad Nacional de San Cristóbal de Huamanga
-            </p>
-            <p className="flex flex-wrap gap-4">
-              <Link href="/ensena">Enseña en EIS-UNSCH</Link>
-              <Link href="/verificar">Verificar un certificado</Link>
-            </p>
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-sm text-muted">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                Escuela de Ingeniería de Sistemas · Universidad Nacional de San Cristóbal de
+                Huamanga
+              </p>
+              <p className="flex flex-wrap gap-4">
+                <Link href="/ensena">Enseña en EIS-UNSCH</Link>
+                <Link href="/verificar">Verificar un certificado</Link>
+              </p>
+            </div>
+            {/* Spec 018 (US4): datos de quien vende y páginas legales en todas las páginas */}
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                {LEGAL.razonSocial} · RUC {LEGAL.ruc} · {LEGAL.direccion}
+              </p>
+              <nav aria-label="Información legal" className="flex flex-wrap gap-4">
+                <Link href="/terminos">Términos y condiciones</Link>
+                <Link href="/privacidad">Política de privacidad</Link>
+                <Link href="/libro-de-reclamaciones" className="inline-flex items-center gap-1">
+                  <span aria-hidden="true">📖</span> Libro de Reclamaciones
+                </Link>
+              </nav>
+            </div>
           </div>
         </footer>
       </body>

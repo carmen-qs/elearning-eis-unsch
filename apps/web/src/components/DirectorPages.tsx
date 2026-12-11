@@ -71,6 +71,7 @@ const SUBNAV = [
   ['/direccion/cupones', 'Cupones'],
   ['/direccion/resenas', 'Reseñas'],
   ['/direccion/seguridad', 'Seguridad'],
+  ['/direccion/reclamaciones', 'Reclamaciones'],
 ] as const;
 
 export function DirectorNav({ current }: { current: string }) {
