@@ -40,7 +40,7 @@ export const STREAMS = {
 } as const;
 
 const RELEVANT: Record<string, string[]> = {
-  [STREAMS.purchase]: ['payment.confirmed', 'enrollment.created'],
+  [STREAMS.purchase]: ['payment.confirmed', 'enrollment.created', 'complaint.filed'],
   [STREAMS.certificate]: ['certificate.issued'],
   [STREAMS.catalog]: ['course.published', 'course.change_approved', 'course.rejected'],
 };
@@ -113,6 +113,40 @@ export function planMessage(stream: string, fields: Record<string, string>): Pla
   const occurredAt = str(fields['occurredAt'], 'occurredAt', 40);
 
   if (stream === STREAMS.purchase) {
+    // Spec 018: copia de la hoja del Libro de Reclamaciones al correo que dejó el consumidor.
+    if (type === 'complaint.filed') {
+      const number = str(p['number'], 'number', 20);
+      const kind = p['kind'];
+      if (kind !== 'reclamo' && kind !== 'queja') throw new MalformedMessageError('kind');
+      const amount = p['amountCents'];
+      if (
+        amount !== null &&
+        (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 0)
+      )
+        throw new MalformedMessageError('amountCents');
+      const due = str(p['responseDueOn'], 'responseDueOn', 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new MalformedMessageError('responseDueOn');
+      return {
+        type: 'notify',
+        notification: {
+          dedupeKey: `complaint:${number}`,
+          kind: 'complaint_copy',
+          recipient: { email: email(p['email']), name: str(p['name'], 'name', 120) },
+          vars: {
+            number,
+            kind,
+            filedAt: date(p['filedAt'], 'filedAt').toISOString(),
+            responseDueOn: due,
+            document: str(p['document'], 'document', 40),
+            goodKind: p['goodKind'] === 'product' ? 'product' : 'service',
+            description: str(p['description'], 'description', 200),
+            amountCents: amount === null ? '' : String(amount),
+            detail: str(p['detail'], 'detail', 3_000),
+            request: str(p['request'], 'request', 1_000),
+          },
+        },
+      };
+    }
     if (type === 'payment.confirmed') {
       const amount = p['amountCents'];
       if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 0)

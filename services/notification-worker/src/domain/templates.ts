@@ -221,6 +221,24 @@ function renderRaw(n: Notification, ctx: RenderContext): RenderedEmail {
         ]),
       };
     }
+    case 'complaint_copy': {
+      const what = v['kind'] === 'queja' ? 'queja' : 'reclamo';
+      const due = dayFmt.format(new Date(`${v['responseDueOn']}T12:00:00-05:00`));
+      return {
+        subject: `Copia de tu ${what} N.° ${v['number']}`,
+        ...layout(`Libro de Reclamaciones — Hoja N.° ${v['number']}`, [
+          hello,
+          `Registramos tu ${what} el ${dateFmt.format(new Date(v['filedAt'] as string))}. Esta es la copia de tu hoja.`,
+          `Documento: ${v['document']}`,
+          `${v['goodKind'] === 'product' ? 'Producto' : 'Servicio'} contratado: ${v['description']}`,
+          `Monto reclamado: ${v['amountCents'] ? money(Number(v['amountCents']), 'PEN') : 'no indicado'}`,
+          `Detalle: ${v['detail']}`,
+          `Pedido: ${v['request']}`,
+          `Te responderemos a este correo en un plazo no mayor a 15 días hábiles, a más tardar el ${due}.`,
+          'Presentar un reclamo no impide acudir a otras vías de solución de controversias ni es requisito previo para interponer una denuncia ante el INDECOPI.',
+        ]),
+      };
+    }
     case 'free_access_expiring': {
       const subject = `Tu acceso gratuito a «${course}» está por cerrar`;
       return {

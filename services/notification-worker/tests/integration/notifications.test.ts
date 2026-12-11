@@ -193,6 +193,32 @@ describe('compra, certificado y decisión (US2)', () => {
     expect(rejected.html).toContain('Falta el temario &lt;completo&gt;');
   });
 
+  it('spec 018: la copia del reclamo llega una vez al correo que dejó el consumidor (sin cuenta)', async () => {
+    const e = event('complaint.filed', {
+      complaintId: randomUUID(),
+      number: '000003-2026',
+      kind: 'reclamo',
+      email: 'consumidor@example.com',
+      name: 'Rosa Huamán',
+      filedAt: '2026-12-11T15:00:00.000Z',
+      responseDueOn: '2027-01-01',
+      document: 'DNI 12345678',
+      goodKind: 'service',
+      description: 'Introducción a SQL',
+      amountCents: 4900,
+      detail: 'No puedo ver la segunda clase.',
+      request: 'Que la habiliten.',
+    });
+    await add(STREAMS.purchase, e);
+    await add(STREAMS.purchase, e);
+    await run();
+    const mails = await h.mailpit.messages();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.to).toEqual(['consumidor@example.com']);
+    expect(mails[0]!.subject).toBe('Copia de tu reclamo N.° 000003-2026');
+    expect(mails[0]!.text).toContain('Que la habiliten.');
+  });
+
   it('un evento republicado por el outbox (mismo contenido) no duplica el correo', async () => {
     const teacher = randomUUID();
     h.contacts.map.set(teacher, { name: 'Dra. Rojas', email: 'rojas@unsch.edu.pe' });

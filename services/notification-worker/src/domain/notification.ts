@@ -10,7 +10,9 @@ export type NotificationKind =
   // Spec 017: incorporación de docentes
   | 'teacher_invitation'
   | 'teacher_application_approved'
-  | 'teacher_application_rejected';
+  | 'teacher_application_rejected'
+  // Spec 018: copia del Libro de Reclamaciones
+  | 'complaint_copy';
 
 export type Recipient = { email: string; name: string } | { userId: string };
 
