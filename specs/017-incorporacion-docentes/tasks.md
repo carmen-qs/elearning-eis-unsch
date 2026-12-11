@@ -90,29 +90,31 @@ Dirección los aprueba.
 
 ### Tests (primero, deben fallar)
 
-- [ ] T011 [P] [US7] Pruebas unitarias de dominio en `services/catalog/tests/unit/domain/course-draft.test.ts`:
+- [x] T011 [P] [US7] Pruebas unitarias de dominio en `services/catalog/tests/unit/domain/course-draft.test.ts`:
   - construir `CourseDraft.content` desde lo vivo;
   - aplicar ediciones de datos, términos y temario conservando los ids;
   - validar la completitud de FR-014;
   - transiciones de `CourseDraft.status`.
-- [ ] T012 [P] [US7] Pruebas unitarias en `services/catalog/tests/unit/domain/course-diff.test.ts`:
+- [x] T012 [P] [US7] Pruebas unitarias en `services/catalog/tests/unit/domain/course-diff.test.ts`:
   - campos cambiados;
   - secciones y clases agregadas, quitadas, movidas y renombradas;
   - `videoChanged`.
-- [ ] T013 [P] [US7] Pruebas unitarias de casos de uso en `services/catalog/tests/unit/application/course-draft-flow.test.ts`:
+- [x] T013 [P] [US7] Pruebas unitarias de casos de uso en `services/catalog/tests/unit/application/course-draft-flow.test.ts`:
   - `update-course` y `replace-syllabus` sobre un curso `published` no tocan lo vivo y crean o actualizan el borrador;
   - `submit` crea `Submission kind=change` con `proposed = content`;
   - `withdraw`, `discard` y `approve` aplican en una transacción y borran el borrador;
   - `reject` guarda el motivo y vuelve a `editing`;
   - un borrador `in_review` no se puede editar (409).
-- [ ] T014 [P] [US7] Prueba unitaria en `services/catalog/tests/unit/application/video-staged.test.ts`. Cuando el video de un curso vivo queda `ready`:
+- [x] T014 [P] [US7] Prueba unitaria en `services/catalog/tests/unit/application/video-staged.test.ts`. Cuando el video de un curso vivo queda `ready`:
   - marca `LessonVideo.staged=true`;
   - guarda el `videoId` en el borrador;
   - no toca `lessons.stream_video_uid`;
   - emite `lesson.video.staged`.
 
   Al aprobar se emiten `lesson.video.ready` del nuevo y `lesson.video.removed` del reemplazado. Se acepta subir video a una clase que solo existe en el borrador.
-- [ ] T015 [US7] Prueba de integración en `services/catalog/tests/integration/course-draft.test.ts`. Recorre el flujo completo contra Postgres:
+
+  > Hecho con un ajuste: al reemplazar un video se emite solo `lesson.video.ready` con `replacedVideoId`. `lesson.video.removed` queda para clases quitadas o que se quedan sin video, porque ai-assistant borra por `lessonId` al recibirlo y se llevaría los subtítulos del video nuevo.
+- [x] T015 [US7] Prueba de integración en `services/catalog/tests/integration/course-draft.test.ts`. Recorre el flujo completo contra Postgres:
   - el público, `GET /courses/{slug}` y el temario interno sin `include` siguen iguales hasta aprobar;
   - `include=draft` devuelve el borrador;
   - `GET /director/submissions/{id}/diff`;
@@ -120,34 +122,37 @@ Dirección los aprueba.
   - un docente no dueño recibe 403;
   - ninguna vía de docente cambia el estado a `published` (FR-040);
   - las clases quitadas no borran datos de otros servicios.
-- [ ] T016 [P] [US7] Prueba unitaria e integración en ai-assistant, `services/ai-assistant/tests/unit/application/transcribe-lesson.test.ts` y `tests/integration/captions.test.ts`:
+- [x] T016 [P] [US7] Prueba unitaria e integración en ai-assistant, `services/ai-assistant/tests/unit/application/transcribe-lesson.test.ts` y `tests/integration/captions.test.ts`:
   - `lesson.video.staged` crea VTT `ready`, sin `lesson_transcripts` ni chunks;
   - un `ready` posterior del mismo `videoId` ingiere el RAG sin volver a transcribir.
-- [ ] T017 [P] [US7] Prueba unitaria en progress, `services/progress/tests/unit/application/use-cases.test.ts`:
+- [x] T017 [P] [US7] Prueba unitaria en progress, `services/progress/tests/unit/application/use-cases.test.ts`:
   - el docente dueño y la Dirección piden el temario con `include=draft` y `fresh`, y reproducen el video `staged`;
   - el alumno recibe el video vivo.
 
 ### Implementation
 
-- [ ] T018 [US7] Dominio `services/catalog/src/domain/course-draft.ts`: documento `CourseDraft.content` con esquema zod, operaciones y validaciones.
-- [ ] T019 [P] [US7] Dominio `services/catalog/src/domain/course-diff.ts`.
-- [ ] T020 [US7] Puerto `CourseDraftRepository` y adaptador Prisma `services/catalog/src/infrastructure/prisma/course-draft-repository.ts`. El adaptador aplica el borrador a `sections` y `lessons` en una transacción, con upsert por id y borrado de lo quitado, y aumenta `Course.version` en 1.
-- [ ] T021 [US7] Adaptar los casos de uso del docente para cursos `published` o `coming_soon`, en `services/catalog/src/application/use-cases/teacher/{update-course,replace-syllabus,submit-course,withdraw-submission,get-my-course}.ts`. Agregar `discard-draft.ts` y `get-draft.ts`. Quitar las ediciones inmediatas de FR-013 de la spec 002.
-- [ ] T022 [US7] Adaptar `services/catalog/src/application/use-cases/director/{approve-submission,reject-submission,get-course-as-director}.ts` para aplicar o rechazar el borrador, emitir los eventos de video al aprobar y registrar la auditoría. Agregar `get-submission-diff.ts`.
-- [ ] T023 [US7] Adaptar el video, `services/catalog/src/application/use-cases/video/{upload,jobs}.ts`:
+- [x] T018 [US7] Dominio `services/catalog/src/domain/course-draft.ts`: documento `CourseDraft.content` con esquema zod, operaciones y validaciones.
+- [x] T019 [P] [US7] Dominio `services/catalog/src/domain/course-diff.ts`.
+- [x] T020 [US7] Puerto `CourseDraftRepository` y adaptador Prisma `services/catalog/src/infrastructure/prisma/course-draft-repository.ts`. El adaptador aplica el borrador a `sections` y `lessons` en una transacción, con upsert por id y borrado de lo quitado, y aumenta `Course.version` en 1.
+  > Hecho como `CourseDraftWriter` (`Tx.drafts`) dentro de `infrastructure/prisma/unit-of-work.ts`; la aplicación del borrador vive en `application/use-cases/director/apply-draft.ts`.
+- [x] T021 [US7] Adaptar los casos de uso del docente para cursos `published` o `coming_soon`, en `services/catalog/src/application/use-cases/teacher/{update-course,replace-syllabus,submit-course,withdraw-submission,get-my-course}.ts`. Agregar `discard-draft.ts` y `get-draft.ts`. Quitar las ediciones inmediatas de FR-013 de la spec 002.
+- [x] T022 [US7] Adaptar `services/catalog/src/application/use-cases/director/{approve-submission,reject-submission,get-course-as-director}.ts` para aplicar o rechazar el borrador, emitir los eventos de video al aprobar y registrar la auditoría. Agregar `get-submission-diff.ts`.
+- [x] T023 [US7] Adaptar el video, `services/catalog/src/application/use-cases/video/{upload,jobs}.ts`:
   - validar la clase en lo vivo o en el borrador;
   - en cursos vivos, marcar `staged` y emitir `lesson.video.staged`;
   - limpiar a los 7 días los videos de borradores rechazados o descartados.
-- [ ] T024 [US7] Temario interno `include=draft` en `services/catalog/src/application/use-cases/…/internal-outline` y su ruta. Rutas HTTP nuevas `GET`/`DELETE /teacher/courses/{id}/draft` y `GET /director/submissions/{id}/diff`, con validación zod.
-- [ ] T025 [US7] Actualizar las pruebas existentes de catalog que esperaban publicación inmediata de texto o temario (spec 002 FR-013), dejando constancia en el commit.
-- [ ] T026 [P] [US7] ai-assistant: manejar `lesson.video.staged` en `services/ai-assistant/src/application/use-cases/catalog-events.ts` y `transcribe-lesson.ts`. Reutilizar la transcripción al recibir `ready`. El estado de subtítulos de los videos `staged` usa `include=draft`.
-- [ ] T027 [P] [US7] progress: `OutlineOptions.draft` en `services/progress/src/application/ports/index.ts`, `include=draft` en `http-outline-source.ts` (con su propia clave de caché de 30 s) y la rama del dueño o la Dirección en `playback.ts`.
-- [ ] T028 [US7] Web:
+- [x] T024 [US7] Temario interno `include=draft` en `services/catalog/src/application/use-cases/…/internal-outline` y su ruta. Rutas HTTP nuevas `GET`/`DELETE /teacher/courses/{id}/draft` y `GET /director/submissions/{id}/diff`, con validación zod.
+- [x] T025 [US7] Actualizar las pruebas existentes de catalog que esperaban publicación inmediata de texto o temario (spec 002 FR-013), dejando constancia en el commit.
+  > Actualizadas: `teacher-course`, `replace-syllabus` (unidad) y `teacher-routes`, `publication-flow`, `spanish-messages`, `video-upload-routes` (integración; esta última usa un curso aún no publicado, el flujo vivo está en `course-draft`).
+- [x] T026 [P] [US7] ai-assistant: manejar `lesson.video.staged` en `services/ai-assistant/src/application/use-cases/catalog-events.ts` y `transcribe-lesson.ts`. Reutilizar la transcripción al recibir `ready`. El estado de subtítulos de los videos `staged` usa `include=draft`.
+- [x] T027 [P] [US7] progress: `OutlineOptions.draft` en `services/progress/src/application/ports/index.ts`, `include=draft` en `http-outline-source.ts` (con su propia clave de caché de 30 s) y la rama del dueño o la Dirección en `playback.ts`.
+- [x] T028 [US7] Web:
   - aviso «Estás editando una versión en borrador: los alumnos ven la publicada» y enviar, retirar o descartar, en `apps/web/src/components/TeacherPages.tsx` (`DraftBanner`);
   - comparación de cambios y reproducción de los videos nuevos en la revisión, `apps/web/src/components/DirectorPages.tsx` (`SubmissionDiff`);
   - tipos en `apps/web/src/lib/types.ts`;
   - fake gateway `apps/web/e2e/fake-gateway.mjs`.
-- [ ] T029 [US7] e2e `apps/web/e2e/revision-cambios.spec.ts`. El docente cambia la descripción, agrega una clase y reemplaza un video. El alumno sigue viendo lo anterior. La Dirección ve las diferencias, reproduce y aprueba, y entonces el alumno ve lo nuevo. Un rechazo muestra el motivo. Incluye axe en modo claro y oscuro. Ajustar las e2e existentes afectadas.
+- [x] T029 [US7] e2e `apps/web/e2e/revision-cambios.spec.ts`. El docente cambia la descripción, agrega una clase y reemplaza un video. El alumno sigue viendo lo anterior. La Dirección ve las diferencias, reproduce y aprueba, y entonces el alumno ve lo nuevo. Un rechazo muestra el motivo. Incluye axe en modo claro y oscuro. Ajustar las e2e existentes afectadas.
+  > El fake gateway no simula la vista pública del alumno: el e2e cubre borrador, revisión con diferencias y video, rechazo con motivo, descarte y aprobación; «el alumno ve lo anterior y luego lo nuevo» queda probado en la integración de catalog (`course-draft`, `publication-flow`).
 
 **Checkpoint**: unidad, integración y e2e de catalog, progress, ai-assistant y web en verde. Commit por servicio y
 resumen de la fase.
