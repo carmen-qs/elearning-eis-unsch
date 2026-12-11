@@ -353,7 +353,7 @@ const server = createServer(async (req, res) => {
         : 'teacher';
     if (role !== need && !(need === 'teacher' && role === 'director'))
       return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
-    const body = ['POST', 'PUT'].includes(req.method ?? '') ? await readBody(req) : {};
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method ?? '') ? await readBody(req) : {};
     const a = state.admin;
     a.videos ??= {};
     const find = (id) => a.managed.find((c) => c.id === id);
@@ -511,11 +511,50 @@ const server = createServer(async (req, res) => {
         return res.end();
       }
     }
-    let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
+    // Spec 017 (US7): en un curso publicado los cambios van a una versión en borrador.
+    let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)\/draft$/.exec(path);
+    if (m && req.method === 'DELETE') {
+      const c = find(m[1]);
+      if (c?.draft?.status === 'in_review')
+        return err(res, 409, 'DRAFT_IN_REVIEW', 'El borrador está en revisión: retíralo antes');
+      if (c) {
+        Object.assign(c, c.liveCopy ?? {});
+        c.draft = null;
+        c.liveCopy = null;
+      }
+      res.writeHead(204);
+      return res.end();
+    }
+    m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
+    const live = (c) => c.status === 'published' || c.status === 'coming_soon';
     if (m) {
       const c = find(m[1]);
       if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
-      if (m[2] === 'submit') {
+      c.draft ??= null;
+      if (!m[2] && req.method === 'PATCH' && live(c)) {
+        if (c.draft?.status === 'in_review')
+          return err(res, 409, 'COURSE_LOCKED', 'El curso está en revisión y no se puede editar');
+        c.liveCopy ??= { title: c.title, priceCents: c.priceCents };
+        if (body.title) c.title = body.title;
+        if (body.priceCents !== undefined) c.priceCents = body.priceCents;
+        c.draft = {
+          status: 'editing',
+          lastRejectionReason: c.draft?.lastRejectionReason ?? null,
+          updatedAt: new Date().toISOString(),
+        };
+      } else if (m[2] === 'submit' && live(c)) {
+        if (!c.draft) return err(res, 409, 'INVALID_STATE', 'No hay cambios para enviar');
+        c.draft.status = 'in_review';
+        a.submissions.push([
+          c.id,
+          `sub-${a.submissions.length + 1}`,
+          new Date().toISOString(),
+          'change',
+        ]);
+      } else if (m[2] === 'withdraw' && live(c)) {
+        if (c.draft) c.draft.status = 'editing';
+        a.submissions = a.submissions.filter((x) => x[0] !== c.id);
+      } else if (m[2] === 'submit') {
         c.status = 'in_review';
         a.submissions.push([c.id, `sub-${a.submissions.length + 1}`, new Date().toISOString()]);
       }
@@ -546,17 +585,40 @@ const server = createServer(async (req, res) => {
       });
     if (path === '/api/catalog/director/submissions')
       return json(res, 200, {
-        items: a.submissions.map(([courseId, id, submittedAt]) => ({
+        items: a.submissions.map(([courseId, id, submittedAt, kind]) => ({
           id,
           courseId,
           courseTitle: find(courseId).title,
           teacherName: 'Dra. Rosa Quispe',
           lessonsWithoutVideo: withoutVideo(find(courseId)),
-          kind: 'initial',
+          kind: kind ?? 'initial',
+          hasDraftChanges: kind === 'change',
           status: 'pending',
           submittedAt,
         })),
       });
+    m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/diff$/.exec(path);
+    if (m) {
+      const sub = a.submissions.find((x) => x[1] === m[1]);
+      const c = sub && find(sub[0]);
+      if (!c?.liveCopy)
+        return err(res, 404, 'NOT_FOUND', 'El envío no trae una versión en borrador');
+      const fields = [];
+      if (c.liveCopy.title !== c.title)
+        fields.push({ field: 'title', before: c.liveCopy.title, after: c.title });
+      if (c.liveCopy.priceCents !== c.priceCents)
+        fields.push({ field: 'priceCents', before: c.liveCopy.priceCents, after: c.priceCents });
+      const none = { added: [], removed: [], moved: [], renamed: [] };
+      return json(res, 200, {
+        hasChanges: true,
+        fields,
+        sections: none,
+        lessons: {
+          ...none,
+          videoChanged: [{ lessonId: 'l1', title: 'Bienvenida', before: null, after: 'nuevo' }],
+        },
+      });
+    }
     m = /^\/api\/catalog\/director\/courses\/([^/]+)$/.exec(path);
     if (m)
       return json(res, 200, {
@@ -569,7 +631,15 @@ const server = createServer(async (req, res) => {
       const sub = a.submissions.find((x) => x[1] === m[1]);
       if (!sub) return err(res, 404, 'NOT_FOUND', 'La solicitud no existe');
       const c = find(sub[0]);
-      if (m[2] === 'reject') {
+      if (sub[3] === 'change') {
+        // Spec 017: aprobar publica el borrador; rechazar lo devuelve al docente con el motivo.
+        if (m[2] === 'reject') {
+          c.draft = { ...c.draft, status: 'editing', lastRejectionReason: body.reason };
+        } else {
+          c.draft = null;
+          c.liveCopy = null;
+        }
+      } else if (m[2] === 'reject') {
         if (!body.reason || body.reason.length < 5)
           return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
         c.status = 'rejected';

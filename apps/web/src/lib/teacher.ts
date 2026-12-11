@@ -107,4 +107,5 @@ export const STATUS_LABEL: Record<string, string> = {
   in_review: 'En revisión',
   published: 'Publicado',
   rejected: 'Rechazado',
+  coming_soon: 'Próximamente',
 };

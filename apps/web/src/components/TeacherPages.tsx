@@ -15,7 +15,7 @@ import {
   toSyllabusInput,
   type SectionDraft,
 } from '@/lib/teacher';
-import type { Category, Section } from '@/lib/types';
+import type { Category, DraftSummary, Section } from '@/lib/types';
 import { Alert, Button, Field, PageTitle, buttonClass, secondaryButtonClass } from './ui';
 import { LessonCaptions, useCourseCaptions } from './LessonCaptions';
 import { LessonVideos } from './LessonVideos';
@@ -24,7 +24,7 @@ interface ManagedSummary {
   id: string;
   slug: string;
   title: string;
-  status: 'draft' | 'in_review' | 'published' | 'rejected';
+  status: 'draft' | 'in_review' | 'published' | 'rejected' | 'coming_soon';
   version: number;
   rejectionReason: string | null;
   hasPendingChange: boolean;
@@ -42,6 +42,74 @@ interface Managed extends ManagedSummary {
   /** Spec 015 (FR-028) */
   lessonsWithoutVideo?: number;
   lastChangeDecision: { status: string; reason: string | null } | null;
+  /** Spec 017: versión en borrador de un curso vivo (lo que se edita aquí). */
+  draft: DraftSummary | null;
+}
+
+const isLive = (status: string) => status === 'published' || status === 'coming_soon';
+
+/**
+ * Spec 017 (US7, FR-034): en un curso vivo todo cambio queda en una versión en borrador que revisa la Dirección.
+ */
+function DraftBanner({
+  course,
+  onSubmit,
+  onWithdraw,
+  onDiscard,
+}: {
+  course: Managed;
+  onSubmit: () => void;
+  onWithdraw: () => void;
+  onDiscard: () => void;
+}) {
+  if (!isLive(course.status)) return null;
+  const d = course.draft;
+  if (!d) {
+    return (
+      <Alert kind="info">
+        Los cambios que hagas a este curso quedan en una versión en borrador: los alumnos siguen
+        viendo la publicada hasta que la Dirección apruebe tus cambios.
+      </Alert>
+    );
+  }
+  if (d.status === 'in_review') {
+    return (
+      <Alert kind="info">
+        <p>
+          <strong>Tus cambios están en revisión.</strong> Los alumnos ven la versión publicada hasta
+          que la Dirección los apruebe. Para seguir editando, retíralos de la revisión.
+        </p>
+        <div className="mt-2">
+          <button type="button" className={secondaryButtonClass} onClick={onWithdraw}>
+            Retirar de la revisión
+          </button>
+        </div>
+      </Alert>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {d.lastRejectionReason ? (
+        <Alert kind="error">
+          <strong>La Dirección rechazó tus cambios.</strong> Motivo: {d.lastRejectionReason}
+        </Alert>
+      ) : null}
+      <Alert kind="info">
+        <p>
+          <strong>Estás editando una versión en borrador: los alumnos ven la publicada.</strong>{' '}
+          Último cambio: {formatDateTime(d.updatedAt)}.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-3">
+          <Button type="button" onClick={onSubmit}>
+            Enviar cambios a revisión
+          </Button>
+          <button type="button" className={secondaryButtonClass} onClick={onDiscard}>
+            Descartar el borrador
+          </button>
+        </div>
+      </Alert>
+    </div>
+  );
 }
 
 const message = (err: unknown) =>
@@ -555,7 +623,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
 
   if (loadError) return <Alert kind="error">{loadError}</Alert>;
   if (!course) return <p role="status">Cargando el curso…</p>;
-  const editable = course.status !== 'in_review';
+  const editable = course.status !== 'in_review' && course.draft?.status !== 'in_review';
   const lessonTitles = new Map(
     course.sections.flatMap((s) => s.lessons.map((l) => [l.id, l.title] as const)),
   );
@@ -571,8 +639,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       apply(next);
       setNotice({
         kind: 'ok',
-        text: next.hasPendingChange
-          ? 'Guardado. Los cambios de precio, modalidad o ventana quedan pendientes de la autorización de la Dirección; el curso sigue con los valores anteriores.'
+        text: isLive(next.status)
+          ? 'Guardado en el borrador. Los alumnos verán los cambios cuando la Dirección los apruebe.'
           : 'Datos guardados.',
       });
     });
@@ -593,7 +661,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       apply(next);
       setNotice({
         kind: 'ok',
-        text: `Temario guardado. Duración total: ${formatDuration(next.durationSeconds)}.`,
+        text: `${isLive(next.status) ? 'Temario guardado en el borrador' : 'Temario guardado'}. Duración total: ${formatDuration(next.durationSeconds)}.`,
       });
     });
   const action = (path: 'submit' | 'withdraw', okText: string) =>
@@ -611,6 +679,15 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             ? `${okText} Aviso: ${missing === 1 ? '1 clase no tiene' : `${missing} clases no tienen`} video listo.`
             : okText,
       });
+    });
+
+  const discard = () =>
+    guarded(async () => {
+      if (!window.confirm('¿Descartar el borrador? Se pierden los cambios y los videos nuevos.'))
+        return;
+      await authedApi(`/api/catalog/teacher/courses/${course.id}/draft`, { method: 'DELETE' });
+      await load();
+      setNotice({ kind: 'ok', text: 'Borrador descartado. El curso queda como está publicado.' });
     });
 
   const updateSection = (i: number, patch: Partial<SectionDraft>) =>
@@ -641,6 +718,16 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             </Alert>
           </div>
         ) : null}
+        <div className="mt-3">
+          <DraftBanner
+            course={course}
+            onSubmit={() =>
+              action('submit', 'Cambios enviados a revisión. La Dirección los evaluará.')
+            }
+            onWithdraw={() => action('withdraw', 'Cambios retirados de la revisión.')}
+            onDiscard={discard}
+          />
+        </div>
         {course.pendingChange ? (
           <div className="mt-3">
             <Alert kind="info">
@@ -671,7 +758,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               Enviar a revisión
             </Button>
           ) : null}
-          {course.status === 'in_review' || course.pendingChange ? (
+          {course.status === 'in_review' || (course.pendingChange && !course.draft) ? (
             <button
               type="button"
               className={secondaryButtonClass}
@@ -680,7 +767,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               Retirar de la revisión
             </button>
           ) : null}
-          {course.status === 'published' ? (
+          {isLive(course.status) ? (
             <Link
               href={`/cursos/${course.slug}`}
               className={`${secondaryButtonClass} no-underline`}
@@ -691,7 +778,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         </div>
         {!editable ? (
           <p className="mt-3 text-sm text-muted">
-            Mientras está en revisión no se puede editar. Retíralo para seguir editando.
+            Mientras está en revisión no se puede editar. Retíralo de la revisión para seguir
+            editando.
           </p>
         ) : null}
       </div>
