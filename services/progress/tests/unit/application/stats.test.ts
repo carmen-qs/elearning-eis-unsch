@@ -35,6 +35,7 @@ function setup() {
   const deps = { stats, outlines, clock: new FakeClock() };
   return {
     course,
+    outlines,
     calls,
     teacher: new TeacherCourseStatsUseCase(deps),
     top: new TopCoursesUseCase(deps),
@@ -79,6 +80,23 @@ describe('TeacherCourseStatsUseCase', () => {
           courseId: s.course.courseId,
         })
       ).enrolled,
+    ).toBe(4);
+  });
+});
+
+describe('tras una transferencia (spec 017, US3, FR-020)', () => {
+  it('las estadísticas leen el temario fresco: la docente anterior deja de verlas y la nueva las ve', async () => {
+    const s = setup();
+    const NEW = randomUUID();
+    // La caché aún dice que el curso es de la docente anterior.
+    s.outlines.stale.set(s.course.courseId, structuredClone(s.course));
+    s.course.teacherId = NEW;
+    await expect(
+      s.teacher.execute({ userId: TEACHER, role: 'teacher', courseId: s.course.courseId }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(
+      (await s.teacher.execute({ userId: NEW, role: 'teacher', courseId: s.course.courseId }))
+        .enrolled,
     ).toBe(4);
   });
 });

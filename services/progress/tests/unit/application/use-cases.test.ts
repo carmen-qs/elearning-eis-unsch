@@ -358,3 +358,19 @@ describe('PlaybackUseCase: versión en borrador (spec 017, US7)', () => {
     expect(await code(run(USER, 'student', onlyDraft))).toBe('NOT_FOUND');
   });
 });
+
+describe('PlaybackUseCase tras una transferencia (spec 017, US3, FR-020, FR-021)', () => {
+  it('la docente anterior ya no reproduce aunque la caché sea vieja; la nueva sí; el alumno sigue', async () => {
+    const s = setup();
+    const lesson = s.course.lessons[0]!.id;
+    const before = s.course.teacherId;
+    s.outlines.stale.set(s.course.courseId, structuredClone(s.course));
+    const NEW = randomUUID();
+    s.course.teacherId = NEW;
+    const run = (userId: string, role: 'student' | 'teacher') =>
+      s.playback.execute({ userId, role, courseId: s.course.courseId, lessonId: lesson });
+    expect(['NO_ACCESS', 'NOT_FOUND']).toContain(await code(run(before, 'teacher')));
+    expect((await run(NEW, 'teacher')).url).toBeTruthy();
+    expect((await run(USER, 'student')).url).toBeTruthy();
+  });
+});

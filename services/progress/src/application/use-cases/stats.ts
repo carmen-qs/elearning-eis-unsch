@@ -14,7 +14,13 @@ export class TeacherCourseStatsUseCase {
   constructor(private readonly d: StatsDeps) {}
 
   async execute(input: { userId: string; role: AuthRole; courseId: string }) {
-    const outline = await loadOutline(this.d.outlines, input.courseId);
+    // Spec 017 (US3, R-06): el docente lee el temario fresco; tras una transferencia, el anterior pierde el acceso
+    // en segundos y no al vencer la caché.
+    const outline = await loadOutline(
+      this.d.outlines,
+      input.courseId,
+      input.role === 'teacher' ? { fresh: true } : {},
+    );
     // Un curso ajeno responde igual que uno inexistente (no se revela que existe).
     if (input.role === 'teacher' && outline.teacherId !== input.userId) {
       throw new DomainError('NOT_FOUND', 'El curso no está disponible');
