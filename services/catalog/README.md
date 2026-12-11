@@ -33,6 +33,8 @@ El detalle de tareas está en `specs/002-catalogo-cursos/tasks.md`.
 - **Videos `staged`**: un video listo de un curso vivo va al borrador y emite `lesson.video.staged` (ai-assistant lo
   transcribe sin ingerirlo); al aprobar se emiten `lesson.video.ready` y `lesson.video.removed`. El temario interno
   acepta `include=draft` (docente dueño y Dirección) e `include=unpublished` (alumnos inscritos en cursos retirados).
+  Un video que estuvo listo se borra del almacenamiento 20 min después de reemplazarlo o quitarlo (los alumnos
+  pueden tener una copia del temario de 5 min y una URL firmada de 15 min); las subidas rechazadas, al instante.
 - **Estados**: `coming_soon` («Próximamente»: visible en el listado y el detalle, sin compra). La Dirección autoriza
   como publicado o «Próximamente» (`approve` con `as`) y cambia el estado con
   `POST /director/courses/{id}/status` (`publish`, `coming_soon` o `retire` con motivo de 10 a 500 caracteres;
