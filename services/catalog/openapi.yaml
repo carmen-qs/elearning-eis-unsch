@@ -1124,6 +1124,46 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /director/courses/{courseId}/status:
+    post:
+      tags: [Dirección]
+      summary: Publica, vuelve a «Próximamente» o retira un curso (spec 017, US5)
+      description: |
+        `publish`: «Próximamente» → publicado, sin otra revisión (FR-027). `coming_soon`: publicado →
+        «Próximamente». `retire`: publicado, «Próximamente» o en revisión → borrador, con motivo de 10–500
+        caracteres; retira la revisión pendiente y descarta la versión en borrador (FR-041). Quienes lo
+        compraron conservan el acceso. Audita `course.status_changed` o `course.retired`.
+      operationId: changeCourseStatus
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [publish, coming_soon, retire] }
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Curso con el estado nuevo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Transición no válida (`INVALID_TRANSITION`) o cambió a la vez (`EDIT_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /director/courses/{courseId}/transfer:
     post:
       tags: [Dirección]
@@ -1176,6 +1216,19 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/SubmissionId' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                as:
+                  type: string
+                  enum: [published, coming_soon]
+                  default: published
+                  description: Spec 017 (FR-026). Solo aplica al primer envío de un curso.
       responses:
         '200':
           description: |
@@ -1470,6 +1523,8 @@ components:
           priceCents,
           rating,
           publishedAt,
+          status,
+          available,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -1493,7 +1548,17 @@ components:
             - { $ref: '#/components/schemas/AccessWindow' }
             - { type: 'null' }
         rating: { $ref: '#/components/schemas/Rating' }
-        publishedAt: { type: string, format: date-time }
+        publishedAt:
+          type: [string, 'null']
+          format: date-time
+          description: '`null` en un curso «Próximamente» que aún no se publicó'
+        status:
+          type: string
+          enum: [published, coming_soon]
+          description: Spec 017 (FR-026). «Próximamente» se muestra, pero no se compra ni se reproduce.
+        available:
+          type: boolean
+          description: '`true` solo si el curso está publicado (se puede comprar o inscribirse)'
     CoursePage:
       type: object
       required: [items, page, pageSize, total]

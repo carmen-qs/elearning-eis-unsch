@@ -20,6 +20,8 @@ export interface DecisionInput {
   directorId: string;
   submissionId: string;
   requestId: string;
+  /** Spec 017 (FR-026): el primer envío puede aprobarse como «Próximamente». */
+  as?: 'published' | 'coming_soon';
 }
 
 /**

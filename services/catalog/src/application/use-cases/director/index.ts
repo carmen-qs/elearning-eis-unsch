@@ -9,3 +9,4 @@ export { getSubmissionDiff } from './get-submission-diff.js';
 export { transferCourse } from './transfer-course.js';
 export { listCoursesAsDirector } from './list-courses.js';
 export { listAudit } from './list-audit.js';
+export { changeCourseStatus } from './change-course-status.js';

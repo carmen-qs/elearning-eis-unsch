@@ -223,6 +223,8 @@ export function courseSummary(over: Partial<CourseSummaryDto> = {}): CourseSumma
     currency: 'PEN',
     accessWindow: null,
     rating: { average: 4.5, count: 2 },
+    status: 'published',
+    available: true,
     publishedAt: '2026-12-01T10:00:00.000Z',
     ...over,
   };

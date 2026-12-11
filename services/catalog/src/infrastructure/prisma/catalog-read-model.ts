@@ -30,7 +30,8 @@ interface ListRow {
   min_progress_pct: number | null;
   rating_sum: number;
   rating_count: number;
-  published_at: Date;
+  published_at: Date | null;
+  status: 'published' | 'coming_soon';
   total: bigint;
 }
 
@@ -61,7 +62,7 @@ export class PrismaCatalogReadModel implements CatalogReadModel {
         ? Prisma.sql`websearch_to_tsquery('catalog.es_unaccent', ${query.q})`
         : null;
       const where: Prisma.Sql[] = [
-        Prisma.sql`c.status = 'published'`,
+        Prisma.sql`c.status IN ('published', 'coming_soon')`,
         // Un curso gratuito con la ventana vencida sale del listado (sigue accesible por su detalle).
         Prisma.sql`(c.modality = 'paid' OR c.access_end > ${now}::timestamptz)`,
       ];
@@ -78,9 +79,9 @@ export class PrismaCatalogReadModel implements CatalogReadModel {
 
       const orderBy = {
         relevance: tsquery
-          ? Prisma.sql`ts_rank_cd(c.search_vector, ${tsquery}) DESC, c.published_at DESC, c.id`
-          : Prisma.sql`c.published_at DESC, c.id`,
-        newest: Prisma.sql`c.published_at DESC, c.id`,
+          ? Prisma.sql`ts_rank_cd(c.search_vector, ${tsquery}) DESC, c.published_at DESC NULLS LAST, c.id`
+          : Prisma.sql`c.published_at DESC NULLS LAST, c.id`,
+        newest: Prisma.sql`c.published_at DESC NULLS LAST, c.id`,
         rating: Prisma.sql`c.rating_avg DESC NULLS LAST, c.rating_count DESC, c.id`,
         price_asc: Prisma.sql`COALESCE(c.price_cents, 0) ASC, c.id`,
         price_desc: Prisma.sql`COALESCE(c.price_cents, 0) DESC, c.id`,
@@ -94,7 +95,7 @@ export class PrismaCatalogReadModel implements CatalogReadModel {
                cat.description AS category_description,
                c.teacher_id, c.teacher_name, c.duration_seconds, c.modality, c.price_cents,
                c.access_start, c.access_end, c.min_progress_pct, c.rating_sum, c.rating_count,
-               c.published_at, COUNT(*) OVER() AS total
+               c.published_at, c.status::text AS status, COUNT(*) OVER() AS total
           FROM catalog.courses c
           JOIN catalog.categories cat ON cat.id = c.category_id
          WHERE ${whereSql}
@@ -121,11 +122,12 @@ export class PrismaCatalogReadModel implements CatalogReadModel {
   getCourse(slug: string): Promise<CourseDetailDto | null> {
     return this.reads.run(async (db) => {
       const c = await db.course.findFirst({
-        where: { slug, status: 'published' },
+        where: { slug, status: { in: ['published', 'coming_soon'] } },
         select: {
           id: true,
           slug: true,
           title: true,
+          status: true,
           description: true,
           teacherId: true,
           teacherName: true,
@@ -169,7 +171,9 @@ export class PrismaCatalogReadModel implements CatalogReadModel {
         currency: 'PEN',
         accessWindow: accessWindowOf(c),
         rating: presentRating(c.ratingSum, c.ratingCount),
-        publishedAt: iso(c.publishedAt),
+        publishedAt: c.publishedAt ? c.publishedAt.toISOString() : null,
+        status: c.status === 'coming_soon' ? 'coming_soon' : 'published',
+        available: c.status === 'published',
         sections: c.sections,
       };
     });
@@ -260,6 +264,8 @@ function toSummary(r: ListRow): CourseSummaryDto {
       minProgressPct: r.min_progress_pct,
     }),
     rating: presentRating(r.rating_sum, r.rating_count),
-    publishedAt: iso(r.published_at),
+    publishedAt: r.published_at ? r.published_at.toISOString() : null,
+    status: r.status,
+    available: r.status === 'published',
   };
 }

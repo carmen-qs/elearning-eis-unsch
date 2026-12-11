@@ -13,6 +13,7 @@ import {
   transferCourse,
   listCoursesAsDirector,
   listAudit,
+  changeCourseStatus,
   updateCategory,
   type DirectorDeps,
 } from '../../application/use-cases/director/index.js';
@@ -29,6 +30,8 @@ import {
   transferBody,
   directorCoursesQuery,
   auditQuery,
+  approveBody,
+  statusBody,
 } from '../schemas/director.js';
 
 const directorOf = (res: { locals: Record<string, unknown> }) =>
@@ -108,6 +111,26 @@ export function directorRoutes(
     },
   );
 
+  // Spec 017 (US5): publicar, «Próximamente» o retirar del catálogo.
+  r.post(
+    '/director/courses/:courseId/status',
+    ...write,
+    validate({ params: courseIdParams, body: statusBody }),
+    async (req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      const body = req.body as { action: 'publish' | 'coming_soon' | 'retire'; reason?: string };
+      res.json(
+        await changeCourseStatus(deps, {
+          directorId: directorOf(res),
+          courseId,
+          action: body.action,
+          ...(body.reason !== undefined ? { reason: body.reason } : {}),
+          requestId: requestIdOf(res),
+        }),
+      );
+    },
+  );
+
   // Spec 017 (US3): transferir un curso a otro docente.
   r.post(
     '/director/courses/:courseId/transfer',
@@ -141,14 +164,16 @@ export function directorRoutes(
   r.post(
     '/director/submissions/:submissionId/approve',
     ...write,
-    validate({ params: submissionIdParams }),
-    async (_req, res) => {
+    validate({ params: submissionIdParams, body: approveBody }),
+    async (req, res) => {
       const { submissionId } = validated(res, 'params', submissionIdParams);
+      const as = (req.body as { as?: 'published' | 'coming_soon' } | undefined)?.as;
       res.json(
         await approveSubmission(deps, {
           directorId: directorOf(res),
           submissionId,
           requestId: requestIdOf(res),
+          ...(as ? { as } : {}),
         }),
       );
     },

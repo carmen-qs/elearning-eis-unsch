@@ -40,10 +40,13 @@ export async function approveSubmission(
       if (course.status !== 'in_review') {
         throw new DomainError('INVALID_STATE', 'El curso ya no está en revisión');
       }
+      const as = input.as ?? 'published';
       const ok = await tx.courses.update(
         course.id,
         course.version,
-        { status: 'published', publishedAt: now, rejectionReason: null },
+        as === 'published'
+          ? { status: 'published', publishedAt: now, rejectionReason: null }
+          : { status: 'coming_soon', rejectionReason: null },
         now,
       );
       if (!ok) throw new DomainError('EDIT_CONFLICT', CONFLICT);
@@ -52,26 +55,31 @@ export async function approveSubmission(
         actorId: input.directorId,
         action: 'course.approved',
         before: { status: 'in_review' },
-        after: { status: 'published', publishedAt: now.toISOString() },
+        after:
+          as === 'published'
+            ? { status: 'published', publishedAt: now.toISOString() }
+            : { status: 'coming_soon' },
         requestId: input.requestId,
       });
-      outbox.push({
-        kind: 'event',
-        payload: {
-          type: 'course.published',
-          occurredAt: now.toISOString(),
-          requestId: input.requestId,
+      // «Próximamente» (FR-026): se ve en el catálogo, pero aún no se publica ni se vende.
+      if (as === 'published')
+        outbox.push({
+          kind: 'event',
           payload: {
-            courseId: course.id,
-            slug: course.slug,
-            title: course.title,
-            teacherId: course.teacherId,
-            categoryId: course.category.id,
-            modality: course.modality,
-            publishedAt: now.toISOString(),
+            type: 'course.published',
+            occurredAt: now.toISOString(),
+            requestId: input.requestId,
+            payload: {
+              courseId: course.id,
+              slug: course.slug,
+              title: course.title,
+              teacherId: course.teacherId,
+              categoryId: course.category.id,
+              modality: course.modality,
+              publishedAt: now.toISOString(),
+            },
           },
-        },
-      });
+        });
     } else if (isDraftContent(submission.proposed)) {
       // Spec 017 (FR-037): la versión completa en borrador reemplaza lo publicado.
       if (!isLive(course.status))
