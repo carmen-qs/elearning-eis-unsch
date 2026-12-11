@@ -1,8 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { S3VideoStorage } from '../../src/infrastructure/storage/s3-video-storage.js';
 import { MediaInfoProbe } from '../../src/infrastructure/media/mediainfo-probe.js';
 import { MIN_PART_BYTES, assessProbe, videoObjectKey } from '../../src/domain/lesson-video.js';
-import { httpPut, makeVideo, startMinio, type StartedMinio } from './helpers/minio.js';
+import {
+  httpPut,
+  makeVideo,
+  startMinio,
+  waitForMinio,
+  withMinioRetry,
+  type StartedMinio,
+} from './helpers/minio.js';
 
 // Spec 015 (T015, T016): el adaptador contra MinIO real y el sondeo leyendo por rangos.
 let minio: StartedMinio;
@@ -15,6 +22,13 @@ afterAll(async () => {
   storage?.close();
   await minio?.stop();
 });
+// En CI, codificar los videos de prueba compite por la CPU con MinIO: se espera a que responda antes de cada prueba.
+beforeEach(() => waitForMinio(minio.endpoint));
+
+/** Llamada al almacenamiento con reintento acotado ante cortes de conexión (nunca ante respuestas HTTP). */
+const net = <T>(fn: () => Promise<T>) => withMinioRetry(minio.endpoint, fn);
+const sizeOf = async (key: string) => (await net(() => storage.head(key)))!.sizeBytes;
+const rangeOf = (key: string) => (o: number, l: number) => net(() => storage.readRange(key, o, l));
 
 const id = (n: number) => n.toString(16).padStart(32, '0');
 
@@ -95,7 +109,7 @@ describe('MediaInfoProbe leyendo por rangos desde MinIO', () => {
   async function upload(n: number, body: Buffer, contentType: string) {
     const key = videoObjectKey(id(n));
     const put = await storage.presignPut(key, contentType, 60);
-    await httpPut(put.url, body, put.headers);
+    expect((await httpPut(put.url, body, put.headers)).status).toBe(200);
     return key;
   }
 
@@ -107,9 +121,10 @@ describe('MediaInfoProbe leyendo por rangos desde MinIO', () => {
     async (kind, type, container, video, audio) => {
       const key = await upload(kind === 'h264' ? 10 : 11, makeVideo(kind), type);
       let read = 0;
-      const r = await probe.probe((await storage.head(key))!.sizeBytes, async (o, l) => {
+      const read$ = rangeOf(key);
+      const r = await probe.probe(await sizeOf(key), async (o, l) => {
         read += l;
-        return storage.readRange(key, o, l);
+        return read$(o, l);
       });
       expect(r).toMatchObject({ container, videoCodec: video, audioCodec: audio });
       expect(Math.abs((r.durationSeconds ?? 0) - 20)).toBeLessThanOrEqual(0.5);
@@ -120,23 +135,19 @@ describe('MediaInfoProbe leyendo por rangos desde MinIO', () => {
 
   it('H.265 se detecta (y el dominio lo rechaza); basura no es un video', async () => {
     const key = await upload(12, makeVideo('h265', 5), 'video/mp4');
-    const r = await probe.probe((await storage.head(key))!.sizeBytes, (o, l) =>
-      storage.readRange(key, o, l),
-    );
+    const r = await probe.probe(await sizeOf(key), rangeOf(key));
     expect(r.videoCodec).toBe('HEVC');
     expect(assessProbe(r, 'video/mp4', 3600).ok).toBe(false);
 
     const junk = await upload(13, Buffer.alloc(200_000, 7), 'video/mp4');
-    const j = await probe.probe(200_000, (o, l) => storage.readRange(junk, o, l));
+    const j = await probe.probe(200_000, rangeOf(junk));
     expect(j.videoCodec).toBeNull();
   });
 
   it('respeta el tope de lectura (un archivo enorme sin índice no se descarga entero)', async () => {
     const small = new MediaInfoProbe(1024);
     const key = await upload(14, makeVideo('h264', 3), 'video/mp4');
-    const r = await small.probe((await storage.head(key))!.sizeBytes, (o, l) =>
-      storage.readRange(key, o, l),
-    );
+    const r = await small.probe(await sizeOf(key), rangeOf(key));
     expect(r.durationSeconds).toBeNull();
     small.close();
   });
