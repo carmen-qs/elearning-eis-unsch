@@ -38,7 +38,12 @@ const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 
 async function setup() {
   const t = await h.teacher();
-  const course = await seedPublishedCourse(h, { teacherId: t.sub, lessonsPerSection: 2 });
+  // Curso aún no publicado: el video rige al quedar listo. En un curso vivo va al borrador (spec 017, course-draft).
+  const course = await seedPublishedCourse(h, {
+    teacherId: t.sub,
+    lessonsPerSection: 2,
+    status: 'draft',
+  });
   const [lesson, lesson2] = await lessonIds(course.id);
   const base = `/teacher/courses/${course.id}/lessons/${lesson}/video`;
   return { t, course, lesson: lesson!, lesson2: lesson2!, base };
@@ -214,6 +219,7 @@ describe('quitar video y borrar clases (A2)', () => {
     const id = await uploadSingle(t, base, h264);
     await h.container.videoJobs!.runOnce();
     await request(h.app).delete(base).set(auth(t)).expect(204);
+    await endGrace();
     await h.container.videoJobs!.runOnce();
     const row = await h.db.write.$queryRawUnsafe<Array<{ uid: string | null }>>(
       `SELECT stream_video_uid AS uid FROM catalog.lessons WHERE id = $1::uuid`,
@@ -240,7 +246,33 @@ describe('quitar video y borrar clases (A2)', () => {
       `SELECT video_id FROM catalog.video_deletions`,
     );
     expect(q.map((r) => r.video_id)).toEqual([id]);
+    await endGrace();
+    await h.container.videoJobs!.runOnce();
+    expect(await h.container.videoDeps.storage.head(`videos/${id}/video`)).toBeNull();
+  });
+
+  it('un video listo que se quita sigue en el almacenamiento durante la gracia (copias de temario y URLs firmadas)', async () => {
+    const { t, base } = await setup();
+    const id = await uploadSingle(t, base, h264);
+    await h.container.videoJobs!.runOnce();
+    await request(h.app).delete(base).set(auth(t)).expect(204);
+    const q = await h.db.write.$queryRawUnsafe<Array<{ minutes: number }>>(
+      `SELECT EXTRACT(EPOCH FROM requested_at - now()) / 60 AS minutes FROM catalog.video_deletions WHERE video_id = $1`,
+      id,
+    );
+    // progress guarda el temario de los alumnos hasta 5 min y la URL firmada vale 15 min
+    expect(Number(q[0]?.minutes)).toBeGreaterThan(19);
+    await h.container.videoJobs!.runOnce();
+    expect(await h.container.videoDeps.storage.head(`videos/${id}/video`)).not.toBeNull();
+    await endGrace();
     await h.container.videoJobs!.runOnce();
     expect(await h.container.videoDeps.storage.head(`videos/${id}/video`)).toBeNull();
   });
 });
+
+/** Simula que pasó la gracia de borrado de los videos listos. */
+async function endGrace() {
+  await h.db.write.$executeRawUnsafe(
+    `UPDATE catalog.video_deletions SET requested_at = now() - interval '1 second'`,
+  );
+}

@@ -2,7 +2,14 @@ import type { Prisma } from './generated/client.js';
 import type { CourseRecord } from '../../application/ports/course-repository.js';
 import type { Review } from '../../domain/review.js';
 import type { Submission } from '../../domain/submission.js';
-import { termsFromDto, termsToDto } from '../../application/managed-course-view.js';
+import {
+  draftContentFromJson,
+  draftContentToJson,
+  termsFromDto,
+  termsToDto,
+  type DraftContentJson,
+} from '../../application/managed-course-view.js';
+import { isDraftContent } from '../../domain/submission.js';
 import type { ProposedTermsDto } from '../../application/ports/course-dtos.js';
 
 export const courseInclude = {
@@ -46,7 +53,11 @@ export function toSubmission(s: SubmissionRow): Submission {
     courseId: s.courseId,
     kind: s.kind,
     status: s.status,
-    proposed: s.proposed ? termsFromDto(s.proposed as unknown as ProposedTermsDto) : null,
+    proposed: !s.proposed
+      ? null
+      : typeof s.proposed === 'object' && 'sections' in (s.proposed as object)
+        ? draftContentFromJson(s.proposed as unknown as DraftContentJson)
+        : termsFromDto(s.proposed as unknown as ProposedTermsDto),
     submittedBy: s.submittedBy,
     submittedAt: s.submittedAt,
     decidedBy: s.decidedBy,
@@ -56,7 +67,11 @@ export function toSubmission(s: SubmissionRow): Submission {
 }
 
 export const proposedJson = (s: Submission): Prisma.InputJsonValue | undefined =>
-  s.proposed ? (termsToDto(s.proposed) as unknown as Prisma.InputJsonValue) : undefined;
+  !s.proposed
+    ? undefined
+    : ((isDraftContent(s.proposed)
+        ? draftContentToJson(s.proposed)
+        : termsToDto(s.proposed)) as unknown as Prisma.InputJsonValue);
 
 export function toReview(r: Prisma.ReviewGetPayload<object>): Review {
   return {

@@ -28,7 +28,11 @@ export interface CourseSummary {
   currency?: 'PEN';
   accessWindow?: AccessWindow | null;
   rating: Rating;
-  publishedAt: string;
+  /** `null` en un curso «Próximamente» que aún no se publicó. */
+  publishedAt: string | null;
+  /** Spec 017 (FR-026): «Próximamente» se ve, pero no se compra ni se inscribe. */
+  status?: 'published' | 'coming_soon';
+  available?: boolean;
 }
 export interface CoursePage {
   items: CourseSummary[];
@@ -85,4 +89,35 @@ export interface CertificateVerification {
   completedAt: string;
   issuedAt: string;
   contentHash: string;
+}
+
+/** Spec 017 (US7): versión en borrador de un curso publicado o «Próximamente». */
+export interface DraftSummary {
+  status: 'editing' | 'in_review';
+  lastRejectionReason: string | null;
+  updatedAt: string;
+}
+
+/** Spec 017 (FR-036): qué cambia un envío respecto de lo publicado. */
+export interface CourseDiff {
+  hasChanges: boolean;
+  fields: Array<{ field: string; before: unknown; after: unknown }>;
+  sections: {
+    added: Array<{ id: string; title: string }>;
+    removed: Array<{ id: string; title: string }>;
+    moved: Array<{ id: string; from: number; to: number }>;
+    renamed: Array<{ id: string; before: string; after: string }>;
+  };
+  lessons: {
+    added: Array<{ id: string; title: string }>;
+    removed: Array<{ id: string; title: string }>;
+    moved: Array<{ id: string; from: number; to: number }>;
+    renamed: Array<{ id: string; before: string; after: string }>;
+    videoChanged: Array<{
+      lessonId: string;
+      title: string;
+      before: string | null;
+      after: string | null;
+    }>;
+  };
 }

@@ -8,6 +8,35 @@ import type {
 } from '../../application/ports/lesson-video-repository.js';
 import type { LessonVideoStatus, VideoContentType } from '../../domain/lesson-video.js';
 import type { CatalogPrismaClient, Clients } from './client.js';
+import {
+  draftContentFromJson,
+  draftContentToJson,
+  type DraftContentJson,
+} from '../../application/managed-course-view.js';
+import { isLive, type CourseStatus } from '../../domain/course.js';
+import { setDraftLessonVideo, type CourseDraftContent } from '../../domain/course-draft.js';
+
+type DbTx = Parameters<Parameters<CatalogPrismaClient['$transaction']>[0]>[0];
+
+/** Spec 017: borrador del curso bloqueado en la transacción (`null` si no hay). */
+async function lockDraft(tx: DbTx, courseId: string): Promise<CourseDraftContent | null> {
+  const rows = await tx.$queryRaw<Array<{ content: unknown }>>`
+    SELECT content FROM catalog.course_drafts WHERE course_id = ${courseId}::uuid FOR UPDATE`;
+  return rows[0] ? draftContentFromJson(rows[0].content as DraftContentJson) : null;
+}
+
+async function saveDraftContent(tx: DbTx, courseId: string, content: CourseDraftContent) {
+  await tx.$executeRaw`
+    UPDATE catalog.course_drafts SET content = ${JSON.stringify(draftContentToJson(content))}::jsonb,
+           updated_at = now()
+     WHERE course_id = ${courseId}::uuid`;
+}
+
+async function liveVideoOf(tx: DbTx, lessonId: string): Promise<string | null> {
+  const rows = await tx.$queryRaw<Array<{ uid: string | null }>>`
+    SELECT stream_video_uid AS uid FROM catalog.lessons WHERE id = ${lessonId}::uuid`;
+  return rows[0]?.uid ?? null;
+}
 
 interface Row {
   id: string;
@@ -62,19 +91,45 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
 
   async findLesson(courseId: string, lessonId: string): Promise<LessonRef | null> {
     const rows = await this.w.$queryRaw<
-      Array<{ lesson_id: string; course_id: string; teacher_id: string; uid: string | null }>
-    >`SELECT l.id AS lesson_id, l.course_id, c.teacher_id, l.stream_video_uid AS uid
-        FROM catalog.lessons l JOIN catalog.courses c ON c.id = l.course_id
-       WHERE l.id = ${lessonId}::uuid AND l.course_id = ${courseId}::uuid`;
+      Array<{
+        teacher_id: string;
+        status: CourseStatus;
+        in_live: boolean;
+        uid: string | null;
+        draft: unknown;
+      }>
+    >`SELECT c.teacher_id, c.status::text AS status, (l.id IS NOT NULL) AS in_live,
+             l.stream_video_uid AS uid, d.content AS draft
+        FROM catalog.courses c
+        LEFT JOIN catalog.lessons l ON l.id = ${lessonId}::uuid AND l.course_id = c.id
+        LEFT JOIN catalog.course_drafts d ON d.course_id = c.id
+       WHERE c.id = ${courseId}::uuid`;
     const r = rows[0];
-    return r
-      ? {
-          lessonId: r.lesson_id,
-          courseId: r.course_id,
-          teacherId: r.teacher_id,
-          currentVideoId: r.uid,
-        }
-      : null;
+    if (!r) return null;
+    const live = isLive(r.status);
+    const ref = { lessonId, courseId, teacherId: r.teacher_id, courseLive: live };
+    if (live && r.draft) {
+      // Spec 017: con borrador, la clase (y su video) es la del borrador; puede no existir en lo publicado.
+      const content = draftContentFromJson(r.draft as DraftContentJson);
+      const l = content.sections.flatMap((s) => s.lessons).find((x) => x.id === lessonId);
+      return l ? { ...ref, currentVideoId: l.videoId } : null;
+    }
+    return r.in_live ? { ...ref, currentVideoId: r.uid } : null;
+  }
+
+  removeDraftVideo(courseId: string, lessonId: string): Promise<boolean> {
+    return this.w.$transaction(async (tx) => {
+      const content = await lockDraft(tx, courseId);
+      const r = content && setDraftLessonVideo(content, lessonId, null);
+      if (!r) return false;
+      const live = await liveVideoOf(tx, lessonId);
+      // Un video que solo estaba en el borrador se borra (el trigger encola sus objetos).
+      if (r.previousVideoId && r.previousVideoId !== live) {
+        await tx.$executeRaw`DELETE FROM catalog.lesson_videos WHERE id = ${r.previousVideoId}`;
+      }
+      await saveDraftContent(tx, courseId, r.content);
+      return true;
+    });
   }
 
   async courseOwner(courseId: string): Promise<string | null> {
@@ -153,6 +208,11 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
   }
 
   async listCourse(courseId: string): Promise<CourseVideoRow[]> {
+    const draft = await this.w.$queryRaw<Array<{ content: unknown }>>`
+      SELECT d.content FROM catalog.course_drafts d JOIN catalog.courses c ON c.id = d.course_id
+       WHERE d.course_id = ${courseId}::uuid AND c.status IN ('published', 'coming_soon')`;
+    if (draft[0])
+      return this.listDraft(courseId, draftContentFromJson(draft[0].content as DraftContentJson));
     const rows = await this.w.$queryRaw<
       Array<{
         lesson_id: string;
@@ -195,6 +255,52 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
     }));
   }
 
+  /** Spec 017: el panel de videos de un curso vivo muestra su borrador (clases y videos `staged`). */
+  private async listDraft(
+    courseId: string,
+    content: CourseDraftContent,
+  ): Promise<CourseVideoRow[]> {
+    const videos = await this.w.$queryRaw<
+      Array<{
+        id: string;
+        lesson_id: string;
+        status: LessonVideoStatus;
+        duration_seconds: string | number | null;
+        ready_at: Date | null;
+        rejection_reason: string | null;
+        created_at: Date;
+      }>
+    >`SELECT id, lesson_id, status::text AS status, duration_seconds, ready_at, rejection_reason, created_at
+        FROM catalog.lesson_videos WHERE course_id = ${courseId}::uuid ORDER BY created_at`;
+    return content.sections.flatMap((s) =>
+      s.lessons.map((l): CourseVideoRow => {
+        const mine = videos.filter((v) => v.lesson_id === l.id);
+        const cur = l.videoId ? mine.find((v) => v.id === l.videoId) : undefined;
+        const pending = mine.find((v) => v.status === 'uploading' || v.status === 'processing');
+        const rej = mine
+          .filter((v) => v.status === 'rejected' && (!cur?.ready_at || v.created_at > cur.ready_at))
+          .at(-1);
+        return {
+          lessonId: l.id,
+          current: l.videoId
+            ? {
+                videoId: l.videoId,
+                durationSeconds:
+                  cur?.duration_seconds == null ? null : Number(cur.duration_seconds),
+                readyAt: cur?.ready_at ?? null,
+              }
+            : null,
+          pending: pending
+            ? { uploadId: pending.id, status: pending.status as 'uploading' | 'processing' }
+            : null,
+          lastRejection: rej?.rejection_reason
+            ? { reason: rej.rejection_reason, at: rej.created_at }
+            : null,
+        };
+      }),
+    );
+  }
+
   async claimProcessing(now: Date, leaseMs: number): Promise<LessonVideoRecord | null> {
     const until = new Date(now.getTime() + leaseMs);
     const rows = await this.w.$queryRawUnsafe<Row[]>(
@@ -224,6 +330,33 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
         RETURNING lesson_id, course_id`;
       const v = done[0];
       if (!v) return null;
+      const st = await tx.$queryRaw<Array<{ status: CourseStatus }>>`
+        SELECT status::text AS status FROM catalog.courses WHERE id = ${v.course_id}::uuid`;
+      if (st[0] && isLive(st[0].status)) {
+        // Spec 017 (R-08): en un curso vivo el video va al borrador; lo publicado no cambia hasta aprobar.
+        await tx.$executeRaw`UPDATE catalog.lesson_videos SET staged = true WHERE id = ${id}`;
+        const content = await lockDraft(tx, v.course_id);
+        const r = content && setDraftLessonVideo(content, v.lesson_id, id, durationSeconds);
+        if (!r) {
+          // El borrador se descartó o ya no tiene la clase: el video no se usa (sus objetos se borran).
+          await tx.$executeRaw`DELETE FROM catalog.lesson_videos WHERE id = ${id}`;
+          return { lessonId: v.lesson_id, courseId: v.course_id, replacedVideoId: null };
+        }
+        const live = await liveVideoOf(tx, v.lesson_id);
+        const replaced = r.previousVideoId && r.previousVideoId !== live ? r.previousVideoId : null;
+        if (replaced)
+          await tx.$executeRaw`DELETE FROM catalog.lesson_videos WHERE id = ${replaced}`;
+        await saveDraftContent(tx, v.course_id, r.content);
+        const staged = {
+          type: 'lesson.video.staged',
+          occurredAt: now.toISOString(),
+          requestId,
+          payload: { lessonId: v.lesson_id, courseId: v.course_id, videoId: id, durationSeconds },
+        };
+        await tx.$executeRaw`
+          INSERT INTO catalog.outbox (kind, payload) VALUES ('event', ${JSON.stringify(staged)}::jsonb)`;
+        return { lessonId: v.lesson_id, courseId: v.course_id, replacedVideoId: replaced };
+      }
       const prev = await tx.$queryRaw<Array<{ uid: string | null }>>`
         SELECT stream_video_uid AS uid FROM catalog.lessons WHERE id = ${v.lesson_id}::uuid FOR UPDATE`;
       const replaced = prev[0]?.uid && prev[0].uid !== id ? prev[0].uid : null;
@@ -314,5 +447,21 @@ export class PrismaLessonVideoRepository implements LessonVideoRepository {
     return this.w.$executeRaw`
       DELETE FROM catalog.lesson_videos
        WHERE status IN ('rejected', 'cancelled', 'expired') AND created_at < ${before}::timestamptz`;
+  }
+
+  /**
+   * Spec 017 (T023): videos `staged` que ya no usa ningún borrador (la clase se quitó del borrador o este se
+   * aprobó sin ellos) se borran tras `before`; el trigger encola sus objetos.
+   */
+  async purgeOrphanStaged(before: Date): Promise<number> {
+    return this.w.$executeRaw`
+      DELETE FROM catalog.lesson_videos v
+       WHERE v.staged AND v.status = 'ready' AND v.ready_at < ${before}::timestamptz
+         AND NOT EXISTS (SELECT 1 FROM catalog.lessons l WHERE l.stream_video_uid = v.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM catalog.course_drafts d
+            WHERE d.course_id = v.course_id
+              AND jsonb_path_exists(d.content, '$.sections[*].lessons[*] ? (@.videoId == $id)',
+                                    jsonb_build_object('id', v.id)))`;
   }
 }

@@ -41,6 +41,11 @@ export function CourseCard({ course }: { course: CourseSummary }) {
         <span className="etiqueta relative rounded-btn bg-black/70 px-2.5 py-1 text-gold-soft backdrop-blur-sm">
           {course.category.name}
         </span>
+        {course.status === 'coming_soon' ? (
+          <span className="etiqueta relative ml-2 rounded-btn bg-black/70 px-2.5 py-1 text-gold-soft backdrop-blur-sm">
+            Próximamente
+          </span>
+        ) : null}
       </div>
       <div className="flex flex-1 flex-col p-5">
         <h3 className="font-heading text-2xl font-semibold leading-tight">
@@ -56,7 +61,9 @@ export function CourseCard({ course }: { course: CourseSummary }) {
           {formatDuration(course.durationSeconds)} · <StarIcon /> {formatRating(course.rating)}
         </p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4">
-          <p className="text-lg font-bold">{priceLabel(course)}</p>
+          <p className="text-lg font-bold">
+            {course.status === 'coming_soon' ? 'Próximamente' : priceLabel(course)}
+          </p>
           <span
             aria-hidden="true"
             className={`${buttonClass} shrink-0 whitespace-nowrap px-4 text-sm`}

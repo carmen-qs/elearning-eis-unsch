@@ -24,12 +24,40 @@ enum EmailTokenType {
   @@schema("auth")
 }
 
+enum TeacherApplicationStatus {
+  pending
+  approved
+  rejected
+  approved_by_invitation
+
+  @@schema("auth")
+}
+
+enum TeacherInvitationStatus {
+  pending
+  accepted
+  revoked
+  expired
+
+  @@schema("auth")
+}
+
+enum RoleChangeSource {
+  manual
+  application
+  invitation
+  removal
+
+  @@schema("auth")
+}
+
 enum SessionEndReason {
   logout
   limit_exceeded
   password_reset
   expired
   token_reuse
+  role_changed
 
   @@schema("auth")
 }
@@ -44,8 +72,9 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  emailTokens EmailToken[]
-  sessions    Session[]
+  emailTokens         EmailToken[]
+  sessions            Session[]
+  teacherApplications TeacherApplication[]
 
   @@map("users")
   @@schema("auth")
@@ -87,12 +116,13 @@ model Session {
 }
 
 model RoleChange {
-  id           String   @id @default(uuid()) @db.Uuid
-  targetUserId String   @map("target_user_id") @db.Uuid
-  changedBy    String   @map("changed_by") @db.Uuid
-  fromRole     Role     @map("from_role")
-  toRole       Role     @map("to_role")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String           @id @default(uuid()) @db.Uuid
+  targetUserId String           @map("target_user_id") @db.Uuid
+  changedBy    String           @map("changed_by") @db.Uuid
+  fromRole     Role             @map("from_role")
+  toRole       Role             @map("to_role")
+  source       RoleChangeSource @default(manual)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([targetUserId, createdAt])
   @@map("role_changes")
@@ -111,5 +141,49 @@ model SecurityEvent {
   @@index([userId, createdAt])
   @@index([type, createdAt])
   @@map("security_events")
+  @@schema("auth")
+}
+
+// Spec 017 (data-model.md §1.1). Índice único parcial y CHECK en la migración 20261217000000_teacher_onboarding.
+model TeacherApplication {
+  id              String                   @id @default(uuid()) @db.Uuid
+  userId          String                   @map("user_id") @db.Uuid
+  specialty       String                   @db.VarChar(120)
+  bio             String                   @db.VarChar(2000)
+  profileUrl      String                   @map("profile_url") @db.VarChar(300)
+  proposedTitle   String                   @map("proposed_title") @db.VarChar(120)
+  proposedSummary String                   @map("proposed_summary") @db.VarChar(1000)
+  status          TeacherApplicationStatus @default(pending)
+  rejectionReason String?                  @map("rejection_reason") @db.VarChar(500)
+  decidedBy       String?                  @map("decided_by") @db.Uuid
+  decidedAt       DateTime?                @map("decided_at") @db.Timestamptz(6)
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("teacher_applications")
+  @@schema("auth")
+}
+
+// Spec 017 (data-model.md §1.2). Solo se guarda el SHA-256 del enlace (FR-010).
+model TeacherInvitation {
+  id             String                  @id @default(uuid()) @db.Uuid
+  email          String                  @db.VarChar(254)
+  name           String                  @db.VarChar(120)
+  tokenHash      String                  @unique @map("token_hash") @db.Char(64)
+  status         TeacherInvitationStatus @default(pending)
+  expiresAt      DateTime                @map("expires_at") @db.Timestamptz(6)
+  invitedBy      String                  @map("invited_by") @db.Uuid
+  resendCount    Int                     @default(0) @map("resend_count")
+  lastSentAt     DateTime                @default(now()) @map("last_sent_at") @db.Timestamptz(6)
+  acceptedUserId String?                 @map("accepted_user_id") @db.Uuid
+  acceptedAt     DateTime?               @map("accepted_at") @db.Timestamptz(6)
+  revokedAt      DateTime?               @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("teacher_invitations")
   @@schema("auth")
 }

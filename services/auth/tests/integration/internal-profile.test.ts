@@ -17,13 +17,13 @@ beforeEach(async () => {
 });
 
 describe('GET /internal/users/{userId}/profile', () => {
-  it('devuelve solo id y nombre con el token de servicio', async () => {
+  it('devuelve id, nombre y rol con el token de servicio (spec 017: destino de una transferencia)', async () => {
     const id = await registerAccount(h, 'ana@unsch.edu.pe', 'Ana Quispe');
     const res = await request(h.app)
       .get(`/internal/users/${id}/profile`)
       .set('X-Internal-Token', TOKEN);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, name: 'Ana Quispe' });
+    expect(res.body).toEqual({ id, name: 'Ana Quispe', role: 'student' });
     expect(res.headers['cache-control']).toBe('private, no-store');
   });
 

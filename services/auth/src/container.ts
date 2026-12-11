@@ -30,6 +30,9 @@ import {
 } from './infrastructure/prisma/security-event-repository.js';
 import { PrismaSessionHistoryRepository } from './infrastructure/prisma/session-history-repository.js';
 import { PrismaUserRepository } from './infrastructure/prisma/user-repository.js';
+import { PrismaTeacherInvitationRepository } from './infrastructure/prisma/teacher-invitation-repository.js';
+import { PrismaTeacherApplicationRepository } from './infrastructure/prisma/teacher-application-repository.js';
+import { HttpCatalogTeacherCourses } from './infrastructure/catalog/http-catalog-teacher-courses.js';
 import { RedisLoginThrottle } from './infrastructure/redis/login-throttle.js';
 import { RedisResendLimiter } from './infrastructure/redis/resend-limiter.js';
 import { RedisSessionStore } from './infrastructure/redis/session-store.js';
@@ -83,6 +86,14 @@ export async function buildContainer(config: Config): Promise<Container> {
     suspiciousWindowMs: config.suspiciousWindowMinutes * 60_000,
     maxActiveSessions: MAX_ACTIVE_SESSIONS,
     newId: randomUUID,
+    teacherInvitations: new PrismaTeacherInvitationRepository(db),
+    teacherApplications: new PrismaTeacherApplicationRepository(db),
+    // Spec 017: 10 intentos cada 15 min por IP en los enlaces de invitación.
+    invitationLimiter: new RedisResendLimiter(redis, 10, 900),
+    catalogCourses: new HttpCatalogTeacherCourses(
+      config.catalogBaseUrl,
+      config.internalApiToken ?? '',
+    ),
   };
 
   // ADR-013: el propio servicio auth valida sus tokens con el mismo guard que usarán los demás.

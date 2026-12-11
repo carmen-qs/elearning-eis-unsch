@@ -298,6 +298,11 @@ export function Checkout({ course }: { course: CourseSummary }) {
           ) : (
             <>
               {freeError ? <Alert kind="error">{freeError}</Alert> : null}
+              <p className="text-sm text-muted">
+                Al inscribirte aceptas los <Link href="/terminos">Términos y condiciones</Link> y la{' '}
+                <Link href="/privacidad">Política de privacidad</Link>. ¿Algún problema? Usa el{' '}
+                <Link href="/libro-de-reclamaciones">Libro de Reclamaciones</Link>.
+              </p>
               <Button type="button" onClick={enrollFree}>
                 Inscribirme gratis
               </Button>
@@ -429,6 +434,11 @@ export function Checkout({ course }: { course: CourseSummary }) {
                   cierres esta página ni vuelvas a pagar.
                 </Alert>
               ) : null}
+              <p className="text-sm text-muted">
+                Al pagar aceptas los <Link href="/terminos">Términos y condiciones</Link> y la{' '}
+                <Link href="/privacidad">Política de privacidad</Link>. ¿Algún problema? Usa el{' '}
+                <Link href="/libro-de-reclamaciones">Libro de Reclamaciones</Link>.
+              </p>
               <Button
                 type="submit"
                 disabled={

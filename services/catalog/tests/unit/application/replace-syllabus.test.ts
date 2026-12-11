@@ -80,26 +80,20 @@ describe('replaceSyllabus (FR-010, research R-12)', () => {
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
-  it('un curso publicado se actualiza de inmediato: invalida el listado y el detalle', async () => {
+  it('spec 017: en un curso publicado el temario cambia solo en su borrador (sin invalidar la caché)', async () => {
     const c = t.store.seedCourse({ status: 'published', sections: FakeStore.syllabus(1, 1) });
-    await run(c.id, [
+    const dto = await run(c.id, [
       {
         id: 'sec-1',
         title: 'Renombrada',
         lessons: [lesson('Clase', 600, 'les-1-1'), lesson('Nueva', 300)],
       },
     ]);
-    expect(t.store.outbox.rows).toEqual([
-      expect.objectContaining({
-        kind: 'cache',
-        payload: expect.objectContaining({
-          list: true,
-          slugs: [c.slug],
-          categorySlug: c.category.slug,
-        }),
-      }),
-    ]);
-    expect(t.kick).toHaveBeenCalled();
+    expect(dto.sections[0]!.lessons).toHaveLength(2);
+    expect(dto.draft).toMatchObject({ status: 'editing' });
+    expect(t.store.sections.get(c.id)![0]!.lessons).toHaveLength(1);
+    expect(t.store.outbox.rows).toEqual([]);
+    expect(t.kick).not.toHaveBeenCalled();
   });
 
   it('un borrador no encola invalidaciones', async () => {

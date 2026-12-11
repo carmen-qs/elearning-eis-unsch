@@ -44,6 +44,12 @@ const schema = z
     ),
     CULQI_WEBHOOK_PASSWORD: optionalString,
     PURCHASE_RATE_LIMIT: int(10),
+    // Spec 018: hojas del Libro de Reclamaciones por IP en la ventana del limitador.
+    COMPLAINT_RATE_LIMIT: int(5),
+    TRUSTED_PROXY_HOPS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(0).max(5).default(1),
+    ),
     RECONCILE_INTERVAL_MS: int(30_000),
     EXPIRY_INTERVAL_MS: int(60_000),
   })
@@ -86,6 +92,9 @@ export interface Config {
   /** Basic Auth del webhook de Culqi; `null` = no se exige. */
   webhookBasicAuth: { user: string; password: string } | null;
   rateLimit: number;
+  complaintRateLimit: number;
+  /** Saltos de proxy de confianza para la IP del cliente (gateway nginx = 1). */
+  trustedProxyHops: number;
   reconcileIntervalMs: number;
   expiryIntervalMs: number;
 }
@@ -118,6 +127,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
         ? { user: e.CULQI_WEBHOOK_USER, password: e.CULQI_WEBHOOK_PASSWORD }
         : null,
     rateLimit: e.PURCHASE_RATE_LIMIT,
+    complaintRateLimit: e.COMPLAINT_RATE_LIMIT,
+    trustedProxyHops: e.TRUSTED_PROXY_HOPS,
     reconcileIntervalMs: e.RECONCILE_INTERVAL_MS,
     expiryIntervalMs: e.EXPIRY_INTERVAL_MS,
   };

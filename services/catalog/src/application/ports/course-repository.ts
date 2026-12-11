@@ -1,8 +1,15 @@
 import type { CourseStatus, CourseTerms } from '../../domain/course.js';
+import type { CourseDraft } from '../../domain/course-draft.js';
 import type { Review, RatingDelta } from '../../domain/review.js';
 import type { Submission } from '../../domain/submission.js';
 import type { AuditLog } from './audit-log.js';
-import type { ManagedCourseDto, ManagedCourseSummaryDto, SubmissionDto } from './course-dtos.js';
+import type {
+  ManagedCourseDto,
+  ManagedCourseSummaryDto,
+  SubmissionDto,
+  AuditFilter,
+  AuditItemDto,
+} from './course-dtos.js';
 import type { Outbox } from './outbox.js';
 
 export interface CategoryRecord {
@@ -47,6 +54,8 @@ export interface NewCourse {
 
 export interface CoursePatch {
   title?: string;
+  /** Spec 017 (US3): transferencia a otro docente. */
+  teacherId?: string;
   description?: string;
   categoryId?: string;
   teacherName?: string;
@@ -62,7 +71,8 @@ export interface CoursePatch {
 export interface SyllabusSection {
   id: string;
   title: string;
-  lessons: Array<{ id: string; title: string; durationSeconds: number }>;
+  /** `videoId`: video vigente de la clase (`lessons.stream_video_uid`); solo lo informa `syllabusOf`. */
+  lessons: Array<{ id: string; title: string; durationSeconds: number; videoId?: string | null }>;
 }
 
 /** Operaciones de escritura, siempre dentro de una transacción (`UnitOfWork`). */
@@ -81,6 +91,25 @@ export interface CourseWriter {
   syllabusOf(courseId: string): Promise<SyllabusSection[]>;
   /** Reemplaza el árbol conservando los ids informados; recalcula posiciones. */
   replaceSyllabus(courseId: string, sections: SyllabusSection[]): Promise<void>;
+  /** Spec 017: video vigente de cada clase al aprobar una versión (`lessons.stream_video_uid`). */
+  setLessonVideos(
+    courseId: string,
+    videos: Array<{ lessonId: string; videoId: string | null }>,
+  ): Promise<void>;
+}
+
+/** Spec 017 (US7, data-model.md §2.2): versión en borrador de un curso vivo y sus videos `staged`. */
+export interface CourseDraftWriter {
+  /** `SELECT … FOR UPDATE` del borrador del curso; `null` si no hay. */
+  lock(courseId: string): Promise<CourseDraft | null>;
+  save(draft: CourseDraft): Promise<void>;
+  remove(courseId: string): Promise<void>;
+  /** Hay subidas `uploading`/`processing` en el curso (no se envía a revisión hasta que terminen). */
+  hasPendingVideos(courseId: string): Promise<boolean>;
+  /** Videos del borrador aprobados: dejan de ser `staged`. */
+  promoteVideos(videoIds: string[]): Promise<void>;
+  /** Borra filas de video (el trigger encola sus objetos): reemplazados al aprobar o descartados. */
+  dropVideos(videoIds: string[]): Promise<void>;
 }
 
 export interface SubmissionDecision {
@@ -133,6 +162,7 @@ export interface Tx {
   submissions: SubmissionWriter;
   categories: CategoryWriter;
   reviews: ReviewWriter;
+  drafts: CourseDraftWriter;
   audit: AuditLog;
   outbox: Outbox;
 }
@@ -160,14 +190,30 @@ export interface CourseReader {
   courseRefBySlug(slug: string): Promise<CourseRef | null>;
   courseRefById(courseId: string): Promise<CourseRef | null>;
   findReview(courseId: string, studentId: string): Promise<Review | null>;
+  /**
+   * Spec 017: por defecto (vista del docente dueño) el borrador de un curso vivo reemplaza los datos publicados;
+   * la Dirección pide `overlayDraft: false` y ve lo publicado (los cambios, con el diff de la revisión).
+   */
   getManaged(
     courseId: string,
-    opts?: { includeHistory?: boolean },
+    opts?: { includeHistory?: boolean; overlayDraft?: boolean },
   ): Promise<ManagedCourseDto | null>;
   listByTeacher(
     teacherId: string,
     opts: { status?: CourseStatus; cursor?: string; limit: number },
   ): Promise<Page<ManagedCourseSummaryDto>>;
+  /** Spec 017 (US4): auditoría de cursos, de la más reciente a la más antigua; el cursor es el id. */
+  listAudit(
+    filter: AuditFilter,
+    opts: { cursor?: string; limit: number },
+  ): Promise<Page<AuditItemDto>>;
+  /** Spec 017: todos los cursos para la Dirección; `q` busca en el título y el nombre del docente. */
+  listManaged(opts: {
+    status?: CourseStatus;
+    q?: string;
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<ManagedCourseSummaryDto>>;
   listSubmissions(opts: {
     status: Submission['status'];
     cursor?: string;

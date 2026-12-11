@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -297,6 +298,66 @@ describe('flujo: evento → transcripción → VTT y RAG → estado por HTTP', (
     await expect(
       s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `videos/${VIDEO}/captions.es.vtt` })),
     ).rejects.toMatchObject({ name: 'NoSuchKey' });
+  });
+
+  it('spec 017: un video del borrador tiene VTT sin RAG; al aprobarse se ingiere sin volver a transcribir', async () => {
+    const jobs = h.container.captions!;
+    const courseId = randomUUID();
+    const lessonId = randomUUID();
+    const STAGED = 'f'.repeat(32);
+    // Redis se vació entre pruebas: el consumidor recrea su grupo en el primer intento.
+    await expect(jobs.consumer.runOnce()).rejects.toThrow(/NOGROUP/);
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: BUCKET,
+        Key: `videos/${STAGED}/video`,
+        Body: makeVideo(25),
+        ContentType: 'video/mp4',
+      }),
+    );
+    await publish('lesson.video.staged', {
+      lessonId,
+      courseId,
+      videoId: STAGED,
+      durationSeconds: 25,
+    });
+    expect(await jobs.consumer.runOnce()).toBe(1);
+    expect(await jobs.transcribe.runOnce()).toBe('ready');
+    const vtt = await (
+      await s3.send(
+        new GetObjectCommand({ Bucket: BUCKET, Key: `videos/${STAGED}/captions.es.vtt` }),
+      )
+    ).Body!.transformToString();
+    expect(vtt.startsWith('WEBVTT')).toBe(true);
+    const count = async () =>
+      Number(
+        (
+          await h.db.$queryRawUnsafe<Array<{ n: bigint }>>(
+            `SELECT count(*) AS n FROM ai.transcript_chunks WHERE lesson_id = '${lessonId}'::uuid`,
+          )
+        )[0]!.n,
+      );
+    expect(await count()).toBe(0);
+    expect(
+      await h.db.$queryRawUnsafe(
+        `SELECT 1 FROM ai.lesson_captions WHERE lesson_id = '${lessonId}'::uuid`,
+      ),
+    ).toEqual([]);
+
+    // Aprobado: `ready` del mismo video. El VTT ya existe: solo se ingiere el RAG.
+    // Sin el video original, volver a transcribir fallaría: prueba que se reutiliza el VTT.
+    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: `videos/${STAGED}/video` }));
+    await publish('lesson.video.ready', {
+      lessonId,
+      courseId,
+      videoId: STAGED,
+      durationSeconds: 25,
+      replacedVideoId: null,
+    });
+    expect(await jobs.consumer.runOnce()).toBe(1);
+    expect(await jobs.transcribe.runOnce()).toBe('ready');
+    expect(await count()).toBeGreaterThan(0);
+    expect(await h.db.$queryRawUnsafe(`SELECT 1 FROM ai.staged_captions`)).toEqual([]);
   });
 
   it('un mensaje que falla no frena a los demás del lote; los de clases demo se confirman', async () => {

@@ -113,6 +113,8 @@ export interface CourseInfo {
   modality: 'paid' | 'free_limited';
   priceCents: number | null;
   accessWindow: { start: Date; end: Date } | null;
+  /** Spec 017 (FR-026): `false` mientras el curso está «Próximamente»; no se compra ni se inscribe. */
+  available: boolean;
 }
 
 export class CourseDirectoryUnavailableError extends Error {
@@ -259,7 +261,7 @@ export interface CouponWriter {
 }
 
 export interface DomainEvent {
-  type: 'enrollment.created' | 'enrollment.expired' | 'payment.confirmed';
+  type: 'enrollment.created' | 'enrollment.expired' | 'payment.confirmed' | 'complaint.filed';
   occurredAt: string;
   requestId: string;
   payload: Record<string, unknown>;
@@ -281,6 +283,7 @@ export interface Tx {
   coupons: CouponWriter;
   audit: { record(e: AuditEntry): Promise<void> };
   outbox: { add(events: DomainEvent[]): Promise<void> };
+  complaints: ComplaintWriter;
   /** Avisos de la pasarela ya procesados: `false` si el evento ya estaba registrado. */
   gatewayEvents: {
     register(
@@ -289,6 +292,48 @@ export interface Tx {
       outcome: 'processed' | 'ignored',
     ): Promise<boolean>;
   };
+}
+
+/** Spec 018: hoja del Libro de Reclamaciones (registro de solo anexar). */
+export interface ComplaintRecord {
+  id: string;
+  number: string;
+  year: number;
+  seq: number;
+  kind: 'reclamo' | 'queja';
+  consumerName: string;
+  docType: 'DNI' | 'CE' | 'PASAPORTE';
+  docNumber: string;
+  address: string;
+  phone: string;
+  email: string;
+  isMinor: boolean;
+  guardianName: string | null;
+  guardianDoc: string | null;
+  goodKind: 'product' | 'service';
+  amountCents: number | null;
+  description: string;
+  detail: string;
+  request: string;
+  /** Usuario con sesión, si la había (el libro no exige cuenta). */
+  userId: string | null;
+  filedAt: Date;
+  /** `AAAA-MM-DD` (Lima). */
+  responseDueOn: string;
+}
+
+export interface ComplaintWriter {
+  /** Siguiente correlativo del año, bloqueando la fila del año hasta el fin de la transacción (sin huecos). */
+  nextSeq(year: number): Promise<number>;
+  insert(c: ComplaintRecord): Promise<void>;
+}
+
+export interface ComplaintReader {
+  /** Más reciente primero; `cursor` es el `id` de la última fila de la página anterior. */
+  listComplaints(
+    cursor: string | null,
+    limit: number,
+  ): Promise<{ items: ComplaintRecord[]; nextCursor: string | null }>;
 }
 
 export interface UnitOfWork {

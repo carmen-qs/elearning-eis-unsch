@@ -10,6 +10,7 @@ import {
 import { DomainError } from '../../../domain/errors.js';
 import type { Clock } from '../../ports/clock.js';
 import type {
+  DraftVideoGate,
   LessonRef,
   LessonVideoRecord,
   LessonVideoRepository,
@@ -33,6 +34,8 @@ export interface VideoDeps {
   kick: () => void;
   /** Despierta al trabajo de validación (si no, lo toma en su próximo ciclo). */
   kickValidation: () => void;
+  /** Spec 017: borrador de los cursos vivos. */
+  drafts: DraftVideoGate;
 }
 
 export interface VideoActor {
@@ -103,7 +106,10 @@ export async function createVideoUpload(
   i: CreateUploadInput,
 ): Promise<CreatedUpload> {
   validateUploadRequest(i, deps.limits);
-  await authorize(deps, i);
+  const lesson = await authorize(deps, i);
+  if (lesson.courseLive) {
+    await deps.drafts.prepare({ courseId: i.courseId, lessonId: i.lessonId, actorId: i.actor.id });
+  }
 
   const id = deps.newVideoId();
   const key = videoObjectKey(id);
@@ -261,6 +267,12 @@ export async function removeLessonVideo(
   i: LessonInput & { requestId: string },
 ): Promise<void> {
   const lesson = await authorize(deps, i);
+  if (lesson.courseLive) {
+    // Spec 017 (FR-034): en un curso vivo se quita del borrador; lo publicado cambia al aprobar.
+    await deps.drafts.prepare({ courseId: i.courseId, lessonId: i.lessonId, actorId: i.actor.id });
+    await deps.repo.removeDraftVideo(i.courseId, i.lessonId);
+    return;
+  }
   if (!lesson.currentVideoId) return;
   if (await deps.repo.removeCurrent(lesson, i.requestId, deps.clock.now())) deps.kick();
 }

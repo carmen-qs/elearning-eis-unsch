@@ -121,16 +121,19 @@ export class StubOutlines implements OutlineSource {
     const o = this.map.get(courseId);
     if (o) o.status = status;
   }
-  /** Peticiones con `review` (spec 015, FR-030): solo debe hacerlas la Dirección. */
+  /**
+   * Peticiones del temario no público: `review` (spec 015, FR-030) o `draft` (spec 017). Nunca las hace un alumno;
+   * la docente dueña y la Dirección reciben el borrador.
+   */
   reviewCalls = 0;
-  async get(courseId: string, opts: { review?: boolean } = {}) {
+  async get(courseId: string, opts: { review?: boolean; draft?: boolean } = {}) {
     if (this.down) {
       const { OutlineUnavailableError } = await import('../../../src/application/ports/index.js');
       throw new OutlineUnavailableError();
     }
-    if (opts.review) this.reviewCalls++;
+    if (opts.review || opts.draft) this.reviewCalls++;
     const o = this.map.get(courseId) ?? null;
-    return o && (opts.review || (o.status ?? 'published') === 'published') ? o : null;
+    return o && (opts.review || opts.draft || (o.status ?? 'published') === 'published') ? o : null;
   }
 }
 

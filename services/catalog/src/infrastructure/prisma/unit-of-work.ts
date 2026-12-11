@@ -16,6 +16,12 @@ import { PrismaAuditLog } from './audit-log.js';
 import type { CatalogPrismaClient, Clients } from './client.js';
 import { isUniqueViolation } from './errors.js';
 import { courseInclude, proposedJson, toCourseRecord, toReview, toSubmission } from './mappers.js';
+import type { CourseDraftWriter } from '../../application/ports/course-repository.js';
+import {
+  draftContentFromJson,
+  draftContentToJson,
+  type DraftContentJson,
+} from '../../application/managed-course-view.js';
 
 type Client = Prisma.TransactionClient;
 
@@ -91,8 +97,18 @@ function courseWriter(tx: Client): CourseWriter {
           id: l.id,
           title: l.title,
           durationSeconds: l.durationSeconds,
+          videoId: l.streamVideoUid,
         })),
       }));
+    },
+
+    async setLessonVideos(courseId, videos) {
+      for (const v of videos) {
+        await tx.lesson.updateMany({
+          where: { id: v.lessonId, courseId },
+          data: { streamVideoUid: v.videoId },
+        });
+      }
     },
 
     async replaceSyllabus(courseId, sections: SyllabusSection[]) {
@@ -138,6 +154,58 @@ function courseWriter(tx: Client): CourseWriter {
       const dropSections = [...existingSections].filter((id) => !keepSections.has(id));
       if (dropSections.length > 0)
         await tx.section.deleteMany({ where: { id: { in: dropSections } } });
+    },
+  };
+}
+
+function draftWriter(tx: Client): CourseDraftWriter {
+  return {
+    async lock(courseId) {
+      const locked = await tx.$queryRaw<Array<{ course_id: string }>>`
+        SELECT course_id FROM catalog.course_drafts WHERE course_id = ${courseId}::uuid FOR UPDATE`;
+      if (locked.length === 0) return null;
+      const d = await tx.courseDraft.findUnique({ where: { courseId } });
+      return d
+        ? {
+            courseId: d.courseId,
+            content: draftContentFromJson(d.content as unknown as DraftContentJson),
+            status: d.status,
+            baseVersion: d.baseVersion,
+            lastRejectionReason: d.lastRejectionReason,
+            createdBy: d.createdBy,
+            updatedAt: d.updatedAt,
+          }
+        : null;
+    },
+    async save(d) {
+      const data = {
+        content: draftContentToJson(d.content) as unknown as Prisma.InputJsonValue,
+        status: d.status,
+        baseVersion: d.baseVersion,
+        lastRejectionReason: d.lastRejectionReason,
+        createdBy: d.createdBy,
+      };
+      await tx.courseDraft.upsert({
+        where: { courseId: d.courseId },
+        create: { courseId: d.courseId, ...data },
+        update: data,
+      });
+    },
+    async remove(courseId) {
+      await tx.courseDraft.deleteMany({ where: { courseId } });
+    },
+    async hasPendingVideos(courseId) {
+      const n = await tx.lessonVideo.count({
+        where: { courseId, status: { in: ['uploading', 'processing'] } },
+      });
+      return n > 0;
+    },
+    async promoteVideos(ids) {
+      if (ids.length > 0)
+        await tx.lessonVideo.updateMany({ where: { id: { in: ids } }, data: { staged: false } });
+    },
+    async dropVideos(ids) {
+      if (ids.length > 0) await tx.lessonVideo.deleteMany({ where: { id: { in: ids } } });
     },
   };
 }
@@ -301,6 +369,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
           submissions: submissionWriter(ptx),
           categories: categoryWriter(ptx),
           reviews: reviewWriter(ptx),
+          drafts: draftWriter(ptx),
           audit: { record: (e) => this.audit.record(e, ptx) },
           outbox: { add: (entries) => this.outbox.add(entries, ptx) },
         }),

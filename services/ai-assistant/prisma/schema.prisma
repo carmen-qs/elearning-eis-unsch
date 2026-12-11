@@ -77,3 +77,21 @@ model LessonCaptions {
   @@map("lesson_captions")
   @@schema("ai")
 }
+
+/// Spec 017 (R-08): subtítulos de un video del borrador de un curso vivo (por video; sin RAG hasta aprobar).
+model StagedCaptions {
+  videoId         String         @id @map("video_id") @db.Char(32)
+  lessonId        String         @map("lesson_id") @db.Uuid
+  courseId        String         @map("course_id") @db.Uuid
+  status          CaptionsStatus @default(pending)
+  attempts        Int            @default(0)
+  nextAttemptAt   DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil      DateTime?      @map("lease_until") @db.Timestamptz(6)
+  durationSeconds Decimal        @map("duration_seconds") @db.Decimal(8, 2)
+  lastError       String?        @map("last_error") @db.VarChar(200)
+  updatedAt       DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextAttemptAt])
+  @@map("staged_captions")
+  @@schema("ai")
+}

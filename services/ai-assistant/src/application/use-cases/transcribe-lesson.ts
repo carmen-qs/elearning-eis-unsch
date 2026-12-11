@@ -89,6 +89,22 @@ export class TranscribeLessonUseCase {
   }
 
   private async process(job: CaptionsJob, token: string): Promise<TranscribeOutcome> {
+    // Spec 017: el VTT ya existe (se generó en el borrador): al aprobarse solo falta el RAG.
+    if (!job.staged && (await this.d.store.has(job.videoId))) {
+      try {
+        await this.d.ingest.execute({
+          lessonId: job.lessonId,
+          courseId: job.courseId,
+          videoUid: job.videoId,
+        });
+        await this.d.repo.markReady(job.lessonId, job.videoId, this.d.clock.now());
+        return 'ready';
+      } catch (err) {
+        const next = afterFailure(job.attempts, this.d.clock.now());
+        await this.schedule(job, next, safeError(err));
+        return next.status === 'failed' ? 'failed' : 'retry';
+      }
+    }
     const partSeconds = this.d.partSeconds ?? 600;
     const parts: number[] = [];
     for (let off = 0; off < job.durationSeconds; off += partSeconds) {
@@ -121,11 +137,14 @@ export class TranscribeLessonUseCase {
       }
       if (!(await this.d.repo.isCurrent(job.lessonId, job.videoId))) throw new Superseded();
       await this.d.store.put(job.videoId, buildVtt(toAbsoluteCues(transcripts)));
-      await this.d.ingest.execute({
-        lessonId: job.lessonId,
-        courseId: job.courseId,
-        videoUid: job.videoId,
-      });
+      // Un video del borrador (spec 017) no alimenta el RAG hasta que la Dirección lo aprueba.
+      if (!job.staged) {
+        await this.d.ingest.execute({
+          lessonId: job.lessonId,
+          courseId: job.courseId,
+          videoUid: job.videoId,
+        });
+      }
       await this.d.repo.markReady(job.lessonId, job.videoId, this.d.clock.now());
       this.d.logger.info({ lessonId: job.lessonId, parts: parts.length }, 'subtítulos listos');
       return 'ready';

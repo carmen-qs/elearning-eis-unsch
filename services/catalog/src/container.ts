@@ -9,6 +9,7 @@ import {
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
 import { randomUUID } from 'node:crypto';
+import { HttpTeacherDirectory } from './infrastructure/auth/http-teacher-directory.js';
 import type { DirectorDeps } from './application/use-cases/director/deps.js';
 import type { ReviewDeps } from './application/use-cases/reviews/deps.js';
 import type { TeacherDeps } from './application/use-cases/teacher/deps.js';
@@ -40,6 +41,7 @@ import {
 } from './infrastructure/prisma/client.js';
 import { PrismaCourseReader } from './infrastructure/prisma/course-reader.js';
 import { PrismaUnitOfWork } from './infrastructure/prisma/unit-of-work.js';
+import { prepareDraftLesson } from './application/use-cases/teacher/live-draft.js';
 import { ReadExecutor } from './infrastructure/prisma/read-executor.js';
 import { RedisCatalogCache } from './infrastructure/redis/catalog-cache.js';
 import { RedisCacheInvalidator } from './infrastructure/redis/cache-invalidator.js';
@@ -179,6 +181,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     clock,
     newId: randomUUID,
     kick: teacherDeps.kick,
+    teachers: new HttpTeacherDirectory(config.authBaseUrl, config.internalApiToken ?? ''),
   };
 
   const reviewDeps: ReviewDeps = {
@@ -225,6 +228,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     presignTtlSeconds: 3_600,
     kick: () => relay.kick(),
     kickValidation: () => videoJobs?.kickValidation(),
+    drafts: { prepare: (i) => prepareDraftLesson(teacherDeps.uow, clock, i) },
   };
 
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).

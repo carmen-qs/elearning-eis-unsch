@@ -152,6 +152,12 @@ describe('validateNextVideo', () => {
 });
 
 describe('cleanupVideos', () => {
+  it('spec 017: borra los videos staged huérfanos listos hace más de 7 días', async () => {
+    const r = await cleanupVideos(deps);
+    expect(r.orphanStaged).toBe(0);
+    expect(repo.orphanPurges).toEqual([new Date(clock.now().getTime() - 7 * 86_400_000)]);
+  });
+
   it('vence subidas de más de 24 h, borra los objetos encolados y purga filas terminales viejas', async () => {
     await repo.createUpload({
       id: NEW,

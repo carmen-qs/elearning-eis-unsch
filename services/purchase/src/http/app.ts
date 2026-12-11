@@ -10,6 +10,7 @@ import { GatewayUnavailableError, WebhookAuthError } from '../application/ports/
 import type { Container } from '../container.js';
 import { mapDomainErrors } from './middleware/domain-errors.js';
 import { webhookBasicAuth } from './middleware/webhook-basic-auth.js';
+import { complaintRoutes } from './routes/complaints.routes.js';
 import { couponRoutes } from './routes/coupons.routes.js';
 import { enrollmentRoutes } from './routes/enrollments.routes.js';
 import { purchaseRoutes } from './routes/purchase.routes.js';
@@ -25,6 +26,8 @@ export function createApp({
 }: Pick<Container, 'logger' | 'health' | 'deps' | 'auth' | 'config'>): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Spec 018: la IP del cliente (límite del Libro de Reclamaciones) llega por el gateway.
+  app.set('trust proxy', config.trustedProxyHops);
   app.use(createRequestId({ logger }));
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -103,6 +106,7 @@ export function createApp({
   app.use(purchaseRoutes(deps.purchaseRoutes, auth.guard));
   app.use(enrollmentRoutes(deps.enrollmentRoutes, auth.guard));
   app.use(couponRoutes(deps.couponRoutes, auth.guard));
+  app.use(complaintRoutes(deps.complaintRoutes, auth.guard));
   app.get(
     '/admin/metrics',
     (_req, res, next) => {

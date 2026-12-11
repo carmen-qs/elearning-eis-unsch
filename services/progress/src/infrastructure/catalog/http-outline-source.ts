@@ -15,6 +15,7 @@ const MISSING_SECONDS = 10;
 const FRESH_MS = 10_000;
 export const outlineKey = (courseId: string) => `progress:outline:${courseId}`;
 export const reviewOutlineKey = (courseId: string) => `progress:outline:review:${courseId}`;
+export const draftOutlineKey = (courseId: string) => `progress:outline:draft:${courseId}`;
 
 /** Temario del catálogo por su API interna (token de servicio), con copia de 5 min en Redis. */
 export class HttpOutlineSource implements OutlineSource {
@@ -30,7 +31,13 @@ export class HttpOutlineSource implements OutlineSource {
 
   async get(courseId: string, opts: OutlineOptions = {}): Promise<CourseOutline | null> {
     const review = opts.review === true;
-    const key = review ? reviewOutlineKey(courseId) : outlineKey(courseId);
+    const draft = opts.draft === true;
+    const key = draft
+      ? draftOutlineKey(courseId)
+      : review
+        ? reviewOutlineKey(courseId)
+        : outlineKey(courseId);
+    const include = draft ? '?include=draft' : review ? '?include=unpublished' : '';
     try {
       const cached = await this.redis.get(key);
       if (cached) {
@@ -48,7 +55,7 @@ export class HttpOutlineSource implements OutlineSource {
     let res: Response;
     try {
       res = await this.fetchImpl(
-        `${this.baseUrl}/internal/courses/${encodeURIComponent(courseId)}/outline${review ? '?include=unpublished' : ''}`,
+        `${this.baseUrl}/internal/courses/${encodeURIComponent(courseId)}/outline${include}`,
         {
           headers: { Accept: 'application/json', 'X-Internal-Token': this.token },
           signal: AbortSignal.timeout(this.timeoutMs),
@@ -73,7 +80,7 @@ export class HttpOutlineSource implements OutlineSource {
         key,
         JSON.stringify({ ...body, cachedAt: this.nowMs() }),
         'EX',
-        review ? REVIEW_CACHE_SECONDS : CACHE_SECONDS,
+        review || draft ? REVIEW_CACHE_SECONDS : CACHE_SECONDS,
       )
       .catch(() => undefined);
     return body;

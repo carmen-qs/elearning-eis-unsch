@@ -8,6 +8,7 @@ const STATUS: Record<string, number> = {
   NOT_ENROLLED: 403,
   REVIEW_EXISTS: 409,
   INVALID_STATE: 409,
+  INVALID_TRANSITION: 409,
   COURSE_LOCKED: 409,
   EDIT_CONFLICT: 409,
   CHANGE_ALREADY_PENDING: 409,
@@ -21,8 +22,14 @@ const STATUS: Record<string, number> = {
   UPLOAD_INCOMPLETE: 422,
   UPLOAD_CLOSED: 409,
   VIDEO_PROCESSING: 409,
+  // Spec 017: versión en borrador
+  DRAFT_IN_REVIEW: 409,
   VALIDATION_ERROR: 400,
   SERVICE_UNAVAILABLE: 503,
+  // Spec 017: transferencia
+  SAME_TEACHER: 409,
+  TARGET_NOT_TEACHER: 422,
+  AUTH_UNAVAILABLE: 503,
 };
 
 /** Traduce DomainError (sin dependencias de framework) a AppError para el middleware compartido. */

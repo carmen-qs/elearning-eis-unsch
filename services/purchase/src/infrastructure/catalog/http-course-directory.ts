@@ -13,6 +13,7 @@ interface CatalogDetail {
   modality?: unknown;
   priceCents?: unknown;
   accessWindow?: { start?: unknown; end?: unknown } | null;
+  available?: unknown;
 }
 
 const CACHE_SECONDS = 30;
@@ -104,5 +105,7 @@ function parse(b: CatalogDetail | null): CourseInfo | null {
     modality: b.modality,
     priceCents: typeof b.priceCents === 'number' ? b.priceCents : null,
     accessWindow: window,
+    // Spec 017: un catálogo anterior no envía `available`; ahí todo detalle público está publicado.
+    available: b.available !== false,
   };
 }

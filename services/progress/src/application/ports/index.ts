@@ -27,7 +27,7 @@ export interface CourseOutline {
   teacherName: string;
   minProgressPct: number | null;
   /** Spec 015: estado del curso en el catálogo (siempre `published` sin `review`). */
-  status?: 'draft' | 'in_review' | 'published' | 'rejected';
+  status?: 'draft' | 'in_review' | 'published' | 'rejected' | 'coming_soon';
   lessons: OutlineLesson[];
 }
 
@@ -54,6 +54,11 @@ export interface OutlineOptions {
    * la copia tiene más de unos segundos (tope por curso, para no saturarlo con clases que de verdad no tienen video).
    */
   fresh?: boolean;
+  /**
+   * Spec 017 (R-08): la versión en borrador del curso (o lo vigente, en cualquier estado, si no hay). Solo para la
+   * docente dueña y la Dirección; tiene su propia copia corta.
+   */
+  draft?: boolean;
 }
 
 export interface SignedPlayback {

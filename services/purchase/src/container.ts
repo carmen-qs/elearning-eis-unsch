@@ -1,4 +1,7 @@
 import type { JWTVerifyGetKey } from 'jose';
+import type { ComplaintRouteDeps } from './http/routes/complaints.routes.js';
+import { FileComplaintUseCase, ListComplaintsUseCase } from './application/use-cases/complaints.js';
+import { PrismaComplaintReader } from './infrastructure/prisma/complaint-reader.js';
 import {
   createAuthGuard,
   createLogger,
@@ -60,6 +63,7 @@ export interface Container {
     purchaseRoutes: PurchaseRouteDeps;
     enrollmentRoutes: EnrollmentRouteDeps;
     couponRoutes: CouponRouteDeps;
+    complaintRoutes: ComplaintRouteDeps;
     metrics: GetMetricsUseCase;
     resolve: ResolvePaymentUseCase;
     expire: ExpireFreeEnrollmentsUseCase;
@@ -147,6 +151,15 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       create: new CreateCouponUseCase(couponDeps),
       list: new ListCouponsUseCase({ reader }),
       deactivate: new DeactivateCouponUseCase({ uow, clock }),
+    },
+    complaintRoutes: {
+      file: new FileComplaintUseCase({
+        uow,
+        clock,
+        rateLimiter: new RedisRateLimiter(redis, config.complaintRateLimit),
+        kick,
+      }),
+      list: new ListComplaintsUseCase({ reader: new PrismaComplaintReader(db) }),
     },
     metrics: new GetMetricsUseCase({ metrics: new PrismaMetricsReader(db), clock }),
     resolve,

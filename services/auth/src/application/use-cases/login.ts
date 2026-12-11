@@ -83,6 +83,18 @@ export async function login(deps: Deps, input: LoginInput): Promise<LoginResult>
   }
 
   await deps.throttle.recordSuccess(key);
+  return openSession(deps, user, input);
+}
+
+/**
+ * Abre una sesión para una cuenta ya autenticada: Redis (con el límite de sesiones), historial, marca de acceso
+ * sospechoso y token de acceso. La usa el inicio de sesión y, en la spec 017, la aceptación de una invitación.
+ */
+export async function openSession(
+  deps: Deps,
+  user: UserRecord,
+  input: RequestContext & { deviceName?: string | undefined; userAgent?: string | undefined },
+): Promise<LoginResult> {
   await reconcileExpiredSessions(deps, user.id);
 
   const now = deps.clock.now();

@@ -1,6 +1,8 @@
 import { Prisma } from './generated/client.js';
 import type {
   AuditEntry,
+  ComplaintRecord,
+  ComplaintWriter,
   CouponRecord,
   CouponWriter,
   DomainEvent,
@@ -283,6 +285,47 @@ async function recordAudit(tx: Client, e: AuditEntry) {
   });
 }
 
+function complaintWriter(tx: Client): ComplaintWriter {
+  return {
+    // La fila del año queda bloqueada hasta el fin de la transacción: correlativo sin huecos ni duplicados.
+    nextSeq: async (year) => {
+      const [row] = await tx.$queryRaw<Array<{ last: number }>>`
+        INSERT INTO purchase.complaint_counters (year, last) VALUES (${year}, 1)
+        ON CONFLICT (year) DO UPDATE SET last = purchase.complaint_counters.last + 1
+        RETURNING last`;
+      return row!.last;
+    },
+    insert: async (c: ComplaintRecord) => {
+      await tx.complaint.create({
+        data: {
+          id: c.id,
+          number: c.number,
+          year: c.year,
+          seq: c.seq,
+          kind: c.kind,
+          consumerName: c.consumerName,
+          docType: c.docType,
+          docNumber: c.docNumber,
+          address: c.address,
+          phone: c.phone,
+          email: c.email,
+          isMinor: c.isMinor,
+          guardianName: c.guardianName,
+          guardianDoc: c.guardianDoc,
+          goodKind: c.goodKind,
+          amountCents: c.amountCents,
+          description: c.description,
+          detail: c.detail,
+          request: c.request,
+          userId: c.userId,
+          filedAt: c.filedAt,
+          responseDueOn: new Date(`${c.responseDueOn}T00:00:00Z`),
+        },
+      });
+    },
+  };
+}
+
 /** Unidad de trabajo sobre el primario (ADR-016): pago, inscripción, cupón y outbox juntos. */
 export class PrismaUnitOfWork implements UnitOfWork {
   constructor(private readonly db: PurchasePrismaClient) {}
@@ -299,6 +342,7 @@ export class PrismaUnitOfWork implements UnitOfWork {
           coupons: couponWriter(ptx),
           audit: { record: (e) => recordAudit(ptx, e) },
           outbox: { add: (events) => addEvents(ptx, events) },
+          complaints: complaintWriter(ptx),
           gatewayEvents: {
             register: async (eventId, paymentId, outcome) =>
               (await ptx.$executeRaw`

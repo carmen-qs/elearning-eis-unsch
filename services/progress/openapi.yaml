@@ -30,8 +30,11 @@ paths:
       tags: [Reproducción]
       summary: URL firmada de 15 minutos para reproducir una clase
       description: >-
-        Alumnos inscritos y la docente dueña (cursos publicados) o la Dirección, que además revisa cursos en revisión
-        antes de aprobarlos (spec 015, FR-030). Borradores y rechazados responden 404. El reproductor pide otra URL antes
+        Alumnos inscritos y la docente dueña (cursos publicados o «Próximamente») o la Dirección, que además revisa
+        cursos en revisión antes de aprobarlos (spec 015, FR-030). Borradores y rechazados responden 404. Spec 017: la
+        docente dueña y la Dirección reproducen la versión en borrador de un curso vivo (videos y clases aún no
+        aprobados); los alumnos siempre ven lo publicado. Quien ya tiene acceso conserva un curso retirado del catálogo
+        o devuelto a «Próximamente» (FR-041); sin acceso, ese curso no se reproduce. El reproductor pide otra URL antes
         de `expiresAt` sin cortar la reproducción.
       operationId: playLesson
       security: [{ bearerAuth: [] }]

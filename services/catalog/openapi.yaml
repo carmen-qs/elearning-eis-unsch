@@ -738,8 +738,11 @@ paths:
         - name: include
           in: query
           required: false
-          description: '`unpublished` también devuelve borradores y cursos en revisión (spec 015)'
-          schema: { type: string, enum: [unpublished] }
+          description: |
+            `unpublished` también devuelve borradores y cursos en revisión (spec 015). `draft` (spec 017) devuelve
+            la versión en borrador de un curso vivo, con los videos `staged`, o lo vigente si no hay borrador;
+            lo usan el docente dueño y la Dirección.
+          schema: { type: string, enum: [unpublished, draft] }
         - name: X-Internal-Token
           in: header
           required: true
@@ -755,7 +758,8 @@ paths:
                   [courseId, status, slug, title, teacherId, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
-                  status: { type: string, enum: [draft, in_review, published, rejected] }
+                  status:
+                    { type: string, enum: [draft, in_review, published, rejected, coming_soon] }
                   slug: { type: string }
                   title: { type: string }
                   teacherId: { type: string, format: uuid }
@@ -778,6 +782,56 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: Curso no publicado o recurso deshabilitado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /internal/teachers/{teacherId}/courses:
+    get:
+      tags: [Interno]
+      summary: Cursos de un docente por estado (servicio a servicio; no expuesto por el gateway)
+      description: >-
+        Spec 017: auth lo consulta antes de quitar el rol Docente (lee del primario). Con `X-Internal-Token`; sin
+        `INTERNAL_API_TOKEN` responde 404.
+      operationId: getInternalTeacherCourses
+      parameters:
+        - name: teacherId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          description: Estados separados por comas; sin él, todos
+          schema: { type: string, example: 'published,in_review,coming_soon' }
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Cursos del docente, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        status:
+                          type: string
+                          enum: [draft, in_review, published, rejected, coming_soon]
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Recurso deshabilitado (sin token configurado)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -830,7 +884,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Estado no permitido (`INVALID_STATE`)
+          description: |
+            Estado no permitido (`INVALID_STATE`, p. ej. un curso vivo sin cambios en borrador), cambios ya en
+            revisión (`COURSE_LOCKED`) o videos aún procesándose (`VIDEO_PROCESSING`). Spec 017: en un curso
+            publicado o «Próximamente» se envía su versión en borrador como un cambio (`kind=change`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -859,6 +916,62 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /teacher/courses/{courseId}/draft:
+    get:
+      tags: [Docente]
+      summary: Versión en borrador de un curso publicado o «Próximamente» (spec 017, US7)
+      operationId: getCourseDraft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '200':
+          description: Lo que verán los alumnos cuando la Dirección apruebe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDraft' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Docente]
+      summary: Descarta la versión en borrador (solo si no está en revisión)
+      operationId: discardCourseDraft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      responses:
+        '204': { description: Borrador descartado; sus videos no publicados se borran }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Los cambios están en revisión (`DRAFT_IN_REVIEW`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/submissions/{submissionId}/diff:
+    get:
+      tags: [Dirección]
+      summary: Qué cambia un envío de cambios respecto de lo publicado (spec 017, FR-036)
+      operationId: getSubmissionDiff
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/SubmissionId' }
+      responses:
+        '200':
+          description: Campos, secciones y clases cambiadas, y videos nuevos o quitados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDiff' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /director/submissions:
@@ -895,6 +1008,103 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /director/audit:
+    get:
+      tags: [Dirección]
+      summary: Auditoría de cursos, de la más reciente a la más antigua (spec 017, US4)
+      description: |
+        Registro de solo anexar. `teacherId` incluye los cursos actuales del docente y las
+        transferencias donde fue el anterior o el nuevo. El cursor es el id de la última fila.
+      operationId: listAudit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: query, schema: { type: string, format: uuid } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: teacherId, in: query, schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: cursor, in: query, schema: { type: string, pattern: '^\d{1,19}$' } }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Página de la auditoría
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [id, action, actorId, courseId, courseTitle, before, after, createdAt]
+                      properties:
+                        id: { type: string }
+                        action: { type: string }
+                        actorId: { type: string, format: uuid }
+                        courseId: { type: [string, 'null'], format: uuid }
+                        courseTitle: { type: [string, 'null'] }
+                        before: {}
+                        after: {}
+                        createdAt: { type: string, format: date-time }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/courses:
+    get:
+      tags: [Dirección]
+      summary: Todos los cursos, de cualquier docente y estado (spec 017)
+      description: Para transferir un curso o cambiar su estado. `q` busca en el título y el nombre del docente.
+      operationId: listCoursesAsDirector
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/CourseStatus' }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Cursos con su docente, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/ManagedCourseSummary' }
+                        - type: object
+                          required: [teacher]
+                          properties:
+                            teacher:
+                              type: object
+                              required: [id, name]
+                              properties:
+                                id: { type: string, format: uuid }
+                                name: { type: string }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /director/courses/{courseId}:
     get:
       tags: [Dirección]
@@ -914,6 +1124,90 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /director/courses/{courseId}/status:
+    post:
+      tags: [Dirección]
+      summary: Publica, vuelve a «Próximamente» o retira un curso (spec 017, US5)
+      description: |
+        `publish`: «Próximamente» → publicado, sin otra revisión (FR-027). `coming_soon`: publicado →
+        «Próximamente». `retire`: publicado, «Próximamente» o en revisión → borrador, con motivo de 10–500
+        caracteres; retira la revisión pendiente y descarta la versión en borrador (FR-041). Quienes lo
+        compraron conservan el acceso. Audita `course.status_changed` o `course.retired`.
+      operationId: changeCourseStatus
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [publish, coming_soon, retire] }
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Curso con el estado nuevo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Transición no válida (`INVALID_TRANSITION`) o cambió a la vez (`EDIT_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /director/courses/{courseId}/transfer:
+    post:
+      tags: [Dirección]
+      summary: Transfiere un curso a otro docente (spec 017, US3)
+      description: |
+        Cambia el docente y su nombre visible; temario, videos, subtítulos, borrador, revisiones,
+        inscripciones, ventas, reseñas y certificados se quedan con el curso. Registra
+        `course.transferred` en la auditoría y el outbox, e invalida la caché pública.
+      operationId: transferCourse
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [teacherId]
+              properties:
+                teacherId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Curso con el docente nuevo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El curso ya es de ese docente (`SAME_TEACHER`) o cambió a la vez (`EDIT_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: La cuenta de destino no es docente (`TARGET_NOT_TEACHER`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /director/submissions/{submissionId}/approve:
     post:
       tags: [Dirección]
@@ -922,6 +1216,19 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/SubmissionId' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                as:
+                  type: string
+                  enum: [published, coming_soon]
+                  default: published
+                  description: Spec 017 (FR-026). Solo aplica al primer envío de un curso.
       responses:
         '200':
           description: |
@@ -1163,7 +1470,7 @@ components:
       enum: [paid, free_limited]
     CourseStatus:
       type: string
-      enum: [draft, in_review, published, rejected]
+      enum: [draft, in_review, published, rejected, coming_soon]
     SubmissionStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn]
@@ -1216,6 +1523,8 @@ components:
           priceCents,
           rating,
           publishedAt,
+          status,
+          available,
         ]
       properties:
         id: { type: string, format: uuid }
@@ -1239,7 +1548,17 @@ components:
             - { $ref: '#/components/schemas/AccessWindow' }
             - { type: 'null' }
         rating: { $ref: '#/components/schemas/Rating' }
-        publishedAt: { type: string, format: date-time }
+        publishedAt:
+          type: [string, 'null']
+          format: date-time
+          description: '`null` en un curso «Próximamente» que aún no se publicó'
+        status:
+          type: string
+          enum: [published, coming_soon]
+          description: Spec 017 (FR-026). «Próximamente» se muestra, pero no se compra ni se reproduce.
+        available:
+          type: boolean
+          description: '`true` solo si el curso está publicado (se puede comprar o inscribirse)'
     CoursePage:
       type: object
       required: [items, page, pageSize, total]
@@ -1448,6 +1767,18 @@ components:
               oneOf:
                 - { $ref: '#/components/schemas/PendingChange' }
                 - { type: 'null' }
+            draft:
+              description: |
+                Spec 017: versión en borrador de un curso vivo. En la vista del docente, los datos y el temario
+                muestran el borrador; los alumnos siguen viendo lo publicado.
+              oneOf:
+                - type: object
+                  required: [status, lastRejectionReason, updatedAt]
+                  properties:
+                    status: { type: string, enum: [editing, in_review] }
+                    lastRejectionReason: { type: [string, 'null'] }
+                    updatedAt: { type: string, format: date-time }
+                - { type: 'null' }
             submissions:
               type: array
               description: Historial de revisiones (FR-021); solo en la vista de Dirección
@@ -1477,3 +1808,78 @@ components:
           type: integer
           minimum: 0
           description: Clases sin video listo del curso (spec 015, FR-028); solo en la bandeja de la Dirección
+        hasDraftChanges:
+          type: boolean
+          description: 'Spec 017: el cambio propone una versión completa (ver `GET /director/submissions/{id}/diff`)'
+    CourseDraft:
+      type: object
+      required: [content, status, lastRejectionReason, baseVersion, updatedAt]
+      properties:
+        status: { type: string, enum: [editing, in_review] }
+        lastRejectionReason: { type: [string, 'null'] }
+        baseVersion: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        content:
+          type: object
+          required: [title, description, categoryId, terms, sections]
+          properties:
+            title: { type: string }
+            description: { type: string }
+            categoryId: { type: string, format: uuid }
+            terms: { $ref: '#/components/schemas/PendingChange/properties/proposed' }
+            sections:
+              type: array
+              items:
+                type: object
+                required: [id, title, lessons]
+                properties:
+                  id: { type: string, format: uuid }
+                  title: { type: string }
+                  lessons:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, durationSeconds, videoId]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        durationSeconds: { type: integer }
+                        videoId: { type: [string, 'null'] }
+    CourseDiff:
+      type: object
+      required: [hasChanges, fields, sections, lessons]
+      properties:
+        hasChanges: { type: boolean }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [field]
+            properties:
+              field: { type: string }
+              before: {}
+              after: {}
+        sections:
+          type: object
+          properties:
+            added: { type: array, items: { type: object } }
+            removed: { type: array, items: { type: object } }
+            moved: { type: array, items: { type: object } }
+            renamed: { type: array, items: { type: object } }
+        lessons:
+          type: object
+          properties:
+            added: { type: array, items: { type: object } }
+            removed: { type: array, items: { type: object } }
+            moved: { type: array, items: { type: object } }
+            renamed: { type: array, items: { type: object } }
+            videoChanged:
+              type: array
+              items:
+                type: object
+                required: [lessonId, title, before, after]
+                properties:
+                  lessonId: { type: string, format: uuid }
+                  title: { type: string }
+                  before: { type: [string, 'null'] }
+                  after: { type: [string, 'null'] }

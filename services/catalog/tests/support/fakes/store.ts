@@ -23,6 +23,7 @@ import {
 import type { CourseStatus, CourseTerms } from '../../../src/domain/course.js';
 import { DomainError } from '../../../src/domain/errors.js';
 import type { Submission } from '../../../src/domain/submission.js';
+import type { CourseDraft } from '../../../src/domain/course-draft.js';
 import type { Review } from '../../../src/domain/review.js';
 import type { CourseRef } from '../../../src/application/ports/course-repository.js';
 import { FakeAuditLog, FakeClock, FakeOutbox } from './index.js';
@@ -44,6 +45,11 @@ export class FakeStore implements UnitOfWork, CourseReader {
   submissions: Submission[] = [];
   reviews: Review[] = [];
   categories = new Map<string, CategoryRecord>();
+  /** Spec 017: borradores de cursos vivos y efectos sobre videos. */
+  drafts = new Map<string, CourseDraft>();
+  pendingVideoCourses = new Set<string>();
+  promotedVideos: string[] = [];
+  droppedVideos: string[] = [];
   readonly audit = new FakeAuditLog();
   readonly outbox: FakeOutbox;
   private seq = 0;
@@ -172,6 +178,9 @@ export class FakeStore implements UnitOfWork, CourseReader {
       submissions: structuredClone(this.submissions),
       reviews: structuredClone(this.reviews),
       categories: structuredClone(this.categories),
+      drafts: structuredClone(this.drafts),
+      promoted: this.promotedVideos.length,
+      dropped: this.droppedVideos.length,
       audit: this.audit.entries.length,
       outbox: this.outbox.rows.length,
     };
@@ -183,6 +192,9 @@ export class FakeStore implements UnitOfWork, CourseReader {
       this.submissions = snapshot.submissions;
       this.reviews = snapshot.reviews;
       this.categories = snapshot.categories;
+      this.drafts = snapshot.drafts;
+      this.promotedVideos.length = snapshot.promoted;
+      this.droppedVideos.length = snapshot.dropped;
       this.audit.entries.length = snapshot.audit;
       this.outbox.rows.length = snapshot.outbox;
       throw err;
@@ -195,6 +207,27 @@ export class FakeStore implements UnitOfWork, CourseReader {
     return {
       audit: { record: (e: AuditEntry) => self.audit.record(e) },
       outbox: { add: (entries) => self.outbox.add(entries) },
+      drafts: {
+        async lock(id) {
+          const d = self.drafts.get(id);
+          return d ? structuredClone(d) : null;
+        },
+        async save(d) {
+          self.drafts.set(d.courseId, structuredClone({ ...d, updatedAt: self.clock.now() }));
+        },
+        async remove(id) {
+          self.drafts.delete(id);
+        },
+        async hasPendingVideos(id) {
+          return self.pendingVideoCourses.has(id);
+        },
+        async promoteVideos(ids) {
+          self.promotedVideos.push(...ids);
+        },
+        async dropVideos(ids) {
+          self.droppedVideos.push(...ids);
+        },
+      },
       categories: {
         async findById(id) {
           const c = self.categories.get(id);
@@ -279,7 +312,30 @@ export class FakeStore implements UnitOfWork, CourseReader {
           return structuredClone(self.sections.get(id) ?? []);
         },
         async replaceSyllabus(id, sections) {
-          self.sections.set(id, structuredClone(sections));
+          // Como en Prisma: el video vigente de cada clase que se conserva no cambia.
+          const videos = new Map(
+            (self.sections.get(id) ?? []).flatMap((s) =>
+              s.lessons.map((l) => [l.id, l.videoId ?? null]),
+            ),
+          );
+          self.sections.set(
+            id,
+            structuredClone(sections).map((s) => ({
+              ...s,
+              lessons: s.lessons.map((l) => ({
+                id: l.id,
+                title: l.title,
+                durationSeconds: l.durationSeconds,
+                videoId: videos.get(l.id) ?? null,
+              })),
+            })),
+          );
+          self.recount(id);
+        },
+        async setLessonVideos(id, videos) {
+          const byId = new Map(videos.map((v) => [v.lessonId, v.videoId]));
+          for (const s of self.sections.get(id) ?? [])
+            for (const l of s.lessons) if (byId.has(l.id)) l.videoId = byId.get(l.id)!;
         },
       },
       submissions: {
@@ -340,15 +396,23 @@ export class FakeStore implements UnitOfWork, CourseReader {
 
   async getManaged(
     courseId: string,
-    opts: { includeHistory?: boolean } = {},
+    opts: { includeHistory?: boolean; overlayDraft?: boolean } = {},
   ): Promise<ManagedCourseDto | null> {
     const course = this.courses.get(courseId);
     if (!course) return null;
+    const draft = this.drafts.get(courseId);
     return buildManagedCourse({
       course,
       sections: this.sections.get(courseId) ?? [],
       submissions: this.submissions.filter((s) => s.courseId === courseId),
       includeHistory: opts.includeHistory,
+      draft: draft
+        ? {
+            draft,
+            category: this.categories.get(draft.content.categoryId) ?? course.category,
+            overlay: opts.overlayDraft !== false,
+          }
+        : undefined,
     });
   }
 
@@ -378,6 +442,65 @@ export class FakeStore implements UnitOfWork, CourseReader {
         updatedAt: m.updatedAt,
       } as ManagedCourseDto;
     });
+    return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
+  }
+
+  async listAudit(
+    f: { courseId?: string; actorId?: string; teacherId?: string; action?: string },
+    o: { cursor?: string; limit: number },
+  ) {
+    const rows = this.audit.entries
+      .map((e, i) => ({ e, id: i + 1 }))
+      .filter(
+        ({ e }) =>
+          (!f.courseId || e.courseId === f.courseId) && (!f.actorId || e.actorId === f.actorId),
+      )
+      .filter(({ e }) => !f.action || e.action === f.action)
+      .filter(
+        ({ e }) => !f.teacherId || this.courses.get(e.courseId ?? '')?.teacherId === f.teacherId,
+      )
+      .filter(({ id }) => !o.cursor || id < Number(o.cursor))
+      .reverse();
+    const page = rows.slice(0, o.limit);
+    return {
+      items: page.map(({ e, id }) => ({
+        id: String(id),
+        action: e.action,
+        actorId: e.actorId,
+        courseId: e.courseId ?? null,
+        courseTitle: this.courses.get(e.courseId ?? '')?.title ?? null,
+        before: e.before ?? null,
+        after: e.after ?? null,
+        createdAt: this.clock.now().toISOString(),
+      })),
+      nextCursor: rows.length > o.limit ? String(page.at(-1)!.id) : null,
+    };
+  }
+
+  async listManaged(o: { status?: CourseStatus; q?: string; cursor?: string; limit: number }) {
+    const norm = (x: string) =>
+      x
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const all = [...this.courses.values()]
+      .filter((c) => !o.status || c.status === o.status)
+      .filter((c) => !o.q || norm(`${c.title} ${c.teacherName}`).includes(norm(o.q)))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.id.localeCompare(a.id));
+    const start = o.cursor ? Number(o.cursor) : 0;
+    const items = all.slice(start, start + o.limit).map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      status: c.status,
+      version: c.version,
+      rejectionReason: c.rejectionReason,
+      hasPendingChange: this.submissions.some(
+        (s) => s.courseId === c.id && s.status === 'pending' && s.kind === 'change',
+      ),
+      updatedAt: c.updatedAt.toISOString(),
+      teacher: { id: c.teacherId, name: c.teacherName },
+    }));
     return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
   }
 

@@ -50,7 +50,7 @@ export function internalRoutes(deps: Deps, internalToken: string | undefined): R
       const user = await deps.users.findById(userId);
       if (!user) throw new AppError('La cuenta no existe', 404, 'NOT_FOUND');
       res.setHeader('Cache-Control', 'private, no-store');
-      res.json({ id: user.id, name: user.name });
+      res.json({ id: user.id, name: user.name, role: user.role });
     },
   );
   return r;

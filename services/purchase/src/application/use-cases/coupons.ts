@@ -131,6 +131,9 @@ export class QuoteUseCase {
       throw err;
     }
     if (!course) throw new DomainError('NOT_FOUND', 'El curso no está disponible');
+    if (!course.available) {
+      throw new DomainError('COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
+    }
     if (course.modality !== 'paid' || !course.priceCents) {
       throw new DomainError(
         'COURSE_NOT_PAID',

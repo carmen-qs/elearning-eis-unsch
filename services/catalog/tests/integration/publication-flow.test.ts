@@ -233,8 +233,9 @@ describe('publicación: del envío al catálogo (SC-004, SC-006)', () => {
   });
 });
 
-describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B)', () => {
-  it('queda pendiente, el público conserva el vigente y al autorizar rige el nuevo', async () => {
+// Spec 017 (FR-034, reemplaza FR-013 de la spec 002): todo cambio a un curso publicado va a su versión en borrador.
+describe('cambios a un curso publicado: solo rigen al autorizar (spec 017)', () => {
+  it('el borrador no se ve; tras enviarlo y autorizarlo rige el precio nuevo', async () => {
     const teacher = await h.teacher();
     const director = await h.director();
     const course = await seedPublishedCourse(h, {
@@ -249,6 +250,8 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
       .set(as(teacher))
       .send({ version: 1, priceCents: 4900 })
       .expect(200);
+    expect(patched.body).toMatchObject({ priceCents: 4900, draft: { status: 'editing' } });
+    await request(h.app).post(`/teacher/courses/${course.id}/submit`).set(as(teacher)).expect(200);
     await new Promise((r) => setTimeout(r, 300));
     expect((await request(h.app).get(`/courses/${course.slug}`).expect(200)).body.priceCents).toBe(
       9900,
@@ -258,15 +261,14 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
     const inbox = await request(h.app).get('/director/submissions').set(as(director)).expect(200);
     expect(inbox.body.items).toEqual([
       expect.objectContaining({
-        id: patched.body.pendingChange.submissionId,
         kind: 'change',
         courseTitle: 'Curso publicado',
-        proposed: expect.objectContaining({ priceCents: 4900 }),
+        hasDraftChanges: true,
       }),
     ]);
 
     await request(h.app)
-      .post(`/director/submissions/${patched.body.pendingChange.submissionId}/approve`)
+      .post(`/director/submissions/${inbox.body.items[0].id}/approve`)
       .set(as(director))
       .expect(200);
     const { res } = await waitForDetail(course.slug, (r) => r.body.priceCents === 4900);
@@ -282,6 +284,7 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
     expect(mine.body).toMatchObject({
       priceCents: 4900,
       hasPendingChange: false,
+      draft: null,
       lastChangeDecision: { status: 'approved' },
     });
   });
@@ -290,13 +293,15 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
     const teacher = await h.teacher();
     const director = await h.director();
     const course = await seedPublishedCourse(h, { teacherId: teacher.sub, priceCents: 9900 });
-    const patched = await request(h.app)
+    await request(h.app)
       .patch(`/teacher/courses/${course.id}`)
       .set(as(teacher))
       .send({ version: 1, priceCents: 100 })
       .expect(200);
+    await request(h.app).post(`/teacher/courses/${course.id}/submit`).set(as(teacher)).expect(200);
+    const inbox = await request(h.app).get('/director/submissions').set(as(director)).expect(200);
     await request(h.app)
-      .post(`/director/submissions/${patched.body.pendingChange.submissionId}/reject`)
+      .post(`/director/submissions/${inbox.body.items[0].id}/reject`)
       .set(as(director))
       .send({ reason: 'El precio es demasiado bajo' })
       .expect(200);
@@ -304,9 +309,11 @@ describe('cambio sensible: el precio solo cambia al autorizar (FR-013, opción B
       .get(`/teacher/courses/${course.id}`)
       .set(as(teacher))
       .expect(200);
+    // El docente ve su borrador (con el precio propuesto) y el motivo; el público, el vigente.
     expect(mine.body).toMatchObject({
-      priceCents: 9900,
+      priceCents: 100,
       hasPendingChange: false,
+      draft: { status: 'editing', lastRejectionReason: 'El precio es demasiado bajo' },
       lastChangeDecision: { status: 'rejected', reason: 'El precio es demasiado bajo' },
     });
     expect((await request(h.app).get(`/courses/${course.slug}`).expect(200)).body.priceCents).toBe(

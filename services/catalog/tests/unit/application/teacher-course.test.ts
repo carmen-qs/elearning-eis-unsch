@@ -208,171 +208,78 @@ describe('updateCourse en borrador y rechazado: se aplica todo', () => {
   });
 });
 
-describe('updateCourse en un curso publicado (FR-013, opción B)', () => {
-  it('el título se publica de inmediato e invalida el listado y el detalle', async () => {
+// Spec 017 (FR-034) reemplaza FR-013 de la spec 002: en un curso publicado nada se aplica de inmediato; todo va a su
+// versión en borrador (el flujo completo está en `course-draft-flow.test.ts`).
+describe('updateCourse en un curso publicado (spec 017: todo va al borrador)', () => {
+  it('el título y el precio quedan en el borrador; lo publicado, su versión y la caché no cambian', async () => {
     const c = published(t.store);
     const dto = await updateCourse(t.deps, {
       actor,
       ...ctx,
       courseId: c.id,
       version: 1,
-      patch: { title: 'Título mejor' },
+      patch: { title: 'Título mejor', priceCents: 4900 },
     });
     expect(dto).toMatchObject({
       title: 'Título mejor',
-      version: 2,
+      priceCents: 4900,
+      version: 1,
       status: 'published',
-      hasPendingChange: false,
+      draft: { status: 'editing' },
     });
+    expect(t.store.courses.get(c.id)).toMatchObject({ title: 'Curso de prueba', priceCents: 9900 });
     expect(t.store.submissions).toHaveLength(0);
-    expect(t.store.outbox.rows).toEqual([
-      expect.objectContaining({
-        kind: 'cache',
-        payload: expect.objectContaining({
-          list: true,
-          slugs: [c.slug],
-          categorySlug: c.category.slug,
-          requestId: 'req-1',
-        }),
-      }),
-    ]);
-    expect(t.kick).toHaveBeenCalledTimes(1);
-  });
-
-  it('el precio NO cambia: queda como cambio pendiente con las condiciones propuestas', async () => {
-    const c = published(t.store);
-    const dto = await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { priceCents: 4900 },
-    });
-    expect(dto).toMatchObject({ priceCents: 9900, version: 1, hasPendingChange: true });
-    expect(dto.pendingChange).toMatchObject({ proposed: { modality: 'paid', priceCents: 4900 } });
-    expect(t.store.courses.get(c.id)!.priceCents).toBe(9900);
-    expect(t.store.submissions).toEqual([
-      expect.objectContaining({
-        kind: 'change',
-        status: 'pending',
-        courseId: c.id,
-        submittedBy: 't-1',
-        proposed: paidTerms(4900),
-      }),
-    ]);
-    expect(t.store.audit.entries).toEqual([
-      expect.objectContaining({
-        action: 'course.change_requested',
-        before: expect.objectContaining({ priceCents: 9900 }),
-        after: expect.objectContaining({ priceCents: 4900 }),
-      }),
-    ]);
-    // todavía no es visible: no se invalida nada
     expect(t.store.outbox.rows).toHaveLength(0);
+    expect(t.kick).not.toHaveBeenCalled();
+    expect(t.store.audit.entries).toEqual([
+      expect.objectContaining({ action: 'course.draft_updated' }),
+    ]);
   });
 
-  it('un cambio mixto aplica el título y deja el precio pendiente', async () => {
+  it('con un cambio de condiciones anterior a la spec 017 pendiente no se abre un borrador', async () => {
     const c = published(t.store);
-    const dto = await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { title: 'Nuevo', priceCents: 100 },
-    });
-    expect(dto).toMatchObject({ title: 'Nuevo', priceCents: 9900, hasPendingChange: true });
-    expect(t.store.outbox.rows).toHaveLength(1);
-  });
-
-  it('proponer las mismas condiciones no crea un cambio pendiente', async () => {
-    const c = published(t.store);
-    const dto = await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { priceCents: 9900 },
-    });
-    expect(dto.hasPendingChange).toBe(false);
-    expect(t.store.submissions).toHaveLength(0);
-  });
-
-  it('si ya hay un cambio pendiente, otro cambio sensible se rechaza y no se aplica NADA (ni el título)', async () => {
-    const c = published(t.store);
-    await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { priceCents: 4900 },
-    });
+    t.store.seedSubmission({ courseId: c.id, kind: 'change', proposed: paidTerms(4900) });
     await expect(
-      updateCourse(t.deps, {
-        actor,
-        ...ctx,
-        courseId: c.id,
-        version: 1,
-        patch: { title: 'Otro título', priceCents: 3000 },
-      }),
+      updateCourse(t.deps, { actor, ...ctx, courseId: c.id, version: 1, patch: { title: 'Otro' } }),
     ).rejects.toMatchObject({ code: 'CHANGE_ALREADY_PENDING' });
-    expect(t.store.courses.get(c.id)!.title).toBe('Curso de prueba');
-    expect(t.store.submissions).toHaveLength(1);
+    expect(t.store.drafts.size).toBe(0);
   });
 
-  it('con un cambio pendiente el docente sí puede seguir editando lo inmediato', async () => {
+  it('las condiciones del borrador se validan como en un borrador; al enviar, por completo', async () => {
     const c = published(t.store);
-    await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { priceCents: 4900 },
-    });
-    const dto = await updateCourse(t.deps, {
-      actor,
-      ...ctx,
-      courseId: c.id,
-      version: 1,
-      patch: { description: 'Mejor descripción' },
-    });
-    expect(dto).toMatchObject({ description: 'Mejor descripción', hasPendingChange: true });
-  });
-
-  it('las condiciones propuestas deben ser válidas por completo (precio > 0, ventana válida)', async () => {
-    const c = published(t.store);
-    await expect(
-      updateCourse(t.deps, { actor, ...ctx, courseId: c.id, version: 1, patch: { priceCents: 0 } }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(
       updateCourse(t.deps, {
         actor,
         ...ctx,
         courseId: c.id,
         version: 1,
-        patch: { modality: 'free_limited' },
+        patch: { priceCents: -1 },
       }),
-    ).rejects.toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: expect.arrayContaining([expect.objectContaining({ campo: 'accessStart' })]),
-    });
-    expect(t.store.submissions).toHaveLength(0);
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(t.store.drafts.size).toBe(0);
   });
 
-  it('cambiar de categoría invalida el listado de la categoría vieja y el de la nueva', async () => {
+  it('una categoría nueva debe existir', async () => {
     const c = published(t.store);
-    const oldSlug = c.category.slug;
+    await expect(
+      updateCourse(t.deps, {
+        actor,
+        ...ctx,
+        courseId: c.id,
+        version: 1,
+        patch: { categoryId: 'no-existe' },
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     const nueva = t.store.seedCategory({ slug: 'redes' });
-    await updateCourse(t.deps, {
+    const dto = await updateCourse(t.deps, {
       actor,
       ...ctx,
       courseId: c.id,
       version: 1,
       patch: { categoryId: nueva.id },
     });
-    const slugs = t.store.outbox.rows
-      .map((r) => (r.payload as { categorySlug?: string }).categorySlug)
-      .sort();
-    expect(slugs).toEqual([oldSlug, 'redes'].sort());
+    expect(dto.category.slug).toBe('redes');
+    expect(t.store.courses.get(c.id)!.category.id).toBe(c.category.id);
   });
 });
 

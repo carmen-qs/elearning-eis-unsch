@@ -34,6 +34,9 @@ export class EnrollFreeUseCase {
       throw err;
     }
     if (!course) throw new DomainError('NOT_FOUND', 'El curso no está disponible');
+    if (!course.available) {
+      throw new DomainError('COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
+    }
     if (course.modality !== 'free_limited' || !course.accessWindow) {
       throw new DomainError('COURSE_NOT_FREE', 'Este curso no es gratuito: debes comprarlo');
     }

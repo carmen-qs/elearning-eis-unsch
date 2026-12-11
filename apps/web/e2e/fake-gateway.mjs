@@ -29,6 +29,8 @@ const course = (i, over = {}) => ({
   accessWindow: null,
   rating: { average: i % 4 === 0 ? null : 4 + (i % 2) * 0.5, count: i % 4 === 0 ? 0 : i },
   publishedAt: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+  status: 'published',
+  available: true,
   ...over,
 });
 const COURSES = Array.from({ length: 15 }, (_, i) =>
@@ -50,6 +52,14 @@ const COURSES = Array.from({ length: 15 }, (_, i) =>
 );
 COURSES[0].title = 'Introducción a SQL';
 COURSES[1].title = 'Programación en Python';
+// Spec 017 (US5): un curso «Próximamente» desde el inicio (las páginas públicas se guardan en caché en e2e).
+const COMING_SOON = COURSES[11];
+Object.assign(COMING_SOON, {
+  title: 'Ciberseguridad básica',
+  status: 'coming_soon',
+  available: false,
+  publishedAt: null,
+});
 
 const detail = (c) => ({
   ...c,
@@ -210,6 +220,21 @@ const initialAdmin = () => ({
   coupons: [],
   hiddenReviews: new Set(),
   roleChanges: [],
+  // Spec 017 (US2): invitaciones { id, name, email, status, token, ... } y docentes sin cursos
+  invitations: [],
+  // Spec 017 (US1): postulaciones { ...TeacherApplication, userEmail }
+  applications: [],
+  // Spec 017 (US4): historial de incorporación y auditoría de cursos
+  events: [],
+  audit: [],
+  extraTeachers: [
+    {
+      id: '66666666-6666-4666-8666-666666666666',
+      name: 'Pedro Sin Cursos',
+      email: 'pedro@unsch.edu.pe',
+      since: '2026-11-20T10:00:00Z',
+    },
+  ],
 });
 state.admin = initialAdmin();
 const lessonDurations = { l1: 125, l2: 600, l3: 900 };
@@ -298,9 +323,12 @@ const server = createServer(async (req, res) => {
     state.playback = { ttlSeconds: 900, calls: 0, video: {} };
     state.manualCompletions = [];
     state.failures = 0;
+    state.complaints = [];
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
     state.admin = initialAdmin();
+    state.users.get('ana@unsch.edu.pe').role = 'student';
+    for (const c of COURSES) c.teacher = { id: TEACHER_ID, name: 'Dra. Rosa Quispe' };
     CATS.length = 3;
     return json(res, 200, { ok: true });
   }
@@ -327,6 +355,9 @@ const server = createServer(async (req, res) => {
       roleChanges: state.admin.roleChanges,
       hidden: [...state.admin.hiddenReviews],
     });
+  // Spec 017: token en claro de la última invitación (solo pruebas; el real solo viaja por correo)
+  if (path === '/__control/last-invitation')
+    return json(res, 200, { token: state.admin.invitations.at(-1)?.token ?? null });
   if (path === '/__control/issue-certificate')
     return json(res, 200, { ok: (state.certificate = true) });
 
@@ -340,7 +371,7 @@ const server = createServer(async (req, res) => {
     /^\/api\/catalog\/(teacher|director)\//.test(path) ||
     /^\/api\/(progress|ai-assistant)\/(teacher|admin)\//.test(path) ||
     /^\/api\/purchase\/(admin|coupons)/.test(path) ||
-    /^\/api\/auth\/(admin|security-events|users\/)/.test(path) ||
+    /^\/api\/auth\/(admin|security-events|users\/|director\/)/.test(path) ||
     (/^\/api\/catalog\/(categories|reviews\/)/.test(path) && req.method !== 'GET');
   if (adminPath) {
     const role = roleOf();
@@ -353,7 +384,7 @@ const server = createServer(async (req, res) => {
         : 'teacher';
     if (role !== need && !(need === 'teacher' && role === 'director'))
       return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
-    const body = ['POST', 'PUT'].includes(req.method ?? '') ? await readBody(req) : {};
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method ?? '') ? await readBody(req) : {};
     const a = state.admin;
     a.videos ??= {};
     const find = (id) => a.managed.find((c) => c.id === id);
@@ -370,8 +401,103 @@ const server = createServer(async (req, res) => {
       hasPendingChange: c.hasPendingChange,
       updatedAt: c.updatedAt,
     });
+    // Spec 017 (US3): cada curso es de su docente (por defecto, la docente de prueba).
+    const ownerOf = (c) => c.teacher ?? { id: TEACHER_ID, name: 'Dra. Rosa Quispe' };
+    const meId = () => {
+      const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+      const email = state.userSessions.find((x) => x.id === sid)?.email;
+      return email ? state.users.get(email)?.id : undefined;
+    };
     if (path === '/api/catalog/teacher/courses' && req.method === 'GET')
-      return json(res, 200, { items: a.managed.map(summary) });
+      return json(res, 200, {
+        items: a.managed.filter((c) => ownerOf(c).id === meId()).map(summary),
+      });
+    if (path === '/api/catalog/director/courses' && req.method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const st = url.searchParams.get('status');
+      return json(res, 200, {
+        items: a.managed
+          .filter((c) => !st || c.status === st)
+          .filter(
+            (c) =>
+              !q || c.title.toLowerCase().includes(q) || ownerOf(c).name.toLowerCase().includes(q),
+          )
+          .map((c) => ({ ...summary(c), teacher: ownerOf(c) })),
+        nextCursor: null,
+      });
+    }
+    // Spec 017 (US5): publicar, «Próximamente» o retirar.
+    const sm = /^\/api\/catalog\/director\/courses\/([^/]+)\/status$/.exec(path);
+    if (sm && req.method === 'POST') {
+      const c = a.managed.find((x) => x.id === sm[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      const next = {
+        publish: { coming_soon: 'published' },
+        coming_soon: { published: 'coming_soon' },
+        retire: { published: 'draft', coming_soon: 'draft', in_review: 'draft' },
+      }[body.action]?.[c.status];
+      if (!body.action)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
+      if (body.action === 'retire') {
+        const r = String(body.reason ?? '').trim();
+        if (r.length < 10 || r.length > 500)
+          return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', {
+            details: [
+              {
+                campo: 'reason',
+                motivo: 'Indica el motivo del retiro (entre 10 y 500 caracteres)',
+              },
+            ],
+          });
+      }
+      if (!next) return err(res, 409, 'INVALID_TRANSITION', 'Ese cambio de estado no es posible');
+      a.audit.unshift({
+        id: String(a.audit.length + 1),
+        action: body.action === 'retire' ? 'course.retired' : 'course.status_changed',
+        actorId: DIRECTOR_ID,
+        courseId: c.id,
+        courseTitle: c.title,
+        before: { status: c.status },
+        after: {
+          status: next,
+          ...(body.action === 'retire' ? { reason: body.reason.trim() } : {}),
+        },
+        createdAt: new Date().toISOString(),
+      });
+      c.status = next;
+      c.version += 1;
+      if (body.action === 'retire') a.submissions = a.submissions.filter((x) => x[0] !== c.id);
+      return json(res, 200, { ...c, teacher: ownerOf(c), lessonsWithoutVideo: withoutVideo(c) });
+    }
+    const tm = /^\/api\/catalog\/director\/courses\/([^/]+)\/transfer$/.exec(path);
+    if (tm && req.method === 'POST') {
+      const c = a.managed.find((x) => x.id === tm[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      if (ownerOf(c).id === body.teacherId)
+        return err(res, 409, 'SAME_TEACHER', 'El curso ya pertenece a ese docente');
+      const target = [
+        ...[...state.users.values()]
+          .filter((u) => u.role === 'teacher')
+          .map((u) => ({ id: u.id, name: u.name })),
+        ...a.extraTeachers.map((t) => ({ id: t.id, name: t.name })),
+      ].find((t) => t.id === body.teacherId);
+      if (!target) return err(res, 422, 'TARGET_NOT_TEACHER', 'La cuenta de destino no es docente');
+      a.audit.unshift({
+        id: String(a.audit.length + 1),
+        action: 'course.transferred',
+        actorId: DIRECTOR_ID,
+        courseId: c.id,
+        courseTitle: c.title,
+        before: { teacherId: ownerOf(c).id, teacherName: ownerOf(c).name },
+        after: { teacherId: target.id, teacherName: target.name },
+        createdAt: new Date().toISOString(),
+      });
+      c.teacher = target;
+      c.version += 1;
+      const pub = COURSES.find((x) => x.slug === c.slug);
+      if (pub) pub.teacher = { ...target };
+      return json(res, 200, { ...c, teacher: target, lessonsWithoutVideo: withoutVideo(c) });
+    }
     if (path === '/api/catalog/teacher/courses' && req.method === 'POST') {
       const id = `bbbbbbbb-bbbb-4bbb-8bbb-${String(a.managed.length).padStart(12, '0')}`;
       const c = {
@@ -511,11 +637,50 @@ const server = createServer(async (req, res) => {
         return res.end();
       }
     }
-    let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
+    // Spec 017 (US7): en un curso publicado los cambios van a una versión en borrador.
+    let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)\/draft$/.exec(path);
+    if (m && req.method === 'DELETE') {
+      const c = find(m[1]);
+      if (c?.draft?.status === 'in_review')
+        return err(res, 409, 'DRAFT_IN_REVIEW', 'El borrador está en revisión: retíralo antes');
+      if (c) {
+        Object.assign(c, c.liveCopy ?? {});
+        c.draft = null;
+        c.liveCopy = null;
+      }
+      res.writeHead(204);
+      return res.end();
+    }
+    m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
+    const live = (c) => c.status === 'published' || c.status === 'coming_soon';
     if (m) {
       const c = find(m[1]);
       if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
-      if (m[2] === 'submit') {
+      c.draft ??= null;
+      if (!m[2] && req.method === 'PATCH' && live(c)) {
+        if (c.draft?.status === 'in_review')
+          return err(res, 409, 'COURSE_LOCKED', 'El curso está en revisión y no se puede editar');
+        c.liveCopy ??= { title: c.title, priceCents: c.priceCents };
+        if (body.title) c.title = body.title;
+        if (body.priceCents !== undefined) c.priceCents = body.priceCents;
+        c.draft = {
+          status: 'editing',
+          lastRejectionReason: c.draft?.lastRejectionReason ?? null,
+          updatedAt: new Date().toISOString(),
+        };
+      } else if (m[2] === 'submit' && live(c)) {
+        if (!c.draft) return err(res, 409, 'INVALID_STATE', 'No hay cambios para enviar');
+        c.draft.status = 'in_review';
+        a.submissions.push([
+          c.id,
+          `sub-${a.submissions.length + 1}`,
+          new Date().toISOString(),
+          'change',
+        ]);
+      } else if (m[2] === 'withdraw' && live(c)) {
+        if (c.draft) c.draft.status = 'editing';
+        a.submissions = a.submissions.filter((x) => x[0] !== c.id);
+      } else if (m[2] === 'submit') {
         c.status = 'in_review';
         a.submissions.push([c.id, `sub-${a.submissions.length + 1}`, new Date().toISOString()]);
       }
@@ -546,22 +711,45 @@ const server = createServer(async (req, res) => {
       });
     if (path === '/api/catalog/director/submissions')
       return json(res, 200, {
-        items: a.submissions.map(([courseId, id, submittedAt]) => ({
+        items: a.submissions.map(([courseId, id, submittedAt, kind]) => ({
           id,
           courseId,
           courseTitle: find(courseId).title,
           teacherName: 'Dra. Rosa Quispe',
           lessonsWithoutVideo: withoutVideo(find(courseId)),
-          kind: 'initial',
+          kind: kind ?? 'initial',
+          hasDraftChanges: kind === 'change',
           status: 'pending',
           submittedAt,
         })),
       });
+    m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/diff$/.exec(path);
+    if (m) {
+      const sub = a.submissions.find((x) => x[1] === m[1]);
+      const c = sub && find(sub[0]);
+      if (!c?.liveCopy)
+        return err(res, 404, 'NOT_FOUND', 'El envío no trae una versión en borrador');
+      const fields = [];
+      if (c.liveCopy.title !== c.title)
+        fields.push({ field: 'title', before: c.liveCopy.title, after: c.title });
+      if (c.liveCopy.priceCents !== c.priceCents)
+        fields.push({ field: 'priceCents', before: c.liveCopy.priceCents, after: c.priceCents });
+      const none = { added: [], removed: [], moved: [], renamed: [] };
+      return json(res, 200, {
+        hasChanges: true,
+        fields,
+        sections: none,
+        lessons: {
+          ...none,
+          videoChanged: [{ lessonId: 'l1', title: 'Bienvenida', before: null, after: 'nuevo' }],
+        },
+      });
+    }
     m = /^\/api\/catalog\/director\/courses\/([^/]+)$/.exec(path);
     if (m)
       return json(res, 200, {
         ...find(m[1]),
-        teacher: { name: 'Dra. Rosa Quispe' },
+        teacher: ownerOf(find(m[1])),
         lessonsWithoutVideo: withoutVideo(find(m[1])),
       });
     m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/(approve|reject)$/.exec(path);
@@ -569,12 +757,20 @@ const server = createServer(async (req, res) => {
       const sub = a.submissions.find((x) => x[1] === m[1]);
       if (!sub) return err(res, 404, 'NOT_FOUND', 'La solicitud no existe');
       const c = find(sub[0]);
-      if (m[2] === 'reject') {
+      if (sub[3] === 'change') {
+        // Spec 017: aprobar publica el borrador; rechazar lo devuelve al docente con el motivo.
+        if (m[2] === 'reject') {
+          c.draft = { ...c.draft, status: 'editing', lastRejectionReason: body.reason };
+        } else {
+          c.draft = null;
+          c.liveCopy = null;
+        }
+      } else if (m[2] === 'reject') {
         if (!body.reason || body.reason.length < 5)
           return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
         c.status = 'rejected';
         c.rejectionReason = body.reason;
-      } else c.status = 'published';
+      } else c.status = body.as === 'coming_soon' ? 'coming_soon' : 'published';
       a.submissions = a.submissions.filter((x) => x[1] !== m[1]);
       return json(res, 200, summary(c));
     }
@@ -604,6 +800,191 @@ const server = createServer(async (req, res) => {
         revenueCents: 441000,
         activeCoupons: a.coupons.filter((c) => c.active).length,
       });
+    // Spec 017 (US2): invitaciones y docentes
+    const invView = (i) => {
+      const { token: _t, ...rest } = i;
+      const expired = i.status === 'pending' && new Date(i.expiresAt) <= new Date();
+      return { ...rest, status: expired ? 'expired' : i.status };
+    };
+    // Spec 017 (US4): historial
+    const DIRECTOR = { id: DIRECTOR_ID, name: 'Dirección EIS' };
+    const logEvent = (type, target, metadata = {}) =>
+      a.events.unshift({
+        id: `ev-${a.events.length + 1}`,
+        type,
+        actor: DIRECTOR,
+        target,
+        metadata,
+        createdAt: new Date().toISOString(),
+      });
+    if (path === '/api/auth/director/onboarding-events') {
+      const t = url.searchParams.get('type');
+      return json(res, 200, {
+        items: a.events.filter((e) => !t || e.type === t),
+        nextCursor: null,
+      });
+    }
+    if (path === '/api/catalog/director/audit') {
+      const act = url.searchParams.get('action');
+      return json(res, 200, {
+        items: a.audit.filter((e) => !act || e.action === act),
+        nextCursor: null,
+      });
+    }
+    // Spec 017 (US1): solicitudes pendientes y decisión
+    const appView = ({ userEmail, ...x }) => {
+      const u = state.users.get(userEmail);
+      return { ...x, user: { id: u.id, name: u.name, email: u.email } };
+    };
+    if (path === '/api/auth/director/teacher-applications')
+      return json(res, 200, {
+        items: a.applications.filter((x) => x.status === 'pending').map(appView),
+        nextCursor: null,
+      });
+    const am = /^\/api\/auth\/director\/teacher-applications\/([^/]+)\/(approve|reject)$/.exec(
+      path,
+    );
+    if (am) {
+      const app = a.applications.find((x) => x.id === am[1]);
+      if (!app) return err(res, 404, 'NOT_FOUND', 'La solicitud no existe');
+      if (app.status !== 'pending')
+        return err(res, 409, 'APPLICATION_ALREADY_DECIDED', 'Esta solicitud ya fue resuelta');
+      if (am[2] === 'reject') {
+        const reason = String(body.reason ?? '').trim();
+        if (reason.length < 10 || reason.length > 500)
+          return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', {
+            details: [
+              { campo: 'reason', motivo: 'El motivo debe tener entre 10 y 500 caracteres' },
+            ],
+          });
+        Object.assign(app, { status: 'rejected', rejectionReason: reason });
+      } else {
+        app.status = 'approved';
+        state.users.get(app.userEmail).role = 'teacher';
+      }
+      app.decidedAt = new Date().toISOString();
+      {
+        const u = state.users.get(app.userEmail);
+        logEvent(`teacher_application.${am[2] === 'reject' ? 'rejected' : 'approved'}`, {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+        });
+      }
+      const { userEmail: _e, ...out } = app;
+      return json(res, 200, out);
+    }
+    if (path === '/api/auth/director/teacher-invitations' && req.method === 'POST') {
+      const email = String(body.email ?? '')
+        .trim()
+        .toLowerCase();
+      const name = String(body.name ?? '').trim();
+      const details = [];
+      if (name.length < 2)
+        details.push({ campo: 'name', motivo: 'El nombre debe tener entre 2 y 120 caracteres' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+        details.push({ campo: 'email', motivo: 'Escribe un correo electrónico válido' });
+      if (details.length)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+      if (['teacher', 'director'].includes(state.users.get(email)?.role))
+        return err(res, 409, 'ALREADY_TEACHER', 'Esa cuenta ya es docente o de la Dirección');
+      if (a.invitations.some((i) => i.email === email && invView(i).status === 'pending'))
+        return err(
+          res,
+          409,
+          'INVITATION_PENDING',
+          'Ya hay una invitación pendiente para ese correo',
+        );
+      const now = new Date();
+      const inv = {
+        id: `77777777-7777-4777-8777-${String(a.invitations.length).padStart(12, '0')}`,
+        name,
+        email,
+        status: 'pending',
+        token: `invitacion-${a.invitations.length}-${Math.random().toString(36).slice(2, 12)}`,
+        expiresAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+        resendCount: 0,
+        lastSentAt: now.toISOString(),
+        acceptedAt: null,
+        revokedAt: null,
+        createdAt: now.toISOString(),
+      };
+      a.invitations.push(inv);
+      logEvent('teacher_invitation.created', null, { email });
+      return json(res, 201, invView(inv));
+    }
+    if (path === '/api/auth/director/teacher-invitations')
+      return json(res, 200, {
+        items: [...a.invitations].reverse().map(invView),
+        nextCursor: null,
+      });
+    let im = /^\/api\/auth\/director\/teacher-invitations\/([^/]+)\/(resend|revoke)$/.exec(path);
+    if (im) {
+      const inv = a.invitations.find((i) => i.id === im[1]);
+      if (!inv) return err(res, 404, 'NOT_FOUND', 'La invitación no existe');
+      const st = invView(inv).status;
+      if (im[2] === 'resend') {
+        if (st !== 'pending' && st !== 'expired')
+          return err(
+            res,
+            409,
+            'INVITATION_NOT_RESENDABLE',
+            'Solo se reenvían invitaciones pendientes o vencidas',
+          );
+        Object.assign(inv, {
+          status: 'pending',
+          token: `${inv.token}-r`,
+          resendCount: inv.resendCount + 1,
+          lastSentAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        });
+      } else {
+        if (st !== 'pending')
+          return err(res, 409, 'INVITATION_NOT_PENDING', 'Solo se revocan invitaciones pendientes');
+        Object.assign(inv, { status: 'revoked', revokedAt: new Date().toISOString() });
+      }
+      return json(res, 200, invView(inv));
+    }
+    const teacherList = () => [
+      ...[...state.users.values()]
+        .filter((u) => u.role === 'teacher')
+        .map((u) => ({ id: u.id, name: u.name, email: u.email, since: u.createdAt })),
+      ...a.extraTeachers,
+    ];
+    if (path === '/api/auth/director/teachers') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      return json(res, 200, {
+        items: teacherList().filter(
+          (t) => !q || t.name.toLowerCase().includes(q) || t.email.includes(q),
+        ),
+        nextCursor: null,
+      });
+    }
+    im = /^\/api\/auth\/director\/teachers\/([^/]+)$/.exec(path);
+    if (im && req.method === 'DELETE') {
+      const t = teacherList().find((x) => x.id === im[1]);
+      if (!t) return err(res, 409, 'NOT_A_TEACHER', 'La cuenta no es docente');
+      if (t.id === TEACHER_ID) {
+        const courses = a.managed
+          .filter((c) => ['published', 'in_review', 'coming_soon'].includes(c.status))
+          .map((c) => ({ id: c.id, title: c.title, status: c.status }));
+        if (courses.length)
+          return err(
+            res,
+            409,
+            'TEACHER_HAS_ACTIVE_COURSES',
+            'El docente tiene cursos activos: transfiérelos o retíralos antes de quitarle el rol',
+            { details: { courses } },
+          );
+      }
+      a.extraTeachers = a.extraTeachers.filter((x) => x.id !== t.id);
+      logEvent('teacher_role.removed', { id: t.id, name: t.name, email: t.email });
+      const u = [...state.users.values()].find((x) => x.id === t.id);
+      if (u) u.role = 'student';
+      return json(res, 200, {
+        user: { id: t.id, name: t.name, email: t.email, role: 'student', emailVerified: true },
+      });
+    }
     if (path === '/api/auth/admin/metrics')
       return json(res, 200, {
         users: { total: 300, verified: 280, byRole: { student: 290, teacher: 8, director: 2 } },
@@ -718,7 +1099,7 @@ const server = createServer(async (req, res) => {
       if (q.get('minRating'))
         items = items.filter((c) => (c.rating.average ?? 0) >= Number(q.get('minRating')));
       if (q.get('sort') === 'newest')
-        items = [...items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        items = [...items].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
       if (q.get('sort') === 'price_asc')
         items = [...items].sort((a, b) => (a.priceCents ?? 0) - (b.priceCents ?? 0));
       const pageSize = Number(q.get('pageSize') ?? 12);
@@ -800,6 +1181,81 @@ const server = createServer(async (req, res) => {
     createdAt: e.createdAt,
   });
 
+  // Spec 018: Libro de Reclamaciones (la hoja es pública; el registro, solo para la Dirección).
+  if (path === '/api/purchase/complaints' && req.method === 'POST') {
+    const b = await readBody(req);
+    const c = b.consumer ?? {};
+    const details = [];
+    const need = (ok, campo, motivo) => ok || details.push({ campo, motivo });
+    need(String(c.name ?? '').trim().length >= 3, 'consumer.name', 'Escribe tu nombre completo');
+    need(
+      c.docType !== 'DNI' || /^\d{8}$/.test(String(c.docNumber ?? '').trim()),
+      'consumer.docNumber',
+      'El número de documento no es válido para el tipo elegido',
+    );
+    need(String(c.address ?? '').trim().length >= 5, 'consumer.address', 'Escribe tu domicilio');
+    need(
+      /^\+?[\d\s-]{6,20}$/.test(String(c.phone ?? '').trim()),
+      'consumer.phone',
+      'Escribe un teléfono válido',
+    );
+    need(
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email ?? '').trim()),
+      'consumer.email',
+      'Escribe un correo válido',
+    );
+    need(
+      String(b.good?.description ?? '').trim().length >= 3,
+      'good.description',
+      'Indica el curso o servicio',
+    );
+    need(
+      String(b.detail ?? '').trim().length >= 20,
+      'detail',
+      'Describe lo ocurrido (entre 20 y 3000 caracteres)',
+    );
+    need(
+      String(b.request ?? '').trim().length >= 5,
+      'request',
+      'Indica tu pedido (entre 5 y 1000 caracteres)',
+    );
+    need(b.accepted === true, 'accepted', 'Confirma que los datos son correctos');
+    if (details.length)
+      return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+    state.complaints ??= [];
+    const n = state.complaints.length + 1;
+    const sheet = {
+      id: `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, '0')}`,
+      number: `${String(n).padStart(6, '0')}-2026`,
+      kind: b.kind,
+      consumer: {
+        name: c.name.trim(),
+        docType: c.docType,
+        docNumber: c.docNumber.trim(),
+        address: c.address.trim(),
+        phone: c.phone.trim(),
+        email: c.email.trim().toLowerCase(),
+        isMinor: Boolean(c.isMinor),
+        guardianName: c.guardianName ?? null,
+        guardianDoc: c.guardianDoc ?? null,
+      },
+      good: b.good,
+      detail: b.detail.trim(),
+      request: b.request.trim(),
+      filedAt: new Date().toISOString(),
+      responseDueOn: '2027-01-01',
+    };
+    state.complaints.unshift(sheet);
+    return json(res, 201, sheet);
+  }
+  if (path === '/api/purchase/director/complaints' && req.method === 'GET') {
+    const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+    const email = state.userSessions.find((x) => x.id === sid)?.email;
+    if (!email) return err(res, 401, 'UNAUTHORIZED', 'Inicia sesión para continuar');
+    if (state.users.get(email)?.role !== 'director')
+      return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+    return json(res, 200, { items: state.complaints ?? [], nextCursor: null });
+  }
   if (path.startsWith('/api/purchase/')) {
     if (!authedSid()) return;
     const rest = path.slice('/api/purchase'.length);
@@ -808,6 +1264,8 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { gateway: 'fake', publicKey: null });
     if (rest === '/purchases/quote' && req.method === 'POST') {
       const c = COURSES.find((x) => x.slug === body.courseSlug);
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (!c || c.modality !== 'paid')
         return err(
           res,
@@ -840,6 +1298,8 @@ const server = createServer(async (req, res) => {
       }
       const c = COURSES.find((x) => x.slug === body.courseSlug);
       if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no está disponible');
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (state.enrollments.some((e) => e.courseSlug === c.slug))
         return err(res, 409, 'ALREADY_ENROLLED', 'Ya estás inscrito en este curso');
       const pct = body.couponCode && String(body.couponCode).toUpperCase() === 'VERANO25' ? 25 : 0;
@@ -919,6 +1379,8 @@ const server = createServer(async (req, res) => {
     }
     if (rest === '/enrollments/free' && req.method === 'POST') {
       const c = COURSES.find((x) => x.slug === body.courseSlug);
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (!c || c.modality !== 'free_limited')
         return err(res, 422, 'COURSE_NOT_FREE', 'Este curso no es gratuito: debes comprarlo');
       let e = state.enrollments.find((x) => x.courseSlug === c.slug);
@@ -1233,6 +1695,142 @@ const server = createServer(async (req, res) => {
       return void res
         .writeHead(204, { 'Set-Cookie': 'refresh_token=; Path=/api/auth; Max-Age=0' })
         .end();
+    }
+    // Spec 017 (US1): postular para enseñar
+    if (rest === '/teacher-applications/me' || rest === '/teacher-applications') {
+      const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+      const email = state.userSessions.find((x) => x.id === sid)?.email;
+      if (!email || !state.sessions.has(sid))
+        return err(res, 401, 'UNAUTHORIZED', 'Debes iniciar sesión');
+      const mine = state.admin.applications.filter((x) => x.userEmail === email).at(-1) ?? null;
+      const canApplyAt =
+        mine?.status === 'rejected'
+          ? new Date(new Date(mine.decidedAt).getTime() + 30 * 86_400_000).toISOString()
+          : null;
+      const view = (x) => {
+        if (!x) return null;
+        const { userEmail: _e, ...o } = x;
+        return o;
+      };
+      if (req.method === 'GET') return json(res, 200, { application: view(mine), canApplyAt });
+      if (state.users.get(email).role !== 'student')
+        return err(res, 403, 'ALREADY_TEACHER', 'Tu cuenta ya es docente o de la Dirección');
+      if (mine?.status === 'pending')
+        return err(
+          res,
+          409,
+          'APPLICATION_PENDING',
+          'Ya tienes una solicitud pendiente de revisión',
+        );
+      if (canApplyAt)
+        return err(
+          res,
+          409,
+          'REAPPLY_TOO_SOON',
+          'Podrás volver a postular 30 días después del rechazo',
+          {
+            details: { canApplyAt },
+          },
+        );
+      const details = [];
+      const lim = [
+        ['specialty', 3, 120, 'La especialidad debe tener entre 3 y 120 caracteres'],
+        ['bio', 50, 2000, 'La presentación debe tener entre 50 y 2 000 caracteres'],
+        [
+          'proposedTitle',
+          5,
+          120,
+          'El título del curso propuesto debe tener entre 5 y 120 caracteres',
+        ],
+        [
+          'proposedSummary',
+          20,
+          1000,
+          'El resumen del curso propuesto debe tener entre 20 y 1 000 caracteres',
+        ],
+      ];
+      for (const [k, min, max, motivo] of lim) {
+        const n = String(body[k] ?? '').trim().length;
+        if (n < min || n > max) details.push({ campo: k, motivo });
+      }
+      if (!/^https:\/\/[^\s.]+\.[^\s]+$/.test(String(body.profileUrl ?? '')))
+        details.push({
+          campo: 'profileUrl',
+          motivo: 'El enlace debe empezar con https:// y tener como máximo 300 caracteres',
+        });
+      if (details.length)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+      const app = {
+        id: `99999999-9999-4999-8999-${String(state.admin.applications.length).padStart(12, '0')}`,
+        status: 'pending',
+        specialty: body.specialty,
+        bio: body.bio,
+        profileUrl: body.profileUrl,
+        proposedTitle: body.proposedTitle,
+        proposedSummary: body.proposedSummary,
+        rejectionReason: null,
+        decidedAt: null,
+        createdAt: new Date().toISOString(),
+        userEmail: email,
+      };
+      state.admin.applications.push(app);
+      return json(res, 201, view(app));
+    }
+    // Spec 017 (US2): enlace público de invitación
+    const pm = /^\/invitations\/([^/]+)(\/accept)?$/.exec(rest);
+    if (pm) {
+      const inv = state.admin.invitations.find((i) => i.token === pm[1]);
+      if (!inv) return err(res, 404, 'INVITATION_INVALID', 'El enlace de invitación no es válido');
+      if (inv.status === 'accepted')
+        return err(res, 410, 'INVITATION_USED', 'Esta invitación ya fue usada');
+      if (inv.status === 'revoked')
+        return err(res, 410, 'INVITATION_REVOKED', 'La Dirección revocó esta invitación');
+      if (new Date(inv.expiresAt) <= new Date())
+        return err(res, 410, 'INVITATION_EXPIRED', 'La invitación venció');
+      const existing = state.users.get(inv.email);
+      if (!pm[2])
+        return json(res, 200, {
+          status: 'pending',
+          name: inv.name,
+          emailMasked: `${inv.email[0]}•••@${inv.email.split('@')[1]}`,
+          hasAccount: Boolean(existing),
+          expiresAt: inv.expiresAt,
+        });
+      if (existing)
+        return err(res, 401, 'LOGIN_REQUIRED', 'Ese correo ya tiene una cuenta: inicia sesión.');
+      if (typeof body.password !== 'string' || body.password.length < 10)
+        return err(res, 400, 'WEAK_PASSWORD', 'La contraseña debe tener entre 10 y 128 caracteres');
+      const u = {
+        id: '88888888-8888-4888-8888-888888888888',
+        name: body.name ?? inv.name,
+        email: inv.email,
+        role: 'teacher',
+        emailVerified: true,
+        createdAt: new Date().toISOString(),
+        password: body.password,
+      };
+      state.users.set(u.email, u);
+      Object.assign(inv, { status: 'accepted', acceptedAt: new Date().toISOString() });
+      const sid = `sess-${Math.random().toString(36).slice(2)}`;
+      state.userSessions.push({
+        id: sid,
+        email: u.email,
+        device: 'Navegador web',
+        createdAt: new Date().toISOString(),
+      });
+      state.sessions.add(sid);
+      return json(
+        res,
+        200,
+        {
+          accessToken: `tok-${sid}`,
+          tokenType: 'Bearer',
+          expiresIn: 900,
+          user: pub(u),
+          evictedSessions: [],
+        },
+        { 'Set-Cookie': `refresh_token=${sid}; Path=/api/auth; HttpOnly; SameSite=Strict` },
+      );
     }
     if (rest === '/password/forgot' && req.method === 'POST')
       return json(res, 202, { status: 'accepted' });

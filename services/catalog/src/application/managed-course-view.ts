@@ -1,4 +1,4 @@
-import type { CourseRecord, SyllabusSection } from './ports/course-repository.js';
+import type { CategoryRecord, CourseRecord, SyllabusSection } from './ports/course-repository.js';
 import type {
   ChangeDecisionDto,
   ManagedCourseDto,
@@ -8,7 +8,8 @@ import type {
 } from './ports/course-dtos.js';
 import type { CourseTerms } from '../domain/course.js';
 import { presentRating } from '../domain/rating.js';
-import type { Submission } from '../domain/submission.js';
+import { isDraftContent, type Submission } from '../domain/submission.js';
+import type { CourseDraft, CourseDraftContent } from '../domain/course-draft.js';
 
 export const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
@@ -28,6 +29,40 @@ export const termsFromDto = (p: ProposedTermsDto): CourseTerms => ({
   minProgressPct: p.minProgressPct,
 });
 
+/** Spec 017: forma JSON de `CourseDraftContent` (fechas en ISO), en `course_drafts.content` y `submissions.proposed`. */
+export interface DraftContentJson {
+  title: string;
+  description: string;
+  categoryId: string;
+  terms: ProposedTermsDto;
+  sections: CourseDraftContent['sections'];
+}
+
+export const draftContentToJson = (c: CourseDraftContent): DraftContentJson => ({
+  title: c.title,
+  description: c.description,
+  categoryId: c.categoryId,
+  terms: termsToDto(c.terms),
+  sections: c.sections.map((s) => ({ ...s, lessons: s.lessons.map((l) => ({ ...l })) })),
+});
+
+export const draftContentFromJson = (j: DraftContentJson): CourseDraftContent => ({
+  title: j.title,
+  description: j.description,
+  categoryId: j.categoryId,
+  terms: termsFromDto(j.terms),
+  sections: j.sections.map((s) => ({
+    id: s.id,
+    title: s.title,
+    lessons: s.lessons.map((l) => ({
+      id: l.id,
+      title: l.title,
+      durationSeconds: l.durationSeconds,
+      videoId: l.videoId ?? null,
+    })),
+  })),
+});
+
 export function submissionToDto(
   s: Submission,
   extra: { courseTitle?: string; teacherName?: string; lessonsWithoutVideo?: number } = {},
@@ -38,7 +73,9 @@ export function submissionToDto(
     ...extra,
     kind: s.kind,
     status: s.status,
-    proposed: s.proposed ? termsToDto(s.proposed) : null,
+    // Spec 017: una versión completa se revisa con `GET /director/submissions/{id}/diff`.
+    proposed: s.proposed && !isDraftContent(s.proposed) ? termsToDto(s.proposed) : null,
+    hasDraftChanges: isDraftContent(s.proposed),
     submittedBy: s.submittedBy,
     submittedAt: s.submittedAt.toISOString(),
     decidedBy: s.decidedBy,
@@ -59,8 +96,25 @@ export function buildManagedCourse(input: {
   includeHistory?: boolean | undefined;
   /** Sin dato (dobles de prueba sin videos): todas las clases cuentan como sin video. */
   lessonsWithoutVideo?: number | undefined;
+  /** Spec 017: borrador del curso vivo; con `overlay` (vista del docente) sus datos reemplazan a los publicados. */
+  draft?: { draft: CourseDraft; category: CategoryRecord; overlay: boolean } | undefined;
 }): ManagedCourseDto {
-  const { course: c, sections, submissions } = input;
+  const { submissions } = input;
+  const d = input.draft;
+  const c: CourseRecord = d?.overlay
+    ? {
+        ...input.course,
+        title: d.draft.content.title,
+        description: d.draft.content.description,
+        category: d.category,
+        ...d.draft.content.terms,
+        durationSeconds: d.draft.content.sections.reduce(
+          (n, s) => n + s.lessons.reduce((m, l) => m + l.durationSeconds, 0),
+          0,
+        ),
+      }
+    : input.course;
+  const sections: SyllabusSection[] = d?.overlay ? d.draft.content.sections : input.sections;
   const changes = submissions.filter((s) => s.kind === 'change');
   const pending = changes.find((s) => s.status === 'pending') ?? null;
   const decided = changes
@@ -68,7 +122,7 @@ export function buildManagedCourse(input: {
     .sort((a, b) => b.decidedAt!.getTime() - a.decidedAt!.getTime())[0];
 
   const pendingChange: PendingChangeDto | null =
-    pending && pending.proposed
+    pending && pending.proposed && !isDraftContent(pending.proposed)
       ? {
           submissionId: pending.id,
           proposed: termsToDto(pending.proposed),
@@ -91,7 +145,7 @@ export function buildManagedCourse(input: {
     status: c.status,
     version: c.version,
     rejectionReason: c.rejectionReason,
-    hasPendingChange: pendingChange !== null,
+    hasPendingChange: pendingChange !== null || d?.draft.status === 'in_review',
     updatedAt: c.updatedAt.toISOString(),
     description: c.description,
     category: { ...c.category },
@@ -123,6 +177,13 @@ export function buildManagedCourse(input: {
       input.lessonsWithoutVideo ?? sections.reduce((n, s) => n + s.lessons.length, 0),
     pendingChange,
     lastChangeDecision,
+    draft: d
+      ? {
+          status: d.draft.status,
+          lastRejectionReason: d.draft.lastRejectionReason,
+          updatedAt: d.draft.updatedAt.toISOString(),
+        }
+      : null,
     ...(input.includeHistory
       ? {
           submissions: [...submissions]

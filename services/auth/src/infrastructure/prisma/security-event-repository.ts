@@ -54,6 +54,19 @@ export class PrismaSecurityEventRepository implements SecurityEventRepository {
       where: {
         ...(filter.userId ? { userId: filter.userId } : {}),
         ...(filter.type ? { type: filter.type } : {}),
+        ...(filter.types ? { type: { in: [...filter.types] } } : {}),
+        ...(filter.involving
+          ? {
+              AND: [
+                {
+                  OR: [
+                    { userId: filter.involving },
+                    { metadata: { path: ['actorId'], equals: filter.involving } },
+                  ],
+                },
+              ],
+            }
+          : {}),
         ...(filter.from || filter.to
           ? {
               createdAt: {

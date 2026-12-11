@@ -336,6 +336,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /admin/metrics:
@@ -444,8 +446,10 @@ paths:
     get:
       tags:
         - Interno
-      summary: Nombre visible de una cuenta (servicio a servicio; no expuesto por el gateway)
-      description: Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404.
+      summary: Nombre visible y rol de una cuenta (servicio a servicio; no expuesto por el gateway)
+      description: >-
+        Autenticado con `X-Internal-Token`. Sin `INTERNAL_API_TOKEN` responde 404. Catalog usa el rol para validar el
+        docente de destino de una transferencia (spec 017).
       operationId: getInternalProfile
       parameters:
         - $ref: '#/components/parameters/UserId'
@@ -456,7 +460,7 @@ paths:
             type: string
       responses:
         '200':
-          description: Nombre de la cuenta
+          description: Nombre y rol de la cuenta
           content:
             application/json:
               schema:
@@ -464,12 +468,15 @@ paths:
                 required:
                   - id
                   - name
+                  - role
                 properties:
                   id:
                     type: string
                     format: uuid
                   name:
                     type: string
+                  role:
+                    $ref: '#/components/schemas/Role'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -568,6 +575,442 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  # Spec 017 (US2): invitaciones de docentes y quitar el rol (contracts/auth-onboarding.md)
+  /teacher-applications/me:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Mi última solicitud para enseñar
+      description: >-
+        Estado y, si fue rechazada, el motivo. `canApplyAt` indica desde cuándo se puede volver a postular tras un
+        rechazo reciente (30 días).
+      operationId: getMyTeacherApplication
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Solicitud (o `null`) y fecha de reintento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [application, canApplyAt]
+                properties:
+                  application:
+                    oneOf:
+                      - $ref: '#/components/schemas/TeacherApplication'
+                      - type: 'null'
+                  canApplyAt:
+                    type: [string, 'null']
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /teacher-applications:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Postular para enseñar (solo alumnos)
+      operationId: submitTeacherApplication
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherApplicationRequest'
+      responses:
+        '201':
+          description: Solicitud creada y pendiente de revisión
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teacher-applications:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Solicitudes, de la más antigua a la más reciente (solo Dirección)
+      operationId: listTeacherApplications
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TeacherApplicationStatus'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de solicitudes con la cuenta de cada una
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplicationPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /director/teacher-applications/{applicationId}/approve:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Aprobar una solicitud (solo Dirección)
+      description: Asigna el rol Docente (`role_changes.source = application`) y envía el correo de aprobación.
+      operationId: approveTeacherApplication
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: Solicitud aprobada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teacher-applications/{applicationId}/reject:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Rechazar una solicitud con motivo (solo Dirección)
+      operationId: rejectTeacherApplication
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+      responses:
+        '200':
+          description: Solicitud rechazada; la persona recibe el motivo por correo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherApplication'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/onboarding-events:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Historial de incorporación de docentes (solo Dirección)
+      description: >-
+        Postulaciones, invitaciones y retiros del rol, del más reciente al más antiguo, con quién actuó y sobre quién.
+        `userId` filtra los eventos donde la persona es el destino o quien actuó. El registro es de solo anexar.
+      operationId: listOnboardingEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/OnboardingEventType'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de eventos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingEventPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /director/teacher-invitations:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Invitar a una persona a ser docente (solo Dirección)
+      description: >-
+        Crea una invitación de un solo uso que vence a los 7 días y envía el correo con el enlace. El token en claro
+        solo viaja en el correo.
+      operationId: inviteTeacher
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTeacherRequest'
+      responses:
+        '201':
+          description: Invitación creada y correo enviado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInvitation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Invitaciones, de la más reciente a la más antigua (solo Dirección)
+      description: El estado es el efectivo; una pendiente vencida se muestra `expired`.
+      operationId: listTeacherInvitations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TeacherInvitationStatus'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de invitaciones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInvitationPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /director/teacher-invitations/{invitationId}/resend:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Reenviar una invitación pendiente o vencida (token y vencimiento nuevos)
+      operationId: resendTeacherInvitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationId'
+      responses:
+        '200':
+          description: Invitación renovada; el enlace anterior deja de servir
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInvitation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teacher-invitations/{invitationId}/revoke:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Revocar una invitación pendiente
+      operationId: revokeTeacherInvitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationId'
+      responses:
+        '200':
+          description: Invitación revocada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherInvitation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /director/teachers:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Docentes, por nombre, con búsqueda por nombre o correo (solo Dirección)
+      operationId: listTeachers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - $ref: '#/components/parameters/Limit'
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Página de docentes; `since` es la fecha en que obtuvo el rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /director/teachers/{userId}:
+    delete:
+      tags:
+        - Incorporación de docentes
+      summary: Quitar el rol Docente (pasa a alumno; conserva compras, certificados y cursos)
+      description: >-
+        Si tiene cursos publicados, en revisión o «Próximamente» responde 409 `TEACHER_HAS_ACTIVE_COURSES` con la lista
+        en `details.courses`. Cierra las sesiones de la cuenta. Si el catálogo no responde, 503 `CATALOG_UNAVAILABLE`.
+      operationId: removeTeacherRole
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Rol quitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /invitations/{token}:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Datos públicos de una invitación (máx. 10 intentos cada 15 min por IP)
+      operationId: getTeacherInvitation
+      parameters:
+        - $ref: '#/components/parameters/InvitationToken'
+      responses:
+        '200':
+          description: Invitación vigente; el correo va enmascarado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicInvitation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /invitations/{token}/accept:
+    post:
+      tags:
+        - Incorporación de docentes
+      summary: Aceptar una invitación y abrir sesión como docente
+      description: >-
+        Sin cuenta: `{ name?, password }` crea la cuenta docente verificada. Con cuenta: hace falta la sesión de esa
+        misma cuenta (Authorization), y el cuerpo va vacío. Responde como `/login`, con la cookie `refresh_token`.
+      operationId: acceptTeacherInvitation
+      parameters:
+        - $ref: '#/components/parameters/InvitationToken'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+      responses:
+        '200':
+          description: Invitación aceptada y sesión abierta
+          headers:
+            Set-Cookie:
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     bearerAuth:
@@ -575,6 +1018,41 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InvitationToken:
+      name: token
+      in: path
+      required: true
+      description: Token del enlace del correo (nunca se guarda en claro)
+      schema:
+        type: string
+        pattern: '^[\w-]{20,200}$'
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
     UserId:
       name: userId
       in: path
@@ -613,6 +1091,20 @@ components:
             $ref: '#/components/schemas/Error'
     NotFound:
       description: No existe
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: >-
+        Conflicto con el estado actual (p. ej. `ALREADY_TEACHER`, `INVITATION_PENDING`, `INVITATION_NOT_RESENDABLE`,
+        `INVITATION_NOT_PENDING`, `INVITATION_EMAIL_MISMATCH`, `NOT_A_TEACHER`, `TEACHER_HAS_ACTIVE_COURSES`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Gone:
+      description: Invitación vencida (`INVITATION_EXPIRED`), usada (`INVITATION_USED`) o revocada (`INVITATION_REVOKED`)
       content:
         application/json:
           schema:
@@ -819,6 +1311,7 @@ components:
             - password_reset
             - expired
             - token_reuse
+            - role_changed
             - null
         suspicious:
           type: boolean
@@ -907,10 +1400,295 @@ components:
                 - INVALID_JSON
                 - PAYLOAD_TOO_LARGE
                 - BAD_REQUEST
+                - ALREADY_TEACHER
+                - INVITATION_PENDING
+                - INVITATION_INVALID
+                - INVITATION_EXPIRED
+                - INVITATION_USED
+                - INVITATION_REVOKED
+                - INVITATION_EMAIL_MISMATCH
+                - LOGIN_REQUIRED
+                - WEAK_PASSWORD
+                - NOT_A_TEACHER
+                - TEACHER_HAS_ACTIVE_COURSES
+                - CATALOG_UNAVAILABLE
             message:
               type: string
               description: Mensaje en español para el usuario
             details: {}
+    OnboardingEventType:
+      type: string
+      enum:
+        - teacher_application.submitted
+        - teacher_application.approved
+        - teacher_application.rejected
+        - teacher_invitation.created
+        - teacher_invitation.resent
+        - teacher_invitation.revoked
+        - teacher_invitation.accepted
+        - teacher_invitation.expired
+        - teacher_role.removed
+    OnboardingEventPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, type, actor, target, metadata, createdAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              type:
+                $ref: '#/components/schemas/OnboardingEventType'
+              actor:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+              target:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, name, email]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      email:
+                        type: string
+              metadata:
+                type: object
+              createdAt:
+                type: string
+                format: date-time
+        nextCursor:
+          type: [string, 'null']
+    TeacherApplicationStatus:
+      type: string
+      enum: [pending, approved, rejected, approved_by_invitation]
+    TeacherApplicationRequest:
+      type: object
+      required: [specialty, bio, profileUrl, proposedTitle, proposedSummary]
+      properties:
+        specialty:
+          type: string
+          minLength: 3
+          maxLength: 120
+        bio:
+          type: string
+          minLength: 50
+          maxLength: 2000
+        profileUrl:
+          type: string
+          format: uri
+          pattern: '^https://'
+          maxLength: 300
+        proposedTitle:
+          type: string
+          minLength: 5
+          maxLength: 120
+        proposedSummary:
+          type: string
+          minLength: 20
+          maxLength: 1000
+    TeacherApplication:
+      type: object
+      required:
+        [
+          id,
+          status,
+          specialty,
+          bio,
+          profileUrl,
+          proposedTitle,
+          proposedSummary,
+          rejectionReason,
+          decidedAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/TeacherApplicationStatus'
+        specialty:
+          type: string
+        bio:
+          type: string
+        profileUrl:
+          type: string
+        proposedTitle:
+          type: string
+        proposedSummary:
+          type: string
+        rejectionReason:
+          type: [string, 'null']
+        decidedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    TeacherApplicationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TeacherApplication'
+              - type: object
+                required: [user]
+                properties:
+                  user:
+                    type: object
+                    required: [id, name, email]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      email:
+                        type: string
+        nextCursor:
+          type: [string, 'null']
+    InviteTeacherRequest:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    TeacherInvitationStatus:
+      type: string
+      enum:
+        - pending
+        - accepted
+        - revoked
+        - expired
+    TeacherInvitation:
+      type: object
+      required:
+        [
+          id,
+          name,
+          email,
+          status,
+          expiresAt,
+          resendCount,
+          lastSentAt,
+          acceptedAt,
+          revokedAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        status:
+          $ref: '#/components/schemas/TeacherInvitationStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        resendCount:
+          type: integer
+          minimum: 0
+        lastSentAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: [string, 'null']
+          format: date-time
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    TeacherInvitationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherInvitation'
+        nextCursor:
+          type: [string, 'null']
+    TeacherPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, email, since]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              email:
+                type: string
+              since:
+                type: string
+                format: date-time
+        nextCursor:
+          type: [string, 'null']
+    PublicInvitation:
+      type: object
+      required: [status, name, emailMasked, hasAccount, expiresAt]
+      properties:
+        status:
+          const: pending
+        name:
+          type: string
+        emailMasked:
+          type: string
+        hasAccount:
+          type: boolean
+          description: El correo ya tiene cuenta; para aceptar hay que iniciar sesión con ella
+        expiresAt:
+          type: string
+          format: date-time
+    AcceptInvitationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
     SecurityEventType:
       type: string
       enum:
@@ -926,6 +1704,15 @@ components:
         - email_verified
         - role_changed
         - token_reuse
+        - teacher_application.submitted
+        - teacher_application.approved
+        - teacher_application.rejected
+        - teacher_invitation.created
+        - teacher_invitation.resent
+        - teacher_invitation.revoked
+        - teacher_invitation.accepted
+        - teacher_invitation.expired
+        - teacher_role.removed
     SecurityEvent:
       type: object
       required:

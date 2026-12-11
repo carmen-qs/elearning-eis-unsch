@@ -37,7 +37,13 @@ export class FlushProgressUseCase {
     const outlines = new Map<string, Awaited<ReturnType<OutlineSource['get']>>>();
     for (const id of courseIds) {
       try {
-        outlines.set(id, await this.d.outlines.get(id));
+        // Spec 017 (FR-041): un curso retirado sigue sumando para quienes lo compraron (los latidos ya pasaron el acceso).
+        const outline =
+          (await this.d.outlines.get(id)) ??
+          (await this.d.outlines
+            .get(id, { review: true })
+            .then((o) => (o && (o.status === 'draft' || o.status === 'coming_soon') ? o : null)));
+        outlines.set(id, outline);
       } catch (err) {
         this.d.logger.warn(
           { courseId: id, err: String(err) },

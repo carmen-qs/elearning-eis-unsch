@@ -17,6 +17,10 @@ Reproducción de clases con URL firmada y progreso del estudiante. Diseño en
   vigente; devuelve una URL firmada de 1 h y la posición de retoma. El navegador nunca recibe el UID suelto, solo la URL firmada (con `requireSignedURLs` el UID no sirve sin token).
 - **Inscripciones**: proyección propia alimentada por `purchase:events` (grupo `progress`).
 - **Temario**: API interna del catálogo (`GET /internal/courses/{id}/outline`, `INTERNAL_API_TOKEN`).
+- **Spec 017**: el docente dueño y la Dirección reproducen el temario del borrador (`include=draft`, sin caché larga),
+  así revisan un video nuevo antes de aprobarlo; los alumnos siempre reciben lo publicado. Después de confirmar la
+  inscripción, un alumno conserva el acceso a un curso retirado o en «Próximamente» (`include=unpublished`) en el
+  latido, la reproducción, el avance y el volcado.
 
 ## Firmante de video (puerto `VideoSigner`)
 

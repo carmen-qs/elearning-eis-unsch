@@ -20,7 +20,7 @@ function setup(status = 'in_review') {
   const urls: string[] = [];
   const fetchImpl = (async (url: string) => {
     urls.push(url);
-    const review = url.endsWith('?include=unpublished');
+    const review = url.endsWith('?include=unpublished') || url.endsWith('?include=draft');
     return review || status === 'published'
       ? new Response(JSON.stringify(outline(status)), { status: 200 })
       : new Response('{}', { status: 404 });
@@ -44,6 +44,17 @@ describe('HttpOutlineSource con revisión', () => {
     // la segunda petición de revisión sale de la caché
     await src.get(ID, { review: true });
     expect(urls).toHaveLength(2);
+  });
+});
+
+describe('HttpOutlineSource con borrador (spec 017)', () => {
+  it('`draft` usa include=draft y su propia clave de caché de 30 s', async () => {
+    const { src, store, urls } = setup('published');
+    const r = await src.get(ID, { draft: true });
+    expect(r?.courseId).toBe(ID);
+    expect(urls).toEqual([`http://catalog/internal/courses/${ID}/outline?include=draft`]);
+    expect(store.get(`progress:outline:draft:${ID}`)?.ttl).toBe(30);
+    expect(store.has(`progress:outline:${ID}`)).toBe(false);
   });
 });
 

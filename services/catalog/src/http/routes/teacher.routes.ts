@@ -3,6 +3,8 @@ import type { RequestHandler } from 'express';
 import { requireRole, requireVerifiedEmail, type AuthContext } from '@eis/shared';
 import {
   createCourse,
+  discardDraft,
+  getDraft,
   getMyCourse,
   listMyCourses,
   replaceSyllabus,
@@ -130,6 +132,29 @@ export function teacherRoutes(
           courseId,
         }),
       );
+    },
+  );
+
+  // Spec 017 (US7): versión en borrador de un curso vivo.
+  r.get(
+    '/teacher/courses/:courseId/draft',
+    validate({ params: courseIdParams }),
+    async (_req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      res.json(
+        await getDraft(deps, { actor: actorOf(res), requestId: requestIdOf(res), courseId }),
+      );
+    },
+  );
+
+  r.delete(
+    '/teacher/courses/:courseId/draft',
+    ...write,
+    validate({ params: courseIdParams }),
+    async (_req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      await discardDraft(deps, { actor: actorOf(res), requestId: requestIdOf(res), courseId });
+      res.status(204).end();
     },
   );
 

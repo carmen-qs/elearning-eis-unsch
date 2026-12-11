@@ -89,7 +89,9 @@ export default async function CoursePage({ params }: { params: Params }) {
     return <ErrorState message={loaded.error} retryHref={`/cursos/${encodeURIComponent(slug)}`} />;
   const c = loaded.course;
   const window = c.accessWindow;
-  const buyable = c.modality === 'paid' || window?.state === 'open';
+  // Spec 017 (FR-026): «Próximamente» se muestra, pero no se compra ni se inscribe.
+  const comingSoon = c.status === 'coming_soon' || c.available === false;
+  const buyable = !comingSoon && (c.modality === 'paid' || window?.state === 'open');
   const style = categoryStyle(c.category.slug);
 
   return (
@@ -116,7 +118,14 @@ export default async function CoursePage({ params }: { params: Params }) {
               aria-hidden="true"
               className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-bg/80 to-bg/20"
             />
-            <p className="etiqueta text-link">{c.category.name}</p>
+            <p className="etiqueta text-link">
+              {c.category.name}
+              {comingSoon ? (
+                <span className="ml-3 rounded-btn bg-black/70 px-2.5 py-1 text-gold-soft">
+                  Próximamente
+                </span>
+              ) : null}
+            </p>
             <h1 className="mt-3 max-w-2xl text-4xl leading-tight tracking-tight sm:text-5xl">
               {c.title}
             </h1>
@@ -197,7 +206,9 @@ export default async function CoursePage({ params }: { params: Params }) {
             </Link>
           ) : (
             <p className="mt-4 rounded-btn bg-surface-2 p-3 text-sm">
-              Por ahora no se puede tomar este curso.
+              {comingSoon
+                ? 'Próximamente: este curso aún no está a la venta.'
+                : 'Por ahora no se puede tomar este curso.'}
             </p>
           )}
         </aside>

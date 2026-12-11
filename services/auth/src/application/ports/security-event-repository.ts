@@ -9,6 +9,10 @@ export interface SecurityEventRecord extends SecurityEventInput {
 export interface SecurityEventFilter {
   userId?: string;
   type?: SecurityEventType;
+  /** Spec 017 (US4): solo estos tipos. */
+  types?: readonly SecurityEventType[];
+  /** Spec 017 (US4): eventos donde la persona es el destino (`userId`) o quien actuó (`metadata.actorId`). */
+  involving?: string;
   from?: Date;
   to?: Date;
 }

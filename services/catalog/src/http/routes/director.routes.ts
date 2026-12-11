@@ -6,9 +6,14 @@ import {
   approveSubmission,
   createCategory,
   getCourseAsDirector,
+  getSubmissionDiff,
   setReviewVisibility,
   listSubmissions,
   rejectSubmission,
+  transferCourse,
+  listCoursesAsDirector,
+  listAudit,
+  changeCourseStatus,
   updateCategory,
   type DirectorDeps,
 } from '../../application/use-cases/director/index.js';
@@ -22,6 +27,11 @@ import {
   inboxQuery,
   rejectBody,
   submissionIdParams,
+  transferBody,
+  directorCoursesQuery,
+  auditQuery,
+  approveBody,
+  statusBody,
 } from '../schemas/director.js';
 
 const directorOf = (res: { locals: Record<string, unknown> }) =>
@@ -58,6 +68,39 @@ export function directorRoutes(
     },
   );
 
+  // Spec 017 (US4): auditoría de cursos.
+  r.get('/director/audit', ...director, validate({ query: auditQuery }), async (_req, res) => {
+    const q = validated(res, 'query', auditQuery);
+    res.json(
+      await listAudit(deps, {
+        limit: q.limit,
+        ...(q.courseId ? { courseId: q.courseId } : {}),
+        ...(q.actorId ? { actorId: q.actorId } : {}),
+        ...(q.teacherId ? { teacherId: q.teacherId } : {}),
+        ...(q.action ? { action: q.action } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      }),
+    );
+  });
+
+  // Spec 017: cualquier curso, para transferirlo o cambiar su estado.
+  r.get(
+    '/director/courses',
+    ...director,
+    validate({ query: directorCoursesQuery }),
+    async (_req, res) => {
+      const q = validated(res, 'query', directorCoursesQuery);
+      res.json(
+        await listCoursesAsDirector(deps, {
+          ...(q.status ? { status: q.status } : {}),
+          ...(q.q ? { q: q.q } : {}),
+          ...(q.cursor ? { cursor: q.cursor } : {}),
+          limit: q.limit,
+        }),
+      );
+    },
+  );
+
   r.get(
     '/director/courses/:courseId',
     ...director,
@@ -68,17 +111,69 @@ export function directorRoutes(
     },
   );
 
+  // Spec 017 (US5): publicar, «Próximamente» o retirar del catálogo.
   r.post(
-    '/director/submissions/:submissionId/approve',
+    '/director/courses/:courseId/status',
     ...write,
+    validate({ params: courseIdParams, body: statusBody }),
+    async (req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      const body = req.body as { action: 'publish' | 'coming_soon' | 'retire'; reason?: string };
+      res.json(
+        await changeCourseStatus(deps, {
+          directorId: directorOf(res),
+          courseId,
+          action: body.action,
+          ...(body.reason !== undefined ? { reason: body.reason } : {}),
+          requestId: requestIdOf(res),
+        }),
+      );
+    },
+  );
+
+  // Spec 017 (US3): transferir un curso a otro docente.
+  r.post(
+    '/director/courses/:courseId/transfer',
+    ...write,
+    validate({ params: courseIdParams, body: transferBody }),
+    async (req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      const { teacherId } = req.body as { teacherId: string };
+      res.json(
+        await transferCourse(deps, {
+          directorId: directorOf(res),
+          courseId,
+          teacherId,
+          requestId: requestIdOf(res),
+        }),
+      );
+    },
+  );
+
+  // Spec 017 (FR-036): qué cambia un envío de cambios respecto de lo publicado.
+  r.get(
+    '/director/submissions/:submissionId/diff',
+    ...director,
     validate({ params: submissionIdParams }),
     async (_req, res) => {
       const { submissionId } = validated(res, 'params', submissionIdParams);
+      res.json(await getSubmissionDiff(deps, { submissionId }));
+    },
+  );
+
+  r.post(
+    '/director/submissions/:submissionId/approve',
+    ...write,
+    validate({ params: submissionIdParams, body: approveBody }),
+    async (req, res) => {
+      const { submissionId } = validated(res, 'params', submissionIdParams);
+      const as = (req.body as { as?: 'published' | 'coming_soon' } | undefined)?.as;
       res.json(
         await approveSubmission(deps, {
           directorId: directorOf(res),
           submissionId,
           requestId: requestIdOf(res),
+          ...(as ? { as } : {}),
         }),
       );
     },

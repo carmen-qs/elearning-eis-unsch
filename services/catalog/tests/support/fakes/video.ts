@@ -93,6 +93,8 @@ interface LessonRow {
   currentVideoId: string | null;
   durationSeconds: number;
   published: boolean;
+  /** Spec 017: curso vivo (sus videos van al borrador). */
+  live: boolean;
 }
 
 /** Repositorio en memoria con las mismas reglas que el de Prisma (data-model.md §1.2). */
@@ -102,6 +104,7 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
   readonly deletions = new Map<string, number>();
   readonly events: DomainEvent[] = [];
   readonly cacheBumps: string[] = [];
+  readonly draftRemovals: Array<{ courseId: string; lessonId: string }> = [];
   /** Reloj de `createdAt` (las pruebas lo atan al FakeClock). */
   now: () => Date = () => new Date();
 
@@ -110,6 +113,7 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
       currentVideoId: null,
       durationSeconds: 60,
       published: true,
+      live: false,
       ...row,
     });
   }
@@ -122,7 +126,13 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
     const l = this.lessons.get(lessonId);
     return Promise.resolve(
       l && l.courseId === courseId
-        ? { lessonId, courseId, teacherId: l.teacherId, currentVideoId: l.currentVideoId }
+        ? {
+            lessonId,
+            courseId,
+            teacherId: l.teacherId,
+            currentVideoId: l.currentVideoId,
+            courseLive: l.live,
+          }
         : null,
     );
   }
@@ -173,6 +183,10 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
       requestId,
       payload: { lessonId: l.lessonId, courseId: l.courseId, videoId },
     });
+    return Promise.resolve(true);
+  }
+  removeDraftVideo(courseId: string, lessonId: string): Promise<boolean> {
+    this.draftRemovals.push({ courseId, lessonId });
     return Promise.resolve(true);
   }
   listCourse(courseId: string): Promise<CourseVideoRow[]> {
@@ -275,6 +289,11 @@ export class InMemoryLessonVideoRepository implements LessonVideoRepository {
   deletionFailed(videoId: string): Promise<void> {
     this.deletions.set(videoId, (this.deletions.get(videoId) ?? 0) + 1);
     return Promise.resolve();
+  }
+  readonly orphanPurges: Date[] = [];
+  purgeOrphanStaged(before: Date): Promise<number> {
+    this.orphanPurges.push(before);
+    return Promise.resolve(0);
   }
   purgeTerminal(before: Date): Promise<number> {
     let n = 0;

@@ -12,10 +12,8 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
   sin tildes, filtros, orden y paginación), `GET /courses/{slug}` y `GET /courses/{slug}/reviews`.
   Solo cursos publicados; uno que no lo está responde igual que uno inexistente (404).
 - **US2 lista** (gestión del docente, con sesión de docente): `GET`/`POST /teacher/courses`,
-  `GET`/`PATCH /teacher/courses/{id}`, `PUT …/syllabus`, `POST …/submit` y `…/withdraw`. En un curso
-  publicado el título, la descripción, la categoría y el temario se publican de inmediato; precio,
-  modalidad, ventana de acceso y porcentaje quedan como **cambio pendiente** hasta que la Dirección
-  lo autorice (FR-013, opción B).
+  `GET`/`PATCH /teacher/courses/{id}`, `PUT …/syllabus`, `POST …/submit` y `…/withdraw`. Desde la spec 017,
+  ningún cambio de un curso publicado se publica sin la Dirección (ver abajo; reemplaza FR-013).
 - **US3 lista** (Dirección): `GET /director/submissions` (bandeja, los más antiguos primero),
   `GET /director/courses/{id}` (curso completo con historial), `POST …/approve` y `…/reject` (motivo
   obligatorio), y `POST`/`PUT /categories`. El autor de un curso no puede decidir sobre él. Al
@@ -26,6 +24,24 @@ Diseño en [`specs/002-catalogo-cursos/`](../../specs/002-catalogo-cursos/) y co
   o mostrar sí, y ajusta el promedio en la misma transacción.
 
 El detalle de tareas está en `specs/002-catalogo-cursos/tasks.md`.
+
+## Revisión de cambios, estados y transferencia (spec 017, [ADR-025](../../docs/adr/ADR-025-incorporacion-docentes-y-revision-de-cambios.md))
+
+- **Versión en borrador** (`course_drafts`): en un curso `published` o `coming_soon`, `PATCH` y `PUT …/syllabus`
+  escriben en el borrador; `POST …/submit` lo envía a revisión y la Dirección lo aprueba (se aplica en una
+  transacción) o lo rechaza con motivo. Los alumnos siempre ven lo publicado.
+- **Videos `staged`**: un video listo de un curso vivo va al borrador y emite `lesson.video.staged` (ai-assistant lo
+  transcribe sin ingerirlo); al aprobar se emiten `lesson.video.ready` y `lesson.video.removed`. El temario interno
+  acepta `include=draft` (docente dueño y Dirección) e `include=unpublished` (alumnos inscritos en cursos retirados).
+  Un video que estuvo listo se borra del almacenamiento 20 min después de reemplazarlo o quitarlo (los alumnos
+  pueden tener una copia del temario de 5 min y una URL firmada de 15 min); las subidas rechazadas, al instante.
+- **Estados**: `coming_soon` («Próximamente»: visible en el listado y el detalle, sin compra). La Dirección autoriza
+  como publicado o «Próximamente» (`approve` con `as`) y cambia el estado con
+  `POST /director/courses/{id}/status` (`publish`, `coming_soon` o `retire` con motivo de 10 a 500 caracteres;
+  retirar devuelve el curso a `draft` y emite `course.retired`).
+- **Dirección**: `GET /director/courses` (todos los cursos con su docente, `q` busca en título y docente),
+  `POST /director/courses/{id}/transfer` (cambia solo dueño y nombre visible; el resto cuelga del `courseId`) y
+  `GET /director/audit` (historial de `audit_log`, que solo admite inserciones por trigger).
 
 ## Caché de lectura pública (ADR-015)
 
@@ -45,18 +61,18 @@ Cada respuesta pública pasa por una caché Redis con claves versionadas y singl
 Marcadores en la sección `catalog` de [`.env.example`](../../.env.example); nada de secretos en el
 repositorio.
 
-| Variable                                        | Por defecto              | Uso                                                                                              |
-| ----------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                                  | —                        | PostgreSQL por PgBouncer (modo transacción)                                                      |
-| `DIRECT_URL`                                    | —                        | Conexión directa, solo migraciones y scripts de siembra                                          |
-| `DATABASE_REPLICA_URL`                          | vacío                    | Réplica de lectura para las lecturas públicas; si falta o cae, se lee del primario               |
-| `REDIS_URL`                                     | `redis://localhost:6379` | Caché, versiones, candados, sesiones (`auth-guard`) y el stream `catalog:events`                 |
-| `AUTH_JWKS_URL`                                 | —                        | JWKS público de `auth` para validar los JWT                                                      |
-| `PUBLIC_BASE_URL`                               | `http://localhost:8080`  | URL pública del gateway: base de las URLs de purga (obligatoria en producción)                   |
-| `CACHE_TTL_SECONDS`                             | `300` (máx. 300)         | TTL de la caché del origen; se aplica jitter hacia abajo (240–300 s)                             |
-| `EDGE_MAX_AGE` / `EDGE_S_MAXAGE` / `EDGE_SWR`   | `30` / `60` / `120`      | `Cache-Control` de las rutas públicas (el tope de obsolescencia en el borde es `s-maxage + swr`) |
-| `CDN_PURGER`                                    | `log`                    | `log` (registra) o `noop`; el adaptador de Cloudflare queda fuera de esta versión                |
-| `CDN_PURGE_MODE`                                | `url`                    | `url` (plan gratuito) o `tag` (purga por `Cache-Tag`)                                            |
+| Variable                                        | Por defecto              | Uso                                                                                                                                                                                                                   |
+| ----------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                  | —                        | PostgreSQL por PgBouncer (modo transacción)                                                                                                                                                                           |
+| `DIRECT_URL`                                    | —                        | Conexión directa, solo migraciones y scripts de siembra                                                                                                                                                               |
+| `DATABASE_REPLICA_URL`                          | vacío                    | Réplica de lectura para las lecturas públicas; si falta o cae, se lee del primario                                                                                                                                    |
+| `REDIS_URL`                                     | `redis://localhost:6379` | Caché, versiones, candados, sesiones (`auth-guard`) y el stream `catalog:events`                                                                                                                                      |
+| `AUTH_JWKS_URL`                                 | —                        | JWKS público de `auth` para validar los JWT                                                                                                                                                                           |
+| `PUBLIC_BASE_URL`                               | `http://localhost:8080`  | URL pública del gateway: base de las URLs de purga (obligatoria en producción)                                                                                                                                        |
+| `CACHE_TTL_SECONDS`                             | `300` (máx. 300)         | TTL de la caché del origen; se aplica jitter hacia abajo (240–300 s)                                                                                                                                                  |
+| `EDGE_MAX_AGE` / `EDGE_S_MAXAGE` / `EDGE_SWR`   | `30` / `60` / `120`      | `Cache-Control` de las rutas públicas (el tope de obsolescencia en el borde es `s-maxage + swr`)                                                                                                                      |
+| `CDN_PURGER`                                    | `log`                    | `log` (registra) o `noop`; el adaptador de Cloudflare queda fuera de esta versión                                                                                                                                     |
+| `CDN_PURGE_MODE`                                | `url`                    | `url` (plan gratuito) o `tag` (purga por `Cache-Tag`)                                                                                                                                                                 |
 | `ENROLLMENT_CHECKER` / `ALLOW_FAKE_ENROLLMENTS` | `redis` / `false`        | Inscripciones: `projected` (valor normal, con purchase en marcha), `redis` (desarrollo sin purchase) o `fake` (pruebas; en producción exige `ALLOW_FAKE_ENROLLMENTS=true`). Compose y `.env.example` usan `projected` |
 
 ## Borde (Cloudflare): URLs canónicas y purga

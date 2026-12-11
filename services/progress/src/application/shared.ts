@@ -31,6 +31,33 @@ export async function loadOutline(
   return outline;
 }
 
+/**
+ * Spec 017 (FR-041, R-09): estados en que quien ya tiene acceso conserva el curso aunque no esté publicado: retirado
+ * (`draft`) o devuelto a «Próximamente». En revisión o rechazado nunca tuvo alumnos.
+ */
+const KEPT_FOR_ENROLLED = new Set(['draft', 'coming_soon']);
+
+/**
+ * Temario para quien **ya pasó** `requireAccess`: lo publicado o, si el curso salió del catálogo, lo vigente. Nunca
+ * llamar sin comprobar el acceso antes.
+ */
+export async function loadEnrolledOutline(
+  source: OutlineSource,
+  courseId: string,
+  opts: { fresh?: boolean } = {},
+): Promise<CourseOutline> {
+  try {
+    return await loadOutline(source, courseId, opts);
+  } catch (err) {
+    if (!(err instanceof DomainError) || err.code !== 'NOT_FOUND') throw err;
+  }
+  const any = await loadOutline(source, courseId, { ...opts, review: true });
+  if (!KEPT_FOR_ENROLLED.has(any.status ?? 'published')) {
+    throw new DomainError('NOT_FOUND', 'El curso no está disponible');
+  }
+  return any;
+}
+
 export function findLesson(outline: CourseOutline, lessonId: string): OutlineLesson {
   const lesson = outline.lessons.find((l) => l.id === lessonId);
   if (!lesson) throw new DomainError('NOT_FOUND', 'La clase no existe en este curso');

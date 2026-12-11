@@ -29,7 +29,11 @@ export interface CourseSummaryDto {
   currency: 'PEN';
   accessWindow: AccessWindowDto | null;
   rating: Rating;
-  publishedAt: string;
+  /** `null` mientras el curso está «Próximamente» y nunca se publicó. */
+  publishedAt: string | null;
+  /** Spec 017 (FR-026): `coming_soon` se ve en el catálogo, pero no se compra ni se reproduce. */
+  status: 'published' | 'coming_soon';
+  available: boolean;
 }
 
 export interface CoursePageDto {

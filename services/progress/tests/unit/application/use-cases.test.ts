@@ -44,7 +44,13 @@ function setup() {
   });
   const heartbeat = new HeartbeatUseCase({ access, outlines, heartbeats, clock });
   const complete = new CompleteLessonUseCase({ access, outlines, heartbeats, clock });
-  const progress = new CourseProgressUseCase({ outlines, reader: store, heartbeats, clock });
+  const progress = new CourseProgressUseCase({
+    access,
+    outlines,
+    reader: store,
+    heartbeats,
+    clock,
+  });
   const flush = new FlushProgressUseCase({
     uow: store,
     heartbeats,
@@ -322,5 +328,101 @@ describe('FlushProgressUseCase y CourseProgressUseCase', () => {
     await s.flush.execute();
     s.heartbeats.down = true;
     expect((await s.progress.execute(USER, s.course.courseId)).completedLessons).toBe(1);
+  });
+});
+
+describe('PlaybackUseCase: versión en borrador (spec 017, US7)', () => {
+  let s: ReturnType<typeof setup>;
+  const NEW = 'b'.repeat(32);
+  beforeEach(() => {
+    s = setup();
+    const draft = structuredClone(s.course);
+    draft.lessons[0]!.videoUid = NEW;
+    draft.lessons.push({ id: randomUUID(), durationSeconds: 60, position: 5, videoUid: NEW });
+    s.outlines.drafts.set(s.course.courseId, draft);
+  });
+  const run = (userId: string, role: 'student' | 'teacher' | 'director', lessonId: string) =>
+    s.playback.execute({ userId, role, courseId: s.course.courseId, lessonId });
+
+  it('la dueña y la Dirección reproducen el video del borrador, con el temario fresco', async () => {
+    const lesson = s.course.lessons[0]!.id;
+    expect((await run(s.course.teacherId, 'teacher', lesson)).url).toContain(NEW);
+    expect((await run(randomUUID(), 'director', lesson)).url).toContain(NEW);
+    expect(s.outlines.draftCalls.every((c) => c.fresh)).toBe(true);
+    // Una clase que solo existe en el borrador.
+    const onlyDraft = s.outlines.drafts.get(s.course.courseId)!.lessons[4]!.id;
+    expect((await run(s.course.teacherId, 'teacher', onlyDraft)).url).toContain(NEW);
+  });
+
+  it('el alumno y otra docente inscrita reciben siempre lo publicado', async () => {
+    const lesson = s.course.lessons[0]!.id;
+    expect((await run(USER, 'student', lesson)).url).toContain('abcdef1234567890');
+    const other = randomUUID();
+    s.access.grant(other, s.course.courseId);
+    expect((await run(other, 'teacher', lesson)).url).toContain('abcdef1234567890');
+    const onlyDraft = s.outlines.drafts.get(s.course.courseId)!.lessons[4]!.id;
+    expect(await code(run(USER, 'student', onlyDraft))).toBe('NOT_FOUND');
+  });
+});
+
+describe('PlaybackUseCase tras una transferencia (spec 017, US3, FR-020, FR-021)', () => {
+  it('la docente anterior ya no reproduce aunque la caché sea vieja; la nueva sí; el alumno sigue', async () => {
+    const s = setup();
+    const lesson = s.course.lessons[0]!.id;
+    const before = s.course.teacherId;
+    s.outlines.stale.set(s.course.courseId, structuredClone(s.course));
+    const NEW = randomUUID();
+    s.course.teacherId = NEW;
+    const run = (userId: string, role: 'student' | 'teacher') =>
+      s.playback.execute({ userId, role, courseId: s.course.courseId, lessonId: lesson });
+    expect(['NO_ACCESS', 'NOT_FOUND']).toContain(await code(run(before, 'teacher')));
+    expect((await run(NEW, 'teacher')).url).toBeTruthy();
+    expect((await run(USER, 'student')).url).toBeTruthy();
+  });
+});
+
+describe('curso retirado o «Próximamente» (spec 017, US5, FR-026, FR-041)', () => {
+  it('quien lo compró sigue viendo, avanzando y completando un curso retirado', async () => {
+    const s = setup();
+    s.outlines.map.set(s.course.courseId, { ...s.course, status: 'draft' });
+    const lesson = s.course.lessons[0]!.id;
+    const play = await s.playback.execute({
+      userId: USER,
+      courseId: s.course.courseId,
+      lessonId: lesson,
+    });
+    expect(play.kind).toBe('file');
+    for (let i = 0; i < 3; i++) await s.beat(i, 600);
+    expect(await s.flush.execute()).toEqual({ flushed: 3, completions: 1 });
+    expect(await s.progress.execute(USER, s.course.courseId)).toMatchObject({
+      completedLessons: 3,
+      courseCompleted: true,
+    });
+  });
+
+  it('sin inscripción, un curso retirado o «Próximamente» no se reproduce ni revela su temario', async () => {
+    const s = setup();
+    const other = randomUUID();
+    for (const status of ['draft', 'coming_soon'] as const) {
+      s.outlines.map.set(s.course.courseId, { ...s.course, status });
+      expect(
+        await code(
+          s.playback.execute({
+            userId: other,
+            courseId: s.course.courseId,
+            lessonId: s.course.lessons[0]!.id,
+          }),
+        ),
+      ).toBe('NO_ACCESS');
+      expect(await code(s.progress.execute(other, s.course.courseId))).toBe('NOT_FOUND');
+    }
+  });
+
+  it('un curso en revisión o rechazado no se abre ni para quien tiene acceso', async () => {
+    const s = setup();
+    for (const status of ['in_review', 'rejected'] as const) {
+      s.outlines.map.set(s.course.courseId, { ...s.course, status });
+      expect(await code(s.beat(0, 10))).toBe('NOT_FOUND');
+    }
   });
 });

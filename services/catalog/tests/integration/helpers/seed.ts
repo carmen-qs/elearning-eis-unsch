@@ -44,7 +44,7 @@ export interface SeedCourseOptions {
   ratings?: number[];
   publishedAt?: Date;
   /** Por defecto `published`. Los demás estados no se muestran al público (FR-002). */
-  status?: 'draft' | 'in_review' | 'published' | 'rejected';
+  status?: 'draft' | 'in_review' | 'published' | 'rejected' | 'coming_soon';
 }
 
 /** Inserta un curso (por defecto **publicado**) con temario y reseñas por SQL (sin pasar por la API). */

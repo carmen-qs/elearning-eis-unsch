@@ -280,3 +280,15 @@ describe('POST /webhooks/payment', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('spec 017 (FR-026): curso «Próximamente»', () => {
+  it('comprar responde 409 COURSE_NOT_AVAILABLE sin registrar pago', async () => {
+    h.courses.add({ slug: 'pronto', priceCents: 10_000, available: false });
+    const s = await h.student();
+    const res = await buy(s.token, body({ courseSlug: 'pronto' }));
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('COURSE_NOT_AVAILABLE');
+    expect(res.body.error.message).toBe('Este curso aún no está disponible');
+    expect(await count('payments')).toBe(0);
+  });
+});

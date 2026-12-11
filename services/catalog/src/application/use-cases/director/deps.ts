@@ -2,6 +2,7 @@ import { DomainError } from '../../../domain/errors.js';
 import type { Clock } from '../../ports/clock.js';
 import type { CourseReader, CourseRecord, Tx, UnitOfWork } from '../../ports/course-repository.js';
 import type { Submission } from '../../../domain/submission.js';
+import type { TeacherDirectory } from '../../ports/teacher-directory.js';
 
 export interface DirectorDeps {
   uow: UnitOfWork;
@@ -10,6 +11,8 @@ export interface DirectorDeps {
   newId: () => string;
   /** Despierta al relé del outbox justo tras confirmar una escritura que encoló filas. */
   kick: () => void;
+  /** Spec 017 (US3): valida el destino de una transferencia en auth. */
+  teachers: TeacherDirectory;
 }
 
 export interface DecisionInput {
@@ -17,6 +20,8 @@ export interface DecisionInput {
   directorId: string;
   submissionId: string;
   requestId: string;
+  /** Spec 017 (FR-026): el primer envío puede aprobarse como «Próximamente». */
+  as?: 'published' | 'coming_soon';
 }
 
 /**

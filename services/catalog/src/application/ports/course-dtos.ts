@@ -41,6 +41,35 @@ export interface SubmissionDto {
   reason: string | null;
   /** Spec 015 (FR-028): clases sin video listo del curso; solo en la bandeja de la Dirección. */
   lessonsWithoutVideo?: number;
+  /** Spec 017: el cambio propone una versión completa (ver `GET /director/submissions/{id}/diff`). */
+  hasDraftChanges: boolean;
+}
+
+/** Spec 017 (US7): estado de la versión en borrador de un curso vivo, para su docente. */
+export interface DraftSummaryDto {
+  status: 'editing' | 'in_review';
+  lastRejectionReason: string | null;
+  updatedAt: string;
+}
+
+/** Spec 017 (US4): fila de auditoría para la Dirección. */
+export interface AuditItemDto {
+  id: string;
+  action: string;
+  actorId: string;
+  courseId: string | null;
+  courseTitle: string | null;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+}
+
+export interface AuditFilter {
+  courseId?: string;
+  actorId?: string;
+  /** Cursos actuales del docente y transferencias donde fue el anterior o el nuevo. */
+  teacherId?: string;
+  action?: string;
 }
 
 export interface ManagedCourseSummaryDto {
@@ -52,6 +81,8 @@ export interface ManagedCourseSummaryDto {
   rejectionReason: string | null;
   hasPendingChange: boolean;
   updatedAt: string;
+  /** Spec 017: solo en el listado de la Dirección. */
+  teacher?: { id: string; name: string };
 }
 
 export interface ManagedCourseDto extends ManagedCourseSummaryDto {
@@ -68,6 +99,11 @@ export interface ManagedCourseDto extends ManagedCourseSummaryDto {
   lessonsWithoutVideo: number;
   pendingChange: PendingChangeDto | null;
   lastChangeDecision: ChangeDecisionDto | null;
+  /**
+   * Spec 017: versión en borrador del curso vivo. En la vista del docente dueño, título, descripción, categoría,
+   * condiciones y temario muestran el borrador (los alumnos ven lo publicado).
+   */
+  draft: DraftSummaryDto | null;
   /** Historial de revisiones (FR-021); solo en la vista de la Dirección. */
   submissions?: SubmissionDto[];
 }

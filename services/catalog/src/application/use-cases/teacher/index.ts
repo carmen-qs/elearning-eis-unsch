@@ -6,3 +6,5 @@ export { submitCourse } from './submit-course.js';
 export { withdrawSubmission } from './withdraw-submission.js';
 export { listMyCourses } from './list-my-courses.js';
 export { getMyCourse } from './get-my-course.js';
+export { getDraft, type DraftDto } from './get-draft.js';
+export { discardDraft } from './discard-draft.js';

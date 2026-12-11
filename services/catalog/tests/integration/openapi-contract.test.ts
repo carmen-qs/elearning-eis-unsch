@@ -79,7 +79,7 @@ const UNKNOWN = randomUUID();
 describe('openapi.yaml', () => {
   it('es OpenAPI 3.1, cada operación tiene operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(32);
+    expect(operations).toHaveLength(40);
     const ids = operations.map((o) => o.op.operationId);
     expect(new Set(ids).size).toBe(operations.length);
     for (const { op, method, path } of operations) {
@@ -119,7 +119,7 @@ describe('openapi.yaml', () => {
       [...documented].filter((d) => !registered.has(d)).sort(),
       'rutas documentadas que no existen',
     ).toEqual([]);
-    expect(registered.size).toBe(32);
+    expect(registered.size).toBe(40);
   });
 });
 
@@ -506,6 +506,110 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       'get',
       '/director/courses/{courseId}',
     );
+    conforms(
+      await request(h.app).get('/director/courses?q=sql').set(as(d)).expect(200),
+      'get',
+      '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/courses?status=otro').set(as(d)).expect(400),
+      'get',
+      '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/courses').set(as(t)).expect(403),
+      'get',
+      '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/audit').set(as(d)).expect(200),
+      'get',
+      '/director/audit',
+    );
+    conforms(
+      await request(h.app).get('/director/audit?cursor=abc').set(as(d)).expect(400),
+      'get',
+      '/director/audit',
+    );
+    conforms(
+      await request(h.app).get('/director/audit').set(as(t)).expect(403),
+      'get',
+      '/director/audit',
+    );
+    // Spec 017 (US5): estado del curso
+    const st = '/director/courses/{courseId}/status';
+    conforms(
+      await request(h.app).post(`/director/courses/${id}/status`).set(as(d)).send({}).expect(400),
+      'post',
+      st,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/status`)
+        .set(as(d))
+        .send({ action: 'publish' })
+        .expect(409),
+      'post',
+      st,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${UNKNOWN}/status`)
+        .set(as(d))
+        .send({ action: 'coming_soon' })
+        .expect(404),
+      'post',
+      st,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/status`)
+        .set(as(t))
+        .send({ action: 'coming_soon' })
+        .expect(403),
+      'post',
+      st,
+    );
+    // Spec 017 (US3): transferencia
+    const tr = '/director/courses/{courseId}/transfer';
+    const target = randomUUID();
+    h.container.directorDeps.teachers = {
+      profile: async (uid) =>
+        uid === target ? { id: uid, name: 'Luis Huamán', role: 'teacher' } : null,
+    };
+    conforms(
+      await request(h.app).post(`/director/courses/${id}/transfer`).set(as(d)).send({}).expect(400),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/transfer`)
+        .set(as(d))
+        .send({ teacherId: randomUUID() })
+        .expect(422),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${UNKNOWN}/transfer`)
+        .set(as(d))
+        .send({ teacherId: target })
+        .expect(404),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/transfer`)
+        .set(as(t))
+        .send({ teacherId: target })
+        .expect(403),
+      'post',
+      tr,
+    );
+
     const subId = inbox.body.items[0].id as string;
     const rej = '/director/submissions/{submissionId}/reject';
     const app = '/director/submissions/{submissionId}/approve';
@@ -568,7 +672,18 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       .send({ version: live.version, priceCents: 4900, title: 'Bases de datos II' })
       .expect(200);
     conforms(patched, 'patch', one);
-    expect(patched.body.pendingChange).not.toBeNull();
+    // Spec 017 (FR-034): el cambio queda en la versión en borrador hasta enviarlo y aprobarlo.
+    expect(patched.body.draft).toMatchObject({ status: 'editing' });
+    conforms(
+      await request(h.app).get(`${base}/${id}/draft`).set(as(t)).expect(200),
+      'get',
+      '/teacher/courses/{courseId}/draft',
+    );
+    conforms(
+      await request(h.app).post(`${base}/${id}/submit`).set(as(t)).expect(200),
+      'post',
+      '/teacher/courses/{courseId}/submit',
+    );
     conforms(
       await request(h.app).get(`/director/courses/${id}`).set(as(d)).expect(200),
       'get',
@@ -576,7 +691,15 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
     );
     const change = await request(h.app).get('/director/submissions').set(as(d)).expect(200);
     conforms(change, 'get', '/director/submissions');
-    expect(change.body.items[0].kind).toBe('change');
+    expect(change.body.items[0]).toMatchObject({ kind: 'change', hasDraftChanges: true });
+    conforms(
+      await request(h.app)
+        .get(`/director/submissions/${change.body.items[0].id}/diff`)
+        .set(as(d))
+        .expect(200),
+      'get',
+      '/director/submissions/{submissionId}/diff',
+    );
   });
 
   it('un curso rechazado y uno con cambio rechazado muestran sus motivos en el esquema', async () => {
@@ -588,14 +711,23 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       .set(as(t))
       .send({ version: 1, priceCents: 100 })
       .expect(200);
+    expect(patched.body.draft).toMatchObject({ status: 'editing' });
+    await request(h.app).post(`/teacher/courses/${course.id}/submit`).set(as(t)).expect(200);
+    const inbox = await request(h.app).get('/director/submissions').set(as(d)).expect(200);
     await request(h.app)
-      .post(`/director/submissions/${patched.body.pendingChange.submissionId}/reject`)
+      .post(`/director/submissions/${inbox.body.items[0].id}/reject`)
       .set(as(d))
       .send({ reason: 'Muy bajo' })
       .expect(200);
     const view = await request(h.app).get(`/teacher/courses/${course.id}`).set(as(t)).expect(200);
     conforms(view, 'get', '/teacher/courses/{courseId}');
     expect(view.body.lastChangeDecision).toMatchObject({ status: 'rejected', reason: 'Muy bajo' });
+    expect(view.body.draft).toMatchObject({ status: 'editing', lastRejectionReason: 'Muy bajo' });
+    conforms(
+      await request(h.app).delete(`/teacher/courses/${course.id}/draft`).set(as(t)).expect(204),
+      'delete',
+      '/teacher/courses/{courseId}/draft',
+    );
     const cat = await seedCategory(h, {});
     expect(cat).toBeTruthy();
   });

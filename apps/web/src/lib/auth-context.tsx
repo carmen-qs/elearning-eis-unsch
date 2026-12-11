@@ -27,6 +27,8 @@ interface AuthValue {
   /** Sesiones que se cerraron en el último inicio de sesión (límite de 2 dispositivos). */
   evictedOnLogin: Array<{ id: string; device: string; createdAt: string }>;
   login(email: string, password: string): Promise<User>;
+  /** Spec 017: adopta la sesión que abrió otra operación (aceptar una invitación). */
+  adoptSession(session: { accessToken: string; user: User }): void;
   logout(): Promise<void>;
   /** Llamada autenticada: renueva el token una vez si caduca (DA-008) y maneja `SESSION_EVICTED`. */
   authedApi<T>(path: string, init?: ApiInit): Promise<T>;
@@ -94,6 +96,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.user);
     setStatus('authenticated');
     return r.user;
+  }, []);
+
+  const adoptSession = useCallback((r: { accessToken: string; user: User }) => {
+    setNotice(null);
+    setAccessToken(r.accessToken);
+    tokenRef.current = r.accessToken;
+    setUser(r.user);
+    setStatus('authenticated');
   }, []);
 
   const logout = useCallback(async () => {
@@ -180,6 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearEvicted,
       evictedOnLogin,
       login,
+      adoptSession,
       logout,
       authedApi,
       authedRaw,
@@ -193,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearEvicted,
       evictedOnLogin,
       login,
+      adoptSession,
       logout,
       authedApi,
       authedRaw,

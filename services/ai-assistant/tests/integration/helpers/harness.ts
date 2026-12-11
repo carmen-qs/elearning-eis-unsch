@@ -253,7 +253,7 @@ export async function startHarness(
     async reset() {
       await redis.flushdb();
       await db.$executeRawUnsafe(
-        'TRUNCATE ai.chat_messages, ai.transcript_chunks, ai.lesson_transcripts, ai.enrollments, ai.lesson_captions RESTART IDENTITY CASCADE',
+        'TRUNCATE ai.chat_messages, ai.transcript_chunks, ai.lesson_transcripts, ai.enrollments, ai.lesson_captions, ai.staged_captions RESTART IDENTITY CASCADE',
       );
     },
     async stopRedis() {

@@ -76,7 +76,7 @@ export const syllabusBody = z
 
 export const myCoursesQuery = z
   .object({
-    status: z.enum(['draft', 'in_review', 'published', 'rejected']).optional(),
+    status: z.enum(['draft', 'in_review', 'published', 'rejected', 'coming_soon']).optional(),
     cursor: z
       .string()
       .max(200)

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { couponProblem } from '../../src/domain/coupon.js';
 import type {
+  ComplaintRecord,
   AppLogger,
   Clock,
   CouponRecord,
@@ -39,6 +40,9 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
   events: DomainEvent[] = [];
   audit: Array<{ action: string; entityId: string }> = [];
   failNextCommit = false;
+  /** Spec 018: Libro de Reclamaciones. */
+  complaints: ComplaintRecord[] = [];
+  complaintSeq = new Map<number, number>();
 
   async run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     // Copia superficial para poder revertir (transacción simulada).
@@ -48,6 +52,8 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
       coupons: new Map([...this.coupons].map(([k, v]) => [k, { ...v }])),
       events: [...this.events],
       audit: [...this.audit],
+      complaints: [...this.complaints],
+      complaintSeq: new Map(this.complaintSeq),
     };
     try {
       const out = await fn(this.tx());
@@ -60,6 +66,14 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
       Object.assign(this, snap);
       throw err;
     }
+  }
+
+  async listComplaints(cursor: string | null, limit: number) {
+    const all = [...this.complaints].sort((a, b) => b.year - a.year || b.seq - a.seq);
+    const start = cursor ? all.findIndex((c) => c.id === cursor) + 1 : 0;
+    const items = all.slice(start, start + limit);
+    const more = start + limit < all.length;
+    return { items, nextCursor: more ? items.at(-1)!.id : null };
   }
 
   private codeOf(id: string | null) {
@@ -189,6 +203,16 @@ export class MemoryStore implements UnitOfWork, PurchaseReader {
         record: async (e) => void this.audit.push({ action: e.action, entityId: e.entityId }),
       },
       outbox: { add: async (events) => void this.events.push(...events) },
+      complaints: {
+        nextSeq: async (year) => {
+          const n = (this.complaintSeq.get(year) ?? 0) + 1;
+          this.complaintSeq.set(year, n);
+          return n;
+        },
+        insert: async (c) => {
+          this.complaints.push({ ...c });
+        },
+      },
       gatewayEvents: {
         register: async (eventId) => {
           if (this.gatewayEvents.has(eventId)) return false;
@@ -303,6 +327,7 @@ export class MemoryCourses implements CourseDirectory {
       modality: 'paid',
       priceCents: 10_000,
       accessWindow: null,
+      available: true,
       ...c,
     };
     this.courses.set(rec.slug, rec);

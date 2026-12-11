@@ -44,7 +44,7 @@ export async function startMinio(bucket = 'eis-videos-test'): Promise<StartedMin
     forcePathStyle: true,
     credentials: config.credentials!,
   });
-  await client.send(new CreateBucketCommand({ Bucket: bucket }));
+  await withMinioRetry(endpoint, () => client.send(new CreateBucketCommand({ Bucket: bucket })));
   client.destroy();
   return {
     container,
@@ -126,11 +126,87 @@ export function makeVideo(kind: TestVideoKind, seconds = 20): Buffer {
   }
 }
 
+const TRANSIENT_CODES = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_SOCKET',
+]);
+
+/** Error de red pasajero (MinIO cerró o aún no acepta la conexión), no una respuesta HTTP. */
+export function isTransientNetworkError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string; cause?: { code?: string } } | null;
+  const code = e?.code ?? e?.cause?.code ?? '';
+  return TRANSIENT_CODES.has(code) || /socket hang up/i.test(e?.message ?? '');
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** GET sin reutilizar conexiones; resuelve con el código HTTP o falla con el error de red. */
+function rawGetStatus(url: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(new URL(url), { method: 'GET', agent: false }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode ?? 0));
+    });
+    req.setTimeout(5_000, () => req.destroy(new Error('socket hang up')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/**
+ * Espera a que MinIO responda 200 en `/minio/health/ready`, con un tope (en CI, codificar videos con ffmpeg compite
+ * por la CPU con el contenedor y puede dejarlo sin responder unos segundos).
+ */
+export async function waitForMinio(endpoint: string, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let last: unknown = null;
+  while (Date.now() < deadline) {
+    try {
+      if ((await rawGetStatus(`${endpoint}/minio/health/ready`)) === 200) return;
+    } catch (err) {
+      last = err;
+    }
+    await sleep(500);
+  }
+  throw new Error(`MinIO no estuvo listo en ${timeoutMs} ms: ${String(last)}`);
+}
+
+/**
+ * Reintenta `fn` solo ante errores de red pasajeros, hasta `attempts` veces en total; antes de cada reintento espera a
+ * que MinIO esté listo. Una respuesta HTTP (403, 404…) nunca se reintenta.
+ */
+export async function withMinioRetry<T>(
+  endpoint: string,
+  fn: () => Promise<T>,
+  attempts = 4,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isTransientNetworkError(err) || attempt >= attempts) throw err;
+      await waitForMinio(endpoint);
+      await sleep(250 * attempt);
+    }
+  }
+}
+
 /**
  * PUT como lo haría el navegador, sin reutilizar conexiones: MinIO cierra el socket tras rechazar un cuerpo (403 por
- * URL vencida) y un pool de `fetch` podría reutilizarlo.
+ * URL vencida) y un pool de `fetch` podría reutilizarlo. Reintenta (con tope) si la conexión se corta.
  */
 export function httpPut(
+  url: string,
+  body: Buffer | string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; etag: string | null }> {
+  return withMinioRetry(new URL(url).origin, () => httpPutOnce(url, body, headers));
+}
+
+function httpPutOnce(
   url: string,
   body: Buffer | string,
   headers: Record<string, string> = {},

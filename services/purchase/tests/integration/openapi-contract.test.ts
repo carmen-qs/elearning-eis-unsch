@@ -247,6 +247,62 @@ const ENGLISH =
 const isSpanish = (t: string) => SPANISH.test(t) && !ENGLISH.test(t);
 
 describe('FR-018, SC-007: todos los errores están en español', () => {
+  it('Libro de Reclamaciones (spec 018)', async () => {
+    const complaint = {
+      consumer: {
+        name: 'Ana Quispe',
+        docType: 'DNI',
+        docNumber: '12345678',
+        address: 'Jr. Lima 123',
+        phone: '966123456',
+        email: 'ana@example.com',
+        isMinor: false,
+      },
+      good: { kind: 'service', amountCents: null, description: 'Introducción a SQL' },
+      kind: 'queja',
+      detail: 'La atención por correo tardó más de una semana.',
+      request: 'Respuestas más rápidas.',
+      accepted: true,
+    };
+    conforms(
+      await request(h.app).post('/complaints').send(complaint).expect(201),
+      'post',
+      '/complaints',
+    );
+    conforms(
+      await request(h.app)
+        .post('/complaints')
+        .send({ ...complaint, accepted: false })
+        .expect(400),
+      'post',
+      '/complaints',
+    );
+    const d = await h.director();
+    conforms(
+      await request(h.app).get('/director/complaints').set(as(d)).expect(200),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app).get('/director/complaints?cursor=x').set(as(d)).expect(400),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app)
+        .get('/director/complaints')
+        .set(as(await h.student()))
+        .expect(403),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app).get('/director/complaints').expect(401),
+      'get',
+      '/director/complaints',
+    );
+  });
+
   it('provoca cada código documentado y revisa su mensaje', async () => {
     const seen = new Map<string, string>();
     const collect = (res: request.Response, status: number) => {
@@ -351,6 +407,10 @@ describe('FR-018, SC-007: todos los errores están en español', () => {
     collect(await post('/enrollments/free', f, { courseSlug: 'algoritmos' }), 422); // COURSE_NOT_FREE
     collect(await post('/enrollments/free', f, { courseSlug: 'pronto' }), 422); // ACCESS_WINDOW_NOT_STARTED
     collect(await post('/enrollments/free', f, { courseSlug: 'cerrado' }), 422); // ACCESS_WINDOW_CLOSED
+    // spec 017 (FR-026): «Próximamente»
+    h.courses.add({ slug: 'proximamente', priceCents: 1_000, available: false });
+    collect(await post('/enrollments/free', f, { courseSlug: 'proximamente' }), 409); // COURSE_NOT_AVAILABLE
+    collect(await post('/purchases', f, { ...body, courseSlug: 'proximamente' }, k()), 409); // COURSE_NOT_AVAILABLE
 
     // límite de tasa y catálogo caído
     const lim = await h.student();

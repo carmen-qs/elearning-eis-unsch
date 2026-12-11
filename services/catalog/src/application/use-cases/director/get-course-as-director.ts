@@ -7,7 +7,10 @@ export async function getCourseAsDirector(
   deps: DirectorDeps,
   input: { courseId: string },
 ): Promise<ManagedCourseDto> {
-  const course = await deps.reader.getManaged(input.courseId, { includeHistory: true });
+  const course = await deps.reader.getManaged(input.courseId, {
+    includeHistory: true,
+    overlayDraft: false,
+  });
   if (!course) throw new DomainError('NOT_FOUND', 'El curso no existe');
   return course;
 }

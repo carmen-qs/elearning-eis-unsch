@@ -5,7 +5,12 @@ export type DomainEventType =
   | 'course.change_approved'
   // Spec 015: el asistente transcribe el video nuevo o borra la transcripción del que se quitó.
   | 'lesson.video.ready'
-  | 'lesson.video.removed';
+  | 'lesson.video.removed'
+  // Spec 017 (R-08): video listo en el borrador de un curso vivo; el asistente genera los subtítulos, no el RAG.
+  | 'lesson.video.staged'
+  // Spec 017 (US3)
+  | 'course.transferred'
+  | 'course.retired';
 
 export interface DomainEvent {
   type: DomainEventType;

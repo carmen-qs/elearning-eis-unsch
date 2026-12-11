@@ -54,10 +54,18 @@ export class MemoryOutlines implements OutlineSource {
   }
   /** Copia vieja que devuelve la caché (sin `fresh`); `fresh` lee la vigente. */
   stale = new Map<string, CourseOutline>();
+  /** Spec 017: versión en borrador (`include=draft`). */
+  drafts = new Map<string, CourseOutline>();
   freshCalls = 0;
-  async get(courseId: string, opts: { review?: boolean; fresh?: boolean } = {}) {
+  draftCalls: Array<{ courseId: string; fresh: boolean }> = [];
+  async get(courseId: string, opts: { review?: boolean; fresh?: boolean; draft?: boolean } = {}) {
     if (this.down) throw new OutlineUnavailableError();
     if (opts.fresh) this.freshCalls++;
+    if (opts.draft) {
+      // Igual que el catálogo: el borrador, o lo vigente (cualquier estado) si no hay.
+      this.draftCalls.push({ courseId, fresh: opts.fresh === true });
+      return this.drafts.get(courseId) ?? this.map.get(courseId) ?? null;
+    }
     const o = (opts.fresh ? undefined : this.stale.get(courseId)) ?? this.map.get(courseId) ?? null;
     // Igual que el catálogo: sin `review` solo cursos publicados; con `review`, cualquiera con su estado.
     return o && (opts.review || (o.status ?? 'published') === 'published') ? o : null;

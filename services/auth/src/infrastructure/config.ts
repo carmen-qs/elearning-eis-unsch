@@ -33,6 +33,10 @@ const schema = z
     ),
     COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
     INTERNAL_API_TOKEN: optionalString,
+    CATALOG_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().url().default('http://localhost:3002'),
+    ),
     SUSPICIOUS_WINDOW_MINUTES: int(60),
     SEED_DIRECTOR_NAME: optionalString,
     SEED_DIRECTOR_EMAIL: optionalString,
@@ -62,6 +66,8 @@ export interface Config {
   redisUrl: string;
   /** Token servicio a servicio de `/internal/*`; sin él esas rutas responden 404. */
   internalApiToken: string | undefined;
+  /** Spec 017: API interna del catálogo (cursos activos de un docente). */
+  catalogBaseUrl: string;
   jwt:
     | {
         privateKey: string;
@@ -132,6 +138,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustedProxyHops: e.TRUSTED_PROXY_HOPS,
     webBaseUrl: (e.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     internalApiToken: e.INTERNAL_API_TOKEN,
+    catalogBaseUrl: e.CATALOG_BASE_URL.replace(/\/$/, ''),
     cookieSecure: e.COOKIE_SECURE === 'true',
     suspiciousWindowMinutes: e.SUSPICIOUS_WINDOW_MINUTES,
     seedDirector,

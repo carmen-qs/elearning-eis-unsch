@@ -6,7 +6,13 @@ export type NotificationKind =
   | 'course_published'
   | 'course_change_approved'
   | 'course_rejected'
-  | 'free_access_expiring';
+  | 'free_access_expiring'
+  // Spec 017: incorporación de docentes
+  | 'teacher_invitation'
+  | 'teacher_application_approved'
+  | 'teacher_application_rejected'
+  // Spec 018: copia del Libro de Reclamaciones
+  | 'complaint_copy';
 
 export type Recipient = { email: string; name: string } | { userId: string };
 

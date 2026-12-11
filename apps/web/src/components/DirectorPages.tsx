@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { localInputToIso, STATUS_LABEL } from '@/lib/teacher';
-import type { Category, Review } from '@/lib/types';
+import type { Category, CourseDiff, Review } from '@/lib/types';
 import { Alert, Button, Field, PageTitle, secondaryButtonClass } from './ui';
 import { LessonPlayer } from './LessonPlayer';
 
@@ -65,10 +65,13 @@ function Failure({ m, retry }: { m: string; retry: () => void }) {
 const SUBNAV = [
   ['/direccion', 'Métricas'],
   ['/direccion/revision', 'Revisión de cursos'],
+  ['/direccion/cursos', 'Cursos'],
+  ['/direccion/docentes', 'Docentes'],
   ['/direccion/categorias', 'Categorías'],
   ['/direccion/cupones', 'Cupones'],
   ['/direccion/resenas', 'Reseñas'],
   ['/direccion/seguridad', 'Seguridad'],
+  ['/direccion/reclamaciones', 'Reclamaciones'],
 ] as const;
 
 export function DirectorNav({ current }: { current: string }) {
@@ -255,6 +258,133 @@ interface Submission {
   kind: 'initial' | 'change';
   status: string;
   submittedAt: string;
+  /** Spec 017: el cambio trae una versión completa del curso. */
+  hasDraftChanges?: boolean;
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  title: 'Título',
+  description: 'Descripción',
+  category: 'Categoría',
+  modality: 'Modalidad',
+  priceCents: 'Precio',
+  accessStart: 'Inicio del acceso',
+  accessEnd: 'Fin del acceso',
+  minProgressPct: 'Avance mínimo para certificar',
+};
+
+function showValue(field: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '(vacío)';
+  if (field === 'priceCents') return formatPrice(v as number);
+  if (field === 'modality') return v === 'paid' ? 'De pago' : 'Gratuito por tiempo limitado';
+  if (field === 'accessStart' || field === 'accessEnd') return formatDateTime(String(v));
+  if (field === 'minProgressPct') return `${String(v)} %`;
+  return String(v);
+}
+
+/**
+ * Spec 017 (FR-036): qué cambia la versión enviada respecto de lo publicado, con los videos nuevos para verlos antes
+ * de decidir (progress entrega a la Dirección la versión en borrador).
+ */
+function SubmissionDiff({ diff, courseId }: { diff: CourseDiff; courseId: string }) {
+  const [watching, setWatching] = useState<string | null>(null);
+  const { lessons, sections } = diff;
+  const current = lessons.videoChanged.find((v) => v.lessonId === watching) ?? null;
+  const list = (title: string, items: string[]) =>
+    items.length > 0 ? (
+      <div>
+        <h4 className="font-semibold">{title}</h4>
+        <ul className="list-disc pl-6">
+          {items.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+  return (
+    <section aria-label="Cambios propuestos" className="space-y-3 rounded-btn bg-surface-2 p-3">
+      <h4 className="text-lg font-bold">Cambios propuestos</h4>
+      {!diff.hasChanges ? <p>La versión enviada no cambia nada de lo publicado.</p> : null}
+      {diff.fields.length > 0 ? (
+        <dl className="space-y-2">
+          {diff.fields.map((f) => (
+            <div key={f.field}>
+              <dt className="font-semibold">{FIELD_LABEL[f.field] ?? f.field}</dt>
+              <dd className="whitespace-pre-line">
+                <span className="text-muted">Antes:</span> {showValue(f.field, f.before)}
+                <br />
+                <span className="text-muted">Ahora:</span> {showValue(f.field, f.after)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {list(
+        'Secciones nuevas',
+        sections.added.map((x) => x.title),
+      )}
+      {list(
+        'Secciones quitadas',
+        sections.removed.map((x) => x.title),
+      )}
+      {list(
+        'Secciones renombradas',
+        sections.renamed.map((x) => `«${x.before}» → «${x.after}»`),
+      )}
+      {list(
+        'Clases nuevas',
+        lessons.added.map((x) => x.title),
+      )}
+      {list(
+        'Clases quitadas',
+        lessons.removed.map((x) => x.title),
+      )}
+      {list(
+        'Clases renombradas',
+        lessons.renamed.map((x) => `«${x.before}» → «${x.after}»`),
+      )}
+      {lessons.moved.length > 0 ? (
+        <p>
+          <strong>Orden:</strong> {lessons.moved.length}{' '}
+          {lessons.moved.length === 1 ? 'clase cambió' : 'clases cambiaron'} de lugar.
+        </p>
+      ) : null}
+      {lessons.videoChanged.length > 0 ? (
+        <div>
+          <h4 className="font-semibold">Videos nuevos o quitados</h4>
+          <ul className="space-y-1">
+            {lessons.videoChanged.map((v) => (
+              <li key={v.lessonId} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {v.title}:{' '}
+                  {v.after ? (v.before ? 'video reemplazado' : 'video nuevo') : 'sin video'}
+                </span>
+                {v.after ? (
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    aria-pressed={watching === v.lessonId}
+                    onClick={() => setWatching(watching === v.lessonId ? null : v.lessonId)}
+                  >
+                    {watching === v.lessonId ? 'Cerrar video' : 'Ver video nuevo'}{' '}
+                    <span className="sr-only">de «{v.title}»</span>
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {current ? (
+            <LessonPlayer
+              key={current.lessonId}
+              courseId={courseId}
+              lessonId={current.lessonId}
+              lessonTitle={current.title}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
 }
 interface DirectorCourse {
   id: string;
@@ -317,6 +447,7 @@ function ReviewLessons({ course }: { course: DirectorCourse }) {
 function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
   const { authedApi } = useAuth();
   const [course, setCourse] = useState<DirectorCourse | null>(null);
+  const [diff, setDiff] = useState<CourseDiff | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'idle' | 'approve' | 'reject'>('idle');
   const [reason, setReason] = useState('');
@@ -328,12 +459,15 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
     if (!course) {
       try {
         setCourse(await authedApi<DirectorCourse>(`/api/catalog/director/courses/${s.courseId}`));
+        if (s.hasDraftChanges) {
+          setDiff(await authedApi<CourseDiff>(`/api/catalog/director/submissions/${s.id}/diff`));
+        }
       } catch (e) {
         setError(message(e));
       }
     }
   };
-  const decide = async (kind: 'approve' | 'reject') => {
+  const decide = async (kind: 'approve' | 'reject', as?: 'coming_soon') => {
     setError('');
     if (kind === 'reject' && reason.trim().length < 5)
       return setError('Escribe el motivo del rechazo (al menos 5 caracteres): lo verá el docente.');
@@ -341,7 +475,7 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
     try {
       await authedApi(`/api/catalog/director/submissions/${s.id}/${kind}`, {
         method: 'POST',
-        ...(kind === 'reject' ? { json: { reason: reason.trim() } } : {}),
+        ...(kind === 'reject' ? { json: { reason: reason.trim() } } : as ? { json: { as } } : {}),
       });
       onDone();
     } catch (e) {
@@ -355,8 +489,12 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
         <div>
           <h3 className="text-lg font-bold">{s.courseTitle}</h3>
           <p className="text-sm text-muted">
-            {s.kind === 'initial' ? 'Publicación nueva' : 'Cambio de precio, modalidad o ventana'} ·
-            Docente: {s.teacherName} · Enviado el {formatDateTime(s.submittedAt)}
+            {s.kind === 'initial'
+              ? 'Publicación nueva'
+              : s.hasDraftChanges
+                ? 'Cambios a un curso publicado'
+                : 'Cambio de precio, modalidad o ventana'}{' '}
+            · Docente: {s.teacherName} · Enviado el {formatDateTime(s.submittedAt)}
           </p>
         </div>
         <button
@@ -390,9 +528,10 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
                   </>
                 ) : null}
               </p>
-              {course.status === 'in_review' || course.status === 'published' ? (
+              {(course.status === 'in_review' || course.status === 'published') && !diff ? (
                 <ReviewLessons course={course} />
               ) : null}
+              {diff ? <SubmissionDiff diff={diff} courseId={course.id} /> : null}
               {course.pendingChange ? (
                 <p>
                   <strong>Cambio propuesto:</strong>{' '}
@@ -425,12 +564,25 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
                 <strong>¿Autorizas «{s.courseTitle}»?</strong>{' '}
                 {s.kind === 'initial'
                   ? 'El curso se publicará en el catálogo.'
-                  : 'El cambio regirá de inmediato.'}
+                  : s.hasDraftChanges
+                    ? 'Los cambios se publicarán de inmediato para los alumnos.'
+                    : 'El cambio regirá de inmediato.'}
               </p>
-              <div className="mt-2 flex gap-3">
+              <div className="mt-2 flex flex-wrap gap-3">
                 <Button type="button" disabled={busy} onClick={() => decide('approve')}>
                   Sí, autorizar
                 </Button>
+                {s.kind === 'initial' ? (
+                  // Spec 017 (FR-026): se ve en el catálogo como «Próximamente», sin venderse aún.
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    disabled={busy}
+                    onClick={() => decide('approve', 'coming_soon')}
+                  >
+                    Autorizar como «Próximamente»
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={secondaryButtonClass}
@@ -960,6 +1112,15 @@ const EVENT_TYPES: Record<string, string> = {
   password_reset_done: 'Contraseña restablecida',
   email_verified: 'Correo verificado',
   role_changed: 'Cambio de rol',
+  'teacher_application.submitted': 'Postulación enviada',
+  'teacher_application.approved': 'Postulación aprobada',
+  'teacher_application.rejected': 'Postulación rechazada',
+  'teacher_invitation.created': 'Invitación a docente',
+  'teacher_invitation.resent': 'Invitación reenviada',
+  'teacher_invitation.revoked': 'Invitación revocada',
+  'teacher_invitation.accepted': 'Invitación aceptada',
+  'teacher_invitation.expired': 'Invitación vencida',
+  'teacher_role.removed': 'Rol Docente quitado',
   token_reuse: 'Reutilización de token',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

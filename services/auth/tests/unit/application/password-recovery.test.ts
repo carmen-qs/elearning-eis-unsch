@@ -33,7 +33,7 @@ describe('forgotPassword', () => {
       requestId: ctx.requestId,
     });
     expect(mail.link).toMatch(/^https:\/\/eis\.test\/restablecer-contrasena\?token=[\w-]{40,}$/);
-    expect(mail.expiresAt.getTime()).toBe(clock.now().getTime() + H);
+    expect(mail.expiresAt!.getTime()).toBe(clock.now().getTime() + H);
   });
 
   it('guarda solo el hash del token con tipo reset_password', async () => {

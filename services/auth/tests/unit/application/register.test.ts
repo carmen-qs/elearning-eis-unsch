@@ -57,7 +57,7 @@ describe('register', () => {
       requestId: 'req-1',
     });
     expect(mail.link).toMatch(/^https:\/\/eis\.test\/verificar-correo\?token=[\w-]{40,}$/);
-    expect(mail.expiresAt.getTime()).toBe(clock.now().getTime() + 24 * 3_600_000);
+    expect(mail.expiresAt!.getTime()).toBe(clock.now().getTime() + 24 * 3_600_000);
   });
 
   it('guarda solo el hash del token, nunca el token en claro', async () => {

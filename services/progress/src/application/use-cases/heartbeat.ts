@@ -1,6 +1,6 @@
 import { clampPosition, isCompleted } from '../../domain/progress.js';
 import type { AccessStore, Clock, HeartbeatStore, OutlineSource } from '../ports/index.js';
-import { findLesson, loadOutline, requireAccess, unavailable } from '../shared.js';
+import { findLesson, loadEnrolledOutline, requireAccess, unavailable } from '../shared.js';
 
 export interface HeartbeatDeps {
   access: AccessStore;
@@ -20,7 +20,7 @@ export class HeartbeatUseCase {
     positionSeconds: number;
   }) {
     await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
-    const outline = await loadOutline(this.d.outlines, input.courseId);
+    const outline = await loadEnrolledOutline(this.d.outlines, input.courseId);
     const lesson = findLesson(outline, input.lessonId);
     const position = clampPosition(input.positionSeconds, lesson.durationSeconds);
     const completed = isCompleted(position, lesson.durationSeconds);

@@ -5,6 +5,7 @@ export const SESSION_END_REASONS = [
   'password_reset',
   'expired',
   'token_reuse',
+  'role_changed',
 ] as const;
 export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
 

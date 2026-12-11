@@ -15,7 +15,11 @@ import {
   FakeSessionStore,
   FakeTokenService,
   FakeUserRepository,
+  FakeTeacherInvitationRepository,
+  FakeCatalogTeacherCourses,
+  FakeTeacherApplicationRepository,
 } from './fakes/index.js';
+import { FakeRoleChangeRepository as RoleChanges } from './fakes/index.js';
 
 export function makeDeps(overrides: Partial<Deps> = {}) {
   const clock = new FakeClock();
@@ -29,6 +33,10 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
   const geo = new FakeGeoLocator({ '203.0.113.7': 'PE' });
   const hasher = new FakePasswordHasher();
   let n = 0;
+  const roleChanges = new RoleChanges(users, clock);
+  const invitations = new FakeTeacherInvitationRepository(users, roleChanges);
+  const catalog = new FakeCatalogTeacherCourses();
+  const applications = new FakeTeacherApplicationRepository(users, roleChanges);
   const deps: Deps = {
     users,
     emailTokens,
@@ -46,7 +54,7 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     sessionHistory,
     tokens: new FakeTokenService(),
     geo,
-    roleChanges: new FakeRoleChangeRepository(users, clock),
+    roleChanges,
     securityEvents: audit,
     metrics: {
       summary: async () => ({
@@ -59,11 +67,18 @@ export function makeDeps(overrides: Partial<Deps> = {}) {
     // US3 fija el límite en 2; en US2 las pruebas no lo ejercitan.
     maxActiveSessions: 1000,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    teacherInvitations: invitations,
+    teacherApplications: applications,
+    invitationLimiter: new FakeResendLimiter(clock, 10, 900_000),
+    catalogCourses: catalog,
     ...overrides,
   };
   return {
     deps,
     roleChanges: deps.roleChanges as FakeRoleChangeRepository,
+    invitations,
+    applications,
+    catalog,
     clock,
     users,
     emailTokens,
@@ -82,11 +97,11 @@ export const ctx = { ip: '203.0.113.7', requestId: 'req-1' };
 /** Crea una cuenta lista para iniciar sesión (contraseña con el hasher falso). */
 export async function seedUser(
   s: ReturnType<typeof makeDeps>,
-  opts: { email?: string; password?: string; verified?: boolean } = {},
+  opts: { email?: string; password?: string; verified?: boolean; name?: string } = {},
 ) {
   const password = opts.password ?? 'una-clave-larga-1';
   return s.users.create({
-    name: 'Ana Pérez',
+    name: opts.name ?? 'Ana Pérez',
     email: opts.email ?? 'ana@unsch.edu.pe',
     passwordHash: await s.hasher.hash(password),
     role: 'student',
