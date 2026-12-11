@@ -49,13 +49,14 @@ implementar. Cada endpoint nuevo tiene una prueba de integración.
 > `teachers/{id}/courses` y `coming_soon`). La ruta interna de T008 vive en `lessons.routes.ts`, junto a las demás
 > internas de catalog, y consulta directamente `lesson-video-store.ts` (sin caso de uso aparte).
 
-- [ ] T002 Actualizar `services/auth/openapi.yaml` con las rutas de contracts/auth-onboarding.md: postulación, invitación, docentes, historial y `profile` con `role`.
-- [ ] T003 [P] Actualizar `services/catalog/openapi.yaml` con contracts/catalog-courses.md:
+- [x] T002 Actualizar `services/auth/openapi.yaml` con las rutas de contracts/auth-onboarding.md: postulación, invitación, docentes, historial y `profile` con `role`.
+  > Los contratos se actualizaron con cada historia (prueba de contrato primero), no en un solo paso al inicio.
+- [x] T003 [P] Actualizar `services/catalog/openapi.yaml` con contracts/catalog-courses.md:
   - transferencia, estado y auditoría;
   - borrador (`GET`/`DELETE …/draft`) y diferencias;
   - `include=draft`, `teachers/{id}/courses`;
   - `coming_soon` en los DTO.
-- [ ] T004 [P] Actualizar `services/purchase/openapi.yaml` con `409 COURSE_NOT_AVAILABLE`, y la descripción de la reproducción en `services/progress/openapi.yaml` (borrador para el dueño y la Dirección; inscritos en cursos retirados), según contracts/other-services.md.
+- [x] T004 [P] Actualizar `services/purchase/openapi.yaml` con `409 COURSE_NOT_AVAILABLE`, y la descripción de la reproducción en `services/progress/openapi.yaml` (borrador para el dueño y la Dirección; inscritos en cursos retirados), según contracts/other-services.md.
 - [x] T005 Migración de auth `services/auth/prisma/migrations/20261217000000_teacher_onboarding/` y modelos en `services/auth/prisma/schema.prisma`:
   - Tabla de data-model.md §1.1, con `TeacherApplication.specialty`, `.bio`, `.profileUrl`, `.proposedTitle`, `.proposedSummary`, `.status` (enum), `.rejectionReason` (CHECK: obligatorio solo si `rejected`), `.decidedBy`, `.decidedAt`, más el índice único parcial `(user_id) WHERE status='pending'`.
   - Tabla de §1.2, con `TeacherInvitation.email`, `.name`, `.tokenHash` (unique), `.status` (enum), `.expiresAt`, `.invitedBy`, `.resendCount`, `.lastSentAt`, `.acceptedUserId`, `.acceptedAt`, `.revokedAt`, más el índice único parcial `(email) WHERE status='pending'`.
