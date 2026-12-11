@@ -23,6 +23,16 @@ video), `/mis-compras` y `/mis-certificados` (descarga del PDF). Todo exige sesi
 - `/direccion` (métricas), `/direccion/revision`, `/categorias`, `/cupones`, `/resenas`, `/seguridad`: solo Dirección.
   La autorización real siempre la hace el backend; la web solo oculta lo que no corresponde.
 
+## Incorporación de docentes (spec 017)
+
+- `/ensena`: postular como docente (con sesión) y ver el estado de la solicitud.
+- `/invitacion/[token]`: aceptar una invitación, creando la cuenta o con la sesión del mismo correo.
+- `/direccion/docentes`: solicitudes, invitaciones (enviar, reenviar, revocar), docentes (quitar el rol) e historial
+  con las pestañas Docentes y Cursos.
+- `/direccion/cursos` y `/direccion/cursos/[id]`: todos los cursos; transferir, publicar, pasar a «Próximamente» o
+  retirar con motivo. En `/direccion/revision` un cambio de un curso vivo se revisa con su video y subtítulos.
+- Los cursos en «Próximamente» llevan la etiqueta en el catálogo y el detalle, sin botón de compra.
+
 ## Sistema de diseño (spec 014, [ADR-023](../../docs/adr/ADR-023-sistema-de-diseno-y-modo-oscuro.md))
 
 - **Tokens**: todos los colores son variables de `src/app/globals.css` (`--bg`, `--surface`, `--ink`, `--muted`,
@@ -75,3 +85,8 @@ pnpm --filter @eis/web e2e:sistema         # SISTEMA_URL (predeterminado http://
 Necesita, como variables de entorno (sin valores en el repositorio): `SISTEMA_DOCENTE_EMAIL`,
 `SISTEMA_DOCENTE_PASSWORD`, `SISTEMA_ALUMNO_EMAIL`, `SISTEMA_ALUMNO_PASSWORD`, `SISTEMA_CURSO_ID`, `SISTEMA_CURSO_SLUG`
 y `SISTEMA_CLASE_ID` (un curso publicado de la docente con el alumno inscrito). Sin ellas, la prueba se omite.
+
+`e2e/sistema/demo-fase-a.spec.ts` (spec 017) verifica los datos demo de la fase A después de
+`scripts/demo/fase-a-docentes.mjs`: 3 cursos con 3 docentes, la docente anterior en ninguna página ni certificado, y
+que una segunda ejecución del script no cambia nada. Usa las mismas variables que el script (`DEMO_TEACHER_*`,
+`DEMO_OLD_TEACHER_NAME`); sin ellas, se omite.

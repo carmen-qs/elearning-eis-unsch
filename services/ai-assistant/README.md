@@ -21,6 +21,10 @@ Asistente de IA por clase: responde en español solo con lo dicho en la clase y 
 Webhook de Cloudflare Stream `POST /ai/webhooks/stream` (firma `Webhook-Signature`) o `POST /internal/ingest` con
 `X-Internal-Token`: subtítulos (VTT) → fragmentos de ~60 s → embeddings → pgvector. Idempotente por hash del VTT.
 
+Spec 017: ante `lesson.video.staged` (video de un curso vivo aún sin aprobar) se transcribe y se guarda el VTT para
+que la Dirección revise con subtítulos, pero **no** se ingiere en el RAG: el asistente nunca responde con contenido sin
+aprobar. Al aprobar, `lesson.video.ready` reutiliza esa transcripción e ingiere la clase.
+
 ## Adaptadores (puertos)
 
 | Puerto              | Real                                                                                          | Falso  |

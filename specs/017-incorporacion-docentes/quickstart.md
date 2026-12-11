@@ -12,12 +12,12 @@ Detalles de API en [contracts/](contracts/) y del modelo en [data-model.md](data
 
 ## Pruebas automatizadas
 
-| Qué | Comando | Esperado |
-|---|---|---|
-| Unidad y contrato por servicio | `pnpm --filter @eis/<svc> test` | verde, cobertura ≥ 70 % en `domain` y `application` |
-| Integración (Testcontainers) | `pnpm --filter @eis/<svc> test:integration` | verde |
-| e2e hermética (fake gateway) | `pnpm --filter @eis/web e2e` | verde, con axe en modo claro y oscuro (SC-008) |
-| e2e de sistema (stack local) | `pnpm --filter @eis/web e2e:sistema` | verde (flujo de la sección 4) |
+| Qué                            | Comando                                     | Esperado                                            |
+| ------------------------------ | ------------------------------------------- | --------------------------------------------------- |
+| Unidad y contrato por servicio | `pnpm --filter @eis/<svc> test`             | verde, cobertura ≥ 70 % en `domain` y `application` |
+| Integración (Testcontainers)   | `pnpm --filter @eis/<svc> test:integration` | verde                                               |
+| e2e hermética (fake gateway)   | `pnpm --filter @eis/web e2e`                | verde, con axe en modo claro y oscuro (SC-008)      |
+| e2e de sistema (stack local)   | `pnpm --filter @eis/web e2e:sistema`        | verde (flujo de la sección 4)                       |
 
 ## Escenarios manuales
 
@@ -65,7 +65,7 @@ node --env-file=.local-evidencias/fase-a.env scripts/demo/fase-a-docentes.mjs
 - **Variables** (en un archivo local no versionado; ninguna se imprime): `DEMO_TEACHER_{1,2,3}_NAME`,
   `DEMO_TEACHER_{1,2,3}_EMAIL`, `DEMO_TEACHER_PASSWORD` y `DEMO_OLD_TEACHER_NAME`. La Dirección sale de
   `SEED_DIRECTOR_EMAIL` y `SEED_DIRECTOR_PASSWORD` en `.env`. El script se niega a correr fuera de `localhost`.
-- **Verificación automática**: con las mismas variables, `pnpm --filter web e2e:sistema demo-fase-a`.
+- **Verificación automática**: con las mismas variables, `pnpm --filter @eis/web e2e:sistema demo-fase-a`.
 - **Esperado**:
   - 3 docentes creados por invitación;
   - SQL, Redes y Python transferidos;
