@@ -5,6 +5,7 @@ import type { Deps } from '../../application/use-cases/deps.js';
 import {
   inviteTeacher,
   listInvitations,
+  listOnboardingEvents,
   listTeachers,
   removeTeacherRole,
   resendInvitation,
@@ -17,6 +18,7 @@ import { userIdParams } from '../schemas/admin.js';
 import {
   invitationIdParams,
   invitationsQuery,
+  onboardingEventsQuery,
   inviteBody,
   teachersQuery,
 } from '../schemas/onboarding.js';
@@ -63,6 +65,26 @@ export function directorTeacherRoutes(deps: Deps, { guard }: { guard: RequestHan
         ...ctxOf(req, res),
       });
       res.status(201).json(toInvitation(withEffectiveStatus(deps, inv)));
+    },
+  );
+
+  r.get(
+    '/director/onboarding-events',
+    ...director,
+    validate({ query: onboardingEventsQuery }),
+    async (_req, res) => {
+      const q = validated(res, 'query', onboardingEventsQuery);
+      const page = await listOnboardingEvents(deps, {
+        actorId: actor(res),
+        limit: q.limit,
+        ...(q.userId ? { userId: q.userId } : {}),
+        ...(q.type ? { type: q.type } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      });
+      res.json({
+        items: page.items.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
+        nextCursor: page.nextCursor,
+      });
     },
   );
 

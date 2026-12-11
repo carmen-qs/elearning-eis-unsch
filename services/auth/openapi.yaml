@@ -729,6 +729,42 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /director/onboarding-events:
+    get:
+      tags:
+        - Incorporación de docentes
+      summary: Historial de incorporación de docentes (solo Dirección)
+      description: >-
+        Postulaciones, invitaciones y retiros del rol, del más reciente al más antiguo, con quién actuó y sobre quién.
+        `userId` filtra los eventos donde la persona es el destino o quien actuó. El registro es de solo anexar.
+      operationId: listOnboardingEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/OnboardingEventType'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de eventos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingEventPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /director/teacher-invitations:
     post:
       tags:
@@ -1380,6 +1416,64 @@ components:
               type: string
               description: Mensaje en español para el usuario
             details: {}
+    OnboardingEventType:
+      type: string
+      enum:
+        - teacher_application.submitted
+        - teacher_application.approved
+        - teacher_application.rejected
+        - teacher_invitation.created
+        - teacher_invitation.resent
+        - teacher_invitation.revoked
+        - teacher_invitation.accepted
+        - teacher_invitation.expired
+        - teacher_role.removed
+    OnboardingEventPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, type, actor, target, metadata, createdAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              type:
+                $ref: '#/components/schemas/OnboardingEventType'
+              actor:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+              target:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [id, name, email]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      email:
+                        type: string
+              metadata:
+                type: object
+              createdAt:
+                type: string
+                format: date-time
+        nextCursor:
+          type: [string, 'null']
     TeacherApplicationStatus:
       type: string
       enum: [pending, approved, rejected, approved_by_invitation]

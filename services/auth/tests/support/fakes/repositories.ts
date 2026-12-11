@@ -198,6 +198,10 @@ export class FakeAuditLog implements AuditLog, SecurityEventRepository {
         (e) =>
           (!filter.userId || e.userId === filter.userId) &&
           (!filter.type || e.type === filter.type) &&
+          (!filter.types || filter.types.includes(e.type)) &&
+          (!filter.involving ||
+            e.userId === filter.involving ||
+            (e.metadata as { actorId?: string } | undefined)?.actorId === filter.involving) &&
           (!filter.from || e.createdAt >= filter.from) &&
           (!filter.to || e.createdAt <= filter.to),
       )

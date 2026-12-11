@@ -79,3 +79,14 @@ export const applicationsQuery = z.object({
 export const rejectBody = z.object({
   reason: z.string('El motivo es obligatorio').max(1000, 'El motivo es demasiado largo'),
 });
+
+/** Spec 017 (US4): historial de incorporación. */
+export const onboardingEventsQuery = z.object({
+  userId: z.uuid('El identificador de la persona no es válido').optional(),
+  type: z.string().max(40, 'El tipo de evento no es válido').optional(),
+  limit,
+  cursor: opaqueCursor.refine(
+    (c) => c === undefined || decodeCursor(c) !== null,
+    'El cursor no es válido',
+  ),
+});

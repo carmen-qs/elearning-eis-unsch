@@ -97,11 +97,11 @@ export const ctx = { ip: '203.0.113.7', requestId: 'req-1' };
 /** Crea una cuenta lista para iniciar sesión (contraseña con el hasher falso). */
 export async function seedUser(
   s: ReturnType<typeof makeDeps>,
-  opts: { email?: string; password?: string; verified?: boolean } = {},
+  opts: { email?: string; password?: string; verified?: boolean; name?: string } = {},
 ) {
   const password = opts.password ?? 'una-clave-larga-1';
   return s.users.create({
-    name: 'Ana Pérez',
+    name: opts.name ?? 'Ana Pérez',
     email: opts.email ?? 'ana@unsch.edu.pe',
     passwordHash: await s.hasher.hash(password),
     role: 'student',

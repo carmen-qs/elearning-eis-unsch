@@ -90,11 +90,11 @@ const cookiesOf = (res: request.Response) =>
 const UNKNOWN_ID = '3f6b2c1e-0d4a-4a53-9f43-0a1f6a2f8f11';
 
 describe('openapi.yaml', () => {
-  it('es un documento OpenAPI 3.1 con las 30 rutas, cada una con operationId único y respuestas', () => {
+  it('es un documento OpenAPI 3.1 con las 31 rutas, cada una con operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(30);
+    expect(operations).toHaveLength(31);
     const ids = operations.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(30);
+    expect(new Set(ids).size).toBe(31);
     for (const { op, method, path } of operations) {
       expect(Object.keys(op.responses ?? {}).length, `${method} ${path}`).toBeGreaterThan(0);
     }
@@ -116,7 +116,7 @@ describe('openapi.yaml', () => {
   });
 });
 
-describe('las respuestas reales cumplen openapi.yaml (30 rutas)', () => {
+describe('las respuestas reales cumplen openapi.yaml (31 rutas)', () => {
   it('sistema: GET /health y GET /.well-known/jwks.json', async () => {
     conforms(await call('get', '/health').expect(200), 'get', '/health');
     conforms(
@@ -284,6 +284,11 @@ describe('las respuestas reales cumplen openapi.yaml (30 rutas)', () => {
       proposedTitle: 'SQL desde cero',
       proposedSummary: 'Consultas, índices y diseño de tablas con ejemplos reales.',
     };
+    const ev = '/director/onboarding-events';
+    conforms(await call('get', ev, dir.token).expect(200), 'get', ev);
+    conforms(await call('get', `${ev}?type=login_failed`, dir.token).expect(400), 'get', ev);
+    conforms(await call('get', ev).expect(401), 'get', ev);
+    conforms(await call('get', ev, student).expect(403), 'get', ev);
     const me = '/teacher-applications/me';
     const post = '/teacher-applications';
     const list = '/director/teacher-applications';
@@ -535,6 +540,7 @@ describe('toda ruta con entradas rechaza con 400 las inválidas', () => {
     { method: 'get', path: '/invitations/corto' },
     { method: 'post', path: '/invitations/corto/accept', send: {} },
     { method: 'post', path: '/teacher-applications', send: { specialty: 5 } },
+    { method: 'get', path: '/director/onboarding-events?userId=no-uuid' },
     { method: 'get', path: '/director/teacher-applications?status=nada' },
     { method: 'post', path: '/director/teacher-applications/no-uuid/approve' },
     { method: 'post', path: '/director/teacher-applications/no-uuid/reject', send: {} },
