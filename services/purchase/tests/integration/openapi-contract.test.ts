@@ -247,6 +247,62 @@ const ENGLISH =
 const isSpanish = (t: string) => SPANISH.test(t) && !ENGLISH.test(t);
 
 describe('FR-018, SC-007: todos los errores están en español', () => {
+  it('Libro de Reclamaciones (spec 018)', async () => {
+    const complaint = {
+      consumer: {
+        name: 'Ana Quispe',
+        docType: 'DNI',
+        docNumber: '12345678',
+        address: 'Jr. Lima 123',
+        phone: '966123456',
+        email: 'ana@example.com',
+        isMinor: false,
+      },
+      good: { kind: 'service', amountCents: null, description: 'Introducción a SQL' },
+      kind: 'queja',
+      detail: 'La atención por correo tardó más de una semana.',
+      request: 'Respuestas más rápidas.',
+      accepted: true,
+    };
+    conforms(
+      await request(h.app).post('/complaints').send(complaint).expect(201),
+      'post',
+      '/complaints',
+    );
+    conforms(
+      await request(h.app)
+        .post('/complaints')
+        .send({ ...complaint, accepted: false })
+        .expect(400),
+      'post',
+      '/complaints',
+    );
+    const d = await h.director();
+    conforms(
+      await request(h.app).get('/director/complaints').set(as(d)).expect(200),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app).get('/director/complaints?cursor=x').set(as(d)).expect(400),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app)
+        .get('/director/complaints')
+        .set(as(await h.student()))
+        .expect(403),
+      'get',
+      '/director/complaints',
+    );
+    conforms(
+      await request(h.app).get('/director/complaints').expect(401),
+      'get',
+      '/director/complaints',
+    );
+  });
+
   it('provoca cada código documentado y revisa su mensaje', async () => {
     const seen = new Map<string, string>();
     const collect = (res: request.Response, status: number) => {

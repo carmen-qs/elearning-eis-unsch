@@ -262,7 +262,7 @@ export async function startHarness(
       gateway.charges.clear();
       gateway.chargeCalls = 0;
       await db.$executeRawUnsafe(
-        'TRUNCATE purchase.processed_gateway_events, purchase.outbox, purchase.audit_logs, purchase.enrollments, purchase.payments, purchase.coupons RESTART IDENTITY CASCADE',
+        'TRUNCATE purchase.complaints, purchase.complaint_counters, purchase.processed_gateway_events, purchase.outbox, purchase.audit_logs, purchase.enrollments, purchase.payments, purchase.coupons RESTART IDENTITY CASCADE',
       );
     },
     async stopRedis() {

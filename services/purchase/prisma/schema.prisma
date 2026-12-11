@@ -129,3 +129,41 @@ model ProcessedGatewayEvent {
   @@map("processed_gateway_events")
   @@schema("purchase")
 }
+
+// Spec 018: Libro de Reclamaciones (solo anexar; ver la migración).
+model ComplaintCounter {
+  year Int @id
+  last Int @default(0)
+
+  @@map("complaint_counters")
+  @@schema("purchase")
+}
+
+model Complaint {
+  id            String   @id @db.Uuid
+  number        String   @unique @db.VarChar(20)
+  year          Int
+  seq           Int
+  kind          String   @db.VarChar(10)
+  consumerName  String   @map("consumer_name") @db.VarChar(120)
+  docType       String   @map("doc_type") @db.VarChar(10)
+  docNumber     String   @map("doc_number") @db.VarChar(12)
+  address       String   @db.VarChar(200)
+  phone         String   @db.VarChar(20)
+  email         String   @db.VarChar(254)
+  isMinor       Boolean  @map("is_minor")
+  guardianName  String?  @map("guardian_name") @db.VarChar(120)
+  guardianDoc   String?  @map("guardian_doc") @db.VarChar(12)
+  goodKind      String   @map("good_kind") @db.VarChar(10)
+  amountCents   Int?     @map("amount_cents")
+  description   String   @db.VarChar(200)
+  detail        String   @db.VarChar(3000)
+  request       String   @db.VarChar(1000)
+  userId        String?  @map("user_id") @db.Uuid
+  filedAt       DateTime @map("filed_at") @db.Timestamptz(6)
+  responseDueOn DateTime @map("response_due_on") @db.Date
+
+  @@unique([year, seq])
+  @@map("complaints")
+  @@schema("purchase")
+}

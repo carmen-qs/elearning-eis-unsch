@@ -418,6 +418,59 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /complaints:
+    post:
+      tags: [Libro de Reclamaciones]
+      summary: Registra un reclamo o una queja (spec 018)
+      description: |
+        Pública: no exige cuenta. Asigna un número correlativo del año (`000001-2026`), sin huecos ni duplicados, y
+        encola la copia por correo al consumidor (`complaint.filed`). El proveedor responde en un plazo no mayor a 15
+        días hábiles (`responseDueOn`). Limitada por IP (`COMPLAINT_RATE_LIMIT`).
+      operationId: fileComplaint
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComplaintInput' }
+      responses:
+        '201':
+          description: Hoja registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Complaint' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /director/complaints:
+    get:
+      tags: [Libro de Reclamaciones]
+      summary: Registro del Libro de Reclamaciones para la Dirección (spec 018)
+      operationId: listComplaints
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Más reciente primero
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Complaint' }
+                  nextCursor: { type: [string, 'null'], format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /webhooks/payment:
     post:
       tags: [Pasarela]
@@ -563,6 +616,88 @@ components:
             message: { type: string, description: En español }
             details: {}
             requestId: { type: string }
+    ComplaintInput:
+      type: object
+      additionalProperties: false
+      required: [consumer, good, kind, detail, request, accepted]
+      properties:
+        consumer:
+          type: object
+          additionalProperties: false
+          required: [name, docType, docNumber, address, phone, email, isMinor]
+          properties:
+            name: { type: string, minLength: 3, maxLength: 120 }
+            docType: { type: string, enum: [DNI, CE, PASAPORTE] }
+            docNumber:
+              {
+                type: string,
+                description: 'DNI: 8 dígitos; CE: 8–12; pasaporte: 6–12 alfanuméricos',
+              }
+            address: { type: string, minLength: 5, maxLength: 200 }
+            phone: { type: string, maxLength: 20 }
+            email: { type: string, format: email }
+            isMinor: { type: boolean }
+            guardianName: { type: [string, 'null'], description: Obligatorio si `isMinor` }
+            guardianDoc: { type: [string, 'null'], description: Obligatorio si `isMinor` }
+        good:
+          type: object
+          additionalProperties: false
+          required: [kind, amountCents, description]
+          properties:
+            kind: { type: string, enum: [product, service] }
+            amountCents:
+              {
+                type: [integer, 'null'],
+                minimum: 0,
+                description: Monto reclamado en céntimos de PEN,
+              }
+            description: { type: string, minLength: 3, maxLength: 200 }
+        kind:
+          type: string
+          enum: [reclamo, queja]
+          description: |
+            Reclamo: disconformidad con el producto o servicio. Queja: disconformidad no relacionada con el producto o
+            servicio, o malestar con la atención al público.
+        detail: { type: string, minLength: 20, maxLength: 3000 }
+        request: { type: string, minLength: 5, maxLength: 1000 }
+        accepted: { type: boolean, const: true }
+    Complaint:
+      type: object
+      required: [id, number, kind, consumer, good, detail, request, filedAt, responseDueOn]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, pattern: '^\d{6,}-\d{4}$' }
+        kind: { type: string, enum: [reclamo, queja] }
+        consumer:
+          type: object
+          required:
+            [name, docType, docNumber, address, phone, email, isMinor, guardianName, guardianDoc]
+          properties:
+            name: { type: string }
+            docType: { type: string, enum: [DNI, CE, PASAPORTE] }
+            docNumber: { type: string }
+            address: { type: string }
+            phone: { type: string }
+            email: { type: string }
+            isMinor: { type: boolean }
+            guardianName: { type: [string, 'null'] }
+            guardianDoc: { type: [string, 'null'] }
+        good:
+          type: object
+          required: [kind, amountCents, description]
+          properties:
+            kind: { type: string, enum: [product, service] }
+            amountCents: { type: [integer, 'null'] }
+            description: { type: string }
+        detail: { type: string }
+        request: { type: string }
+        filedAt: { type: string, format: date-time }
+        responseDueOn:
+          {
+            type: string,
+            format: date,
+            description: 'Fecha límite de respuesta (15 días hábiles, Lima)',
+          }
     EnrollmentType:
       type: string
       enum: [PAID, FREE]

@@ -88,3 +88,39 @@ export const createCouponBody = z
     maxUses: z.number().int().min(1).max(1_000_000),
   })
   .strict();
+
+/** Spec 018: hoja del Libro de Reclamaciones (la validación de negocio está en el dominio). */
+const text = (max: number) => z.string().max(max);
+export const complaintBody = z
+  .object({
+    consumer: z
+      .object({
+        name: text(200),
+        docType: z.enum(['DNI', 'CE', 'PASAPORTE'], 'Elige el tipo de documento'),
+        docNumber: text(20),
+        address: text(300),
+        phone: text(30),
+        email: text(300),
+        isMinor: z.boolean(),
+        guardianName: text(200).nullish(),
+        guardianDoc: text(20).nullish(),
+      })
+      .strict(),
+    good: z
+      .object({
+        kind: z.enum(['product', 'service'], 'Elige producto o servicio'),
+        amountCents: z.number().int().nullable(),
+        description: text(300),
+      })
+      .strict(),
+    kind: z.enum(['reclamo', 'queja'], 'Elige reclamo o queja'),
+    detail: text(4_000),
+    request: text(2_000),
+    accepted: z.boolean(),
+  })
+  .strict();
+
+export const complaintsQuery = z.object({
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});

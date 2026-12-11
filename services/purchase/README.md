@@ -100,6 +100,14 @@ Marcadores en la sección `purchase` de [`.env.example`](../../.env.example): `D
 `ALLOW_FAKE_GATEWAY`, `CULQI_PUBLIC_KEY`, `CULQI_SECRET_KEY`, `CULQI_API_URL`,
 `PAYMENT_WEBHOOK_SECRET` (solo la pasarela falsa: Culqi no firma sus avisos),
 `PURCHASE_RATE_LIMIT` (10 intentos por usuario cada 10 min), `RECONCILE_INTERVAL_MS` (30 000).
+`COMPLAINT_RATE_LIMIT` (5 hojas del Libro de Reclamaciones por IP cada 10 min) y `TRUSTED_PROXY_HOPS` (1: el gateway).
+
+### Libro de Reclamaciones (spec 018)
+
+- `POST /complaints` (pública): valida la hoja, le asigna el correlativo del año (`000001-2026`) con
+  `purchase.complaint_counters` dentro de la misma transacción y encola `complaint.filed`, que notification-worker
+  convierte en la copia por correo. `purchase.complaints` es de solo anexar (disparador).
+- `GET /director/complaints`: registro para la Dirección, más reciente primero, con cursor.
 
 ## Pruebas
 
