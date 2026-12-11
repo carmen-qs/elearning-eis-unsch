@@ -14,6 +14,7 @@ export function makeDirector(over: Partial<DirectorDeps> = {}) {
     clock: store.clock,
     newId: () => store.nextId(`d${++n}`),
     kick,
+    teachers: { profile: async () => null },
     ...over,
   };
   return { store, kick, deps };

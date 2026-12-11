@@ -39,6 +39,8 @@ const schema = z
     DATABASE_REPLICA_URL: optionalString,
     REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
     AUTH_JWKS_URL: z.string().url(),
+    // Spec 017: base de auth para su API interna; por defecto, el origen de AUTH_JWKS_URL.
+    AUTH_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     PUBLIC_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     CACHE_TTL_SECONDS: int(MAX_CACHE_TTL_SECONDS, MAX_CACHE_TTL_SECONDS),
     EDGE_MAX_AGE: int(30),
@@ -94,6 +96,8 @@ export interface Config {
   cdn: { purger: 'log' | 'noop'; mode: 'url' | 'tag' };
   /** Token de servicio a servicio del endpoint interno; sin él el endpoint responde 404. */
   internalApiToken: string | undefined;
+  /** Spec 017 (R-06): base de auth para `GET /internal/users/{id}/profile`. */
+  authBaseUrl: string;
   enrollmentChecker: 'redis' | 'fake' | 'projected';
   video: VideoConfig;
 }
@@ -139,6 +143,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     edge: { maxAge: e.EDGE_MAX_AGE, sMaxAge: e.EDGE_S_MAXAGE, swr: e.EDGE_SWR },
     cdn: { purger: e.CDN_PURGER, mode: e.CDN_PURGE_MODE },
     internalApiToken: e.INTERNAL_API_TOKEN,
+    authBaseUrl: (e.AUTH_BASE_URL ?? new URL(e.AUTH_JWKS_URL).origin).replace(/\/$/, ''),
     enrollmentChecker: e.ENROLLMENT_CHECKER,
     video: {
       storage: e.VIDEO_STORAGE,

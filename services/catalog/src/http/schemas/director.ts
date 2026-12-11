@@ -34,3 +34,6 @@ export const categoryBody = z
     description: z.string().trim().max(300).optional(),
   })
   .strict();
+
+/** Spec 017 (US3): docente de destino de una transferencia. */
+export const transferBody = z.object({ teacherId: z.uuid('Elige un docente válido') }).strict();

@@ -28,6 +28,7 @@ beforeEach(() => {
     clock: t.store.clock,
     newId: () => t.store.nextId('d'),
     kick: t.kick,
+    teachers: { profile: async () => null },
   };
   course = t.store.seedCourse({
     status: 'published',

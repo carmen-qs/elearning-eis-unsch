@@ -758,7 +758,8 @@ paths:
                   [courseId, status, slug, title, teacherId, teacherName, minProgressPct, lessons]
                 properties:
                   courseId: { type: string, format: uuid }
-                  status: { type: string, enum: [draft, in_review, published, rejected, coming_soon] }
+                  status:
+                    { type: string, enum: [draft, in_review, published, rejected, coming_soon] }
                   slug: { type: string }
                   title: { type: string }
                   teacherId: { type: string, format: uuid }
@@ -1024,6 +1025,50 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /director/courses/{courseId}/transfer:
+    post:
+      tags: [Dirección]
+      summary: Transfiere un curso a otro docente (spec 017, US3)
+      description: |
+        Cambia el docente y su nombre visible; temario, videos, subtítulos, borrador, revisiones,
+        inscripciones, ventas, reseñas y certificados se quedan con el curso. Registra
+        `course.transferred` en la auditoría y el outbox, e invalida la caché pública.
+      operationId: transferCourse
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/CourseId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [teacherId]
+              properties:
+                teacherId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Curso con el docente nuevo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCourse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: El curso ya es de ese docente (`SAME_TEACHER`) o cambió a la vez (`EDIT_CONFLICT`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: La cuenta de destino no es docente (`TARGET_NOT_TEACHER`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /director/submissions/{submissionId}/approve:

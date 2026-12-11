@@ -6,6 +6,6 @@ export interface TeacherProfile {
 }
 
 export interface TeacherDirectory {
-  /** `null` si la cuenta no existe; lanza `SERVICE_UNAVAILABLE` si auth no responde. */
+  /** `null` si la cuenta no existe; lanza `AUTH_UNAVAILABLE` si auth no responde. */
   profile(userId: string): Promise<TeacherProfile | null>;
 }

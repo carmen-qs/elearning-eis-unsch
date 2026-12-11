@@ -25,6 +25,10 @@ const STATUS: Record<string, number> = {
   DRAFT_IN_REVIEW: 409,
   VALIDATION_ERROR: 400,
   SERVICE_UNAVAILABLE: 503,
+  // Spec 017: transferencia
+  SAME_TEACHER: 409,
+  TARGET_NOT_TEACHER: 422,
+  AUTH_UNAVAILABLE: 503,
 };
 
 /** Traduce DomainError (sin dependencias de framework) a AppError para el middleware compartido. */

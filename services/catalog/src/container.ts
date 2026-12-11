@@ -9,6 +9,7 @@ import {
 } from '@eis/shared';
 import type { RequestHandler } from 'express';
 import { randomUUID } from 'node:crypto';
+import { HttpTeacherDirectory } from './infrastructure/auth/http-teacher-directory.js';
 import type { DirectorDeps } from './application/use-cases/director/deps.js';
 import type { ReviewDeps } from './application/use-cases/reviews/deps.js';
 import type { TeacherDeps } from './application/use-cases/teacher/deps.js';
@@ -180,6 +181,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     clock,
     newId: randomUUID,
     kick: teacherDeps.kick,
+    teachers: new HttpTeacherDirectory(config.authBaseUrl, config.internalApiToken ?? ''),
   };
 
   const reviewDeps: ReviewDeps = {

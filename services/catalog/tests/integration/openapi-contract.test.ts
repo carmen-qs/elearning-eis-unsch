@@ -79,7 +79,7 @@ const UNKNOWN = randomUUID();
 describe('openapi.yaml', () => {
   it('es OpenAPI 3.1, cada operación tiene operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(36);
+    expect(operations).toHaveLength(37);
     const ids = operations.map((o) => o.op.operationId);
     expect(new Set(ids).size).toBe(operations.length);
     for (const { op, method, path } of operations) {
@@ -119,7 +119,7 @@ describe('openapi.yaml', () => {
       [...documented].filter((d) => !registered.has(d)).sort(),
       'rutas documentadas que no existen',
     ).toEqual([]);
-    expect(registered.size).toBe(36);
+    expect(registered.size).toBe(37);
   });
 });
 
@@ -506,6 +506,46 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       'get',
       '/director/courses/{courseId}',
     );
+    // Spec 017 (US3): transferencia
+    const tr = '/director/courses/{courseId}/transfer';
+    const target = randomUUID();
+    h.container.directorDeps.teachers = {
+      profile: async (uid) =>
+        uid === target ? { id: uid, name: 'Luis Huamán', role: 'teacher' } : null,
+    };
+    conforms(
+      await request(h.app).post(`/director/courses/${id}/transfer`).set(as(d)).send({}).expect(400),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/transfer`)
+        .set(as(d))
+        .send({ teacherId: randomUUID() })
+        .expect(422),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${UNKNOWN}/transfer`)
+        .set(as(d))
+        .send({ teacherId: target })
+        .expect(404),
+      'post',
+      tr,
+    );
+    conforms(
+      await request(h.app)
+        .post(`/director/courses/${id}/transfer`)
+        .set(as(t))
+        .send({ teacherId: target })
+        .expect(403),
+      'post',
+      tr,
+    );
+
     const subId = inbox.body.items[0].id as string;
     const rej = '/director/submissions/{submissionId}/reject';
     const app = '/director/submissions/{submissionId}/approve';

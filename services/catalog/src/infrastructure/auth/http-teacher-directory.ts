@@ -7,7 +7,7 @@ import { DomainError } from '../../domain/errors.js';
 const ROLES = new Set(['student', 'teacher', 'director']);
 const unavailable = () =>
   new DomainError(
-    'SERVICE_UNAVAILABLE',
+    'AUTH_UNAVAILABLE',
     'No se pudo consultar la cuenta del docente. Intenta de nuevo',
   );
 

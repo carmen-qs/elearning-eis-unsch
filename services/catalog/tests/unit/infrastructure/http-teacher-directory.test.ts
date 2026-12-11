@@ -16,19 +16,19 @@ describe('HttpTeacherDirectory (spec 017, R-06)', () => {
     expect((init.headers as Record<string, string>)['X-Internal-Token']).toBe('tok');
   });
 
-  it('404 → null; otra respuesta o un fallo de red → SERVICE_UNAVAILABLE', async () => {
+  it('404 → null; otra respuesta o un fallo de red → AUTH_UNAVAILABLE', async () => {
     const notFound = new HttpTeacherDirectory('http://a', 't', (async () =>
       json(404, {})) as typeof fetch);
     expect(await notFound.profile(ID)).toBeNull();
     const down = new HttpTeacherDirectory('http://a', 't', (async () =>
       json(500, {})) as typeof fetch);
-    await expect(down.profile(ID)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(down.profile(ID)).rejects.toMatchObject({ code: 'AUTH_UNAVAILABLE' });
     const broken = new HttpTeacherDirectory('http://a', 't', (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch);
     await expect(broken.profile(ID)).rejects.toBeInstanceOf(DomainError);
     const odd = new HttpTeacherDirectory('http://a', 't', (async () =>
       json(200, { id: ID, name: 'X', role: 'otro' })) as typeof fetch);
-    await expect(odd.profile(ID)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(odd.profile(ID)).rejects.toMatchObject({ code: 'AUTH_UNAVAILABLE' });
   });
 });

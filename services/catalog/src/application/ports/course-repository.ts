@@ -48,6 +48,8 @@ export interface NewCourse {
 
 export interface CoursePatch {
   title?: string;
+  /** Spec 017 (US3): transferencia a otro docente. */
+  teacherId?: string;
   description?: string;
   categoryId?: string;
   teacherName?: string;

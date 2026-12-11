@@ -10,6 +10,7 @@ import {
   setReviewVisibility,
   listSubmissions,
   rejectSubmission,
+  transferCourse,
   updateCategory,
   type DirectorDeps,
 } from '../../application/use-cases/director/index.js';
@@ -23,6 +24,7 @@ import {
   inboxQuery,
   rejectBody,
   submissionIdParams,
+  transferBody,
 } from '../schemas/director.js';
 
 const directorOf = (res: { locals: Record<string, unknown> }) =>
@@ -66,6 +68,25 @@ export function directorRoutes(
     async (_req, res) => {
       const { courseId } = validated(res, 'params', courseIdParams);
       res.json(await getCourseAsDirector(deps, { courseId }));
+    },
+  );
+
+  // Spec 017 (US3): transferir un curso a otro docente.
+  r.post(
+    '/director/courses/:courseId/transfer',
+    ...write,
+    validate({ params: courseIdParams, body: transferBody }),
+    async (req, res) => {
+      const { courseId } = validated(res, 'params', courseIdParams);
+      const { teacherId } = req.body as { teacherId: string };
+      res.json(
+        await transferCourse(deps, {
+          directorId: directorOf(res),
+          courseId,
+          teacherId,
+          requestId: requestIdOf(res),
+        }),
+      );
     },
   );
 

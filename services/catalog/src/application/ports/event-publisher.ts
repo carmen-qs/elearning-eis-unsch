@@ -7,7 +7,9 @@ export type DomainEventType =
   | 'lesson.video.ready'
   | 'lesson.video.removed'
   // Spec 017 (R-08): video listo en el borrador de un curso vivo; el asistente genera los subtítulos, no el RAG.
-  | 'lesson.video.staged';
+  | 'lesson.video.staged'
+  // Spec 017 (US3)
+  | 'course.transferred';
 
 export interface DomainEvent {
   type: DomainEventType;
