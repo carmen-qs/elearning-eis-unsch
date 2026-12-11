@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { formatDateTime } from '@/lib/format';
 import { STATUS_LABEL } from '@/lib/teacher';
 import { DirectorNav } from './DirectorPages';
-import { Alert, Button, Field, PageTitle, selectClass } from './ui';
+import { Alert, Button, Field, PageTitle, selectClass, textAreaClass } from './ui';
 
 interface CourseRow {
   id: string;
@@ -121,6 +121,132 @@ export function DirectorCourses() {
         )}
       </div>
     </div>
+  );
+}
+
+type StatusAction = 'publish' | 'coming_soon' | 'retire';
+const ACTIONS: Record<string, Array<{ action: StatusAction; label: string }>> = {
+  coming_soon: [{ action: 'publish', label: 'Publicar' }],
+  published: [{ action: 'coming_soon', label: 'Pasar a «Próximamente»' }],
+};
+const RETIRABLE = new Set(['published', 'coming_soon', 'in_review']);
+const DONE: Record<StatusAction, string> = {
+  publish: 'Curso publicado: ya se puede comprar.',
+  coming_soon: 'El curso se muestra como «Próximamente» y no se vende.',
+  retire: 'Curso retirado del catálogo. Quienes lo compraron conservan el acceso.',
+};
+
+/** Spec 017 (US5, FR-026, FR-027, FR-041): publicar, «Próximamente» o retirar del catálogo. */
+function StatusSection({
+  course,
+  onDone,
+}: {
+  course: DirectorCourseDetail;
+  onDone(c: DirectorCourseDetail, text: string): void;
+}) {
+  const { authedApi } = useAuth();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [retiring, setRetiring] = useState(false);
+  const [reason, setReason] = useState('');
+  const actions = ACTIONS[course.status] ?? [];
+  const canRetire = RETIRABLE.has(course.status);
+  if (actions.length === 0 && !canRetire) return null;
+
+  const run = async (action: StatusAction) => {
+    if (action === 'retire') {
+      const r = reason.trim();
+      if (r.length < 10 || r.length > 500) {
+        setError('Indica el motivo del retiro (entre 10 y 500 caracteres).');
+        return;
+      }
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const c = await authedApi<DirectorCourseDetail>(
+        `/api/catalog/director/courses/${course.id}/status`,
+        {
+          method: 'POST',
+          json: action === 'retire' ? { action, reason: reason.trim() } : { action },
+        },
+      );
+      setRetiring(false);
+      setReason('');
+      onDone(c, DONE[action]);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="estado-curso" className="space-y-3">
+      <h2 id="estado-curso" className="text-2xl font-bold">
+        Estado en el catálogo
+      </h2>
+      {error ? <Alert kind="error">{error}</Alert> : null}
+      <div className="flex flex-wrap gap-3">
+        {actions.map((a) => (
+          <Button key={a.action} type="button" disabled={busy} onClick={() => void run(a.action)}>
+            {a.label}
+          </Button>
+        ))}
+        {canRetire && !retiring ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setRetiring(true)}
+          >
+            Retirar del catálogo
+          </Button>
+        ) : null}
+      </div>
+      {retiring ? (
+        <form
+          className="space-y-3"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void run('retire');
+          }}
+        >
+          <div className="space-y-1">
+            <label htmlFor="retire-reason" className="block font-medium">
+              Motivo del retiro
+            </label>
+            <p id="retire-hint" className="text-sm text-muted">
+              Entre 10 y 500 caracteres. Quienes ya lo compraron conservan el acceso.
+            </p>
+            <textarea
+              id="retire-reason"
+              aria-describedby="retire-hint"
+              className={`${textAreaClass} min-h-24 w-full`}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" disabled={busy}>
+              Sí, retirar del catálogo
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setRetiring(false);
+                setReason('');
+                setError('');
+              }}
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </section>
   );
 }
 
@@ -241,6 +367,13 @@ export function DirectorCourseAdmin({ id }: { id: string }) {
             </p>
           </div>
           {notice ? <Alert kind="ok">{notice}</Alert> : null}
+          <StatusSection
+            course={course}
+            onDone={(c, text) => {
+              setCourse(c);
+              setNotice(text);
+            }}
+          />
           <Transfer
             course={course}
             onDone={(c, text) => {

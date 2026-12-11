@@ -28,7 +28,11 @@ export interface CourseSummary {
   currency?: 'PEN';
   accessWindow?: AccessWindow | null;
   rating: Rating;
-  publishedAt: string;
+  /** `null` en un curso «Próximamente» que aún no se publicó. */
+  publishedAt: string | null;
+  /** Spec 017 (FR-026): «Próximamente» se ve, pero no se compra ni se inscribe. */
+  status?: 'published' | 'coming_soon';
+  available?: boolean;
 }
 export interface CoursePage {
   items: CourseSummary[];

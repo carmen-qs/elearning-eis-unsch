@@ -29,6 +29,8 @@ const course = (i, over = {}) => ({
   accessWindow: null,
   rating: { average: i % 4 === 0 ? null : 4 + (i % 2) * 0.5, count: i % 4 === 0 ? 0 : i },
   publishedAt: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+  status: 'published',
+  available: true,
   ...over,
 });
 const COURSES = Array.from({ length: 15 }, (_, i) =>
@@ -50,6 +52,14 @@ const COURSES = Array.from({ length: 15 }, (_, i) =>
 );
 COURSES[0].title = 'Introducción a SQL';
 COURSES[1].title = 'Programación en Python';
+// Spec 017 (US5): un curso «Próximamente» desde el inicio (las páginas públicas se guardan en caché en e2e).
+const COMING_SOON = COURSES[11];
+Object.assign(COMING_SOON, {
+  title: 'Ciberseguridad básica',
+  status: 'coming_soon',
+  available: false,
+  publishedAt: null,
+});
 
 const detail = (c) => ({
   ...c,
@@ -415,6 +425,49 @@ const server = createServer(async (req, res) => {
         nextCursor: null,
       });
     }
+    // Spec 017 (US5): publicar, «Próximamente» o retirar.
+    const sm = /^\/api\/catalog\/director\/courses\/([^/]+)\/status$/.exec(path);
+    if (sm && req.method === 'POST') {
+      const c = a.managed.find((x) => x.id === sm[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      const next = {
+        publish: { coming_soon: 'published' },
+        coming_soon: { published: 'coming_soon' },
+        retire: { published: 'draft', coming_soon: 'draft', in_review: 'draft' },
+      }[body.action]?.[c.status];
+      if (!body.action)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
+      if (body.action === 'retire') {
+        const r = String(body.reason ?? '').trim();
+        if (r.length < 10 || r.length > 500)
+          return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', {
+            details: [
+              {
+                campo: 'reason',
+                motivo: 'Indica el motivo del retiro (entre 10 y 500 caracteres)',
+              },
+            ],
+          });
+      }
+      if (!next) return err(res, 409, 'INVALID_TRANSITION', 'Ese cambio de estado no es posible');
+      a.audit.unshift({
+        id: String(a.audit.length + 1),
+        action: body.action === 'retire' ? 'course.retired' : 'course.status_changed',
+        actorId: DIRECTOR_ID,
+        courseId: c.id,
+        courseTitle: c.title,
+        before: { status: c.status },
+        after: {
+          status: next,
+          ...(body.action === 'retire' ? { reason: body.reason.trim() } : {}),
+        },
+        createdAt: new Date().toISOString(),
+      });
+      c.status = next;
+      c.version += 1;
+      if (body.action === 'retire') a.submissions = a.submissions.filter((x) => x[0] !== c.id);
+      return json(res, 200, { ...c, teacher: ownerOf(c), lessonsWithoutVideo: withoutVideo(c) });
+    }
     const tm = /^\/api\/catalog\/director\/courses\/([^/]+)\/transfer$/.exec(path);
     if (tm && req.method === 'POST') {
       const c = a.managed.find((x) => x.id === tm[1]);
@@ -716,7 +769,7 @@ const server = createServer(async (req, res) => {
           return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos');
         c.status = 'rejected';
         c.rejectionReason = body.reason;
-      } else c.status = 'published';
+      } else c.status = body.as === 'coming_soon' ? 'coming_soon' : 'published';
       a.submissions = a.submissions.filter((x) => x[1] !== m[1]);
       return json(res, 200, summary(c));
     }
@@ -1045,7 +1098,7 @@ const server = createServer(async (req, res) => {
       if (q.get('minRating'))
         items = items.filter((c) => (c.rating.average ?? 0) >= Number(q.get('minRating')));
       if (q.get('sort') === 'newest')
-        items = [...items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        items = [...items].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
       if (q.get('sort') === 'price_asc')
         items = [...items].sort((a, b) => (a.priceCents ?? 0) - (b.priceCents ?? 0));
       const pageSize = Number(q.get('pageSize') ?? 12);
@@ -1135,6 +1188,8 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { gateway: 'fake', publicKey: null });
     if (rest === '/purchases/quote' && req.method === 'POST') {
       const c = COURSES.find((x) => x.slug === body.courseSlug);
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (!c || c.modality !== 'paid')
         return err(
           res,
@@ -1167,6 +1222,8 @@ const server = createServer(async (req, res) => {
       }
       const c = COURSES.find((x) => x.slug === body.courseSlug);
       if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no está disponible');
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (state.enrollments.some((e) => e.courseSlug === c.slug))
         return err(res, 409, 'ALREADY_ENROLLED', 'Ya estás inscrito en este curso');
       const pct = body.couponCode && String(body.couponCode).toUpperCase() === 'VERANO25' ? 25 : 0;
@@ -1246,6 +1303,8 @@ const server = createServer(async (req, res) => {
     }
     if (rest === '/enrollments/free' && req.method === 'POST') {
       const c = COURSES.find((x) => x.slug === body.courseSlug);
+      if (c && c.available === false)
+        return err(res, 409, 'COURSE_NOT_AVAILABLE', 'Este curso aún no está disponible');
       if (!c || c.modality !== 'free_limited')
         return err(res, 422, 'COURSE_NOT_FREE', 'Este curso no es gratuito: debes comprarlo');
       let e = state.enrollments.find((x) => x.courseSlug === c.slug);

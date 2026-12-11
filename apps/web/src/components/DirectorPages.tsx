@@ -466,7 +466,7 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
       }
     }
   };
-  const decide = async (kind: 'approve' | 'reject') => {
+  const decide = async (kind: 'approve' | 'reject', as?: 'coming_soon') => {
     setError('');
     if (kind === 'reject' && reason.trim().length < 5)
       return setError('Escribe el motivo del rechazo (al menos 5 caracteres): lo verá el docente.');
@@ -474,7 +474,7 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
     try {
       await authedApi(`/api/catalog/director/submissions/${s.id}/${kind}`, {
         method: 'POST',
-        ...(kind === 'reject' ? { json: { reason: reason.trim() } } : {}),
+        ...(kind === 'reject' ? { json: { reason: reason.trim() } } : as ? { json: { as } } : {}),
       });
       onDone();
     } catch (e) {
@@ -567,10 +567,21 @@ function SubmissionRow({ s, onDone }: { s: Submission; onDone: () => void }) {
                     ? 'Los cambios se publicarán de inmediato para los alumnos.'
                     : 'El cambio regirá de inmediato.'}
               </p>
-              <div className="mt-2 flex gap-3">
+              <div className="mt-2 flex flex-wrap gap-3">
                 <Button type="button" disabled={busy} onClick={() => decide('approve')}>
                   Sí, autorizar
                 </Button>
+                {s.kind === 'initial' ? (
+                  // Spec 017 (FR-026): se ve en el catálogo como «Próximamente», sin venderse aún.
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    disabled={busy}
+                    onClick={() => decide('approve', 'coming_soon')}
+                  >
+                    Autorizar como «Próximamente»
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={secondaryButtonClass}
