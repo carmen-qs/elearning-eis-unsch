@@ -78,6 +78,10 @@ locals {
       PUBLIC_BASE_URL    = local.url_publica
       CDN_PURGER         = "log"
       ENROLLMENT_CHECKER = "projected"
+      # Spec 015: video en S3 (credenciales del rol de tarea, sin llaves de acceso).
+      VIDEO_STORAGE = "s3"
+      S3_BUCKET     = aws_s3_bucket.videos.id
+      S3_REGION     = var.region
     })
     purchase = merge(local.entorno_comun, {
       AUTH_JWKS_URL    = "${local.interno.auth}/.well-known/jwks.json"
@@ -85,9 +89,11 @@ locals {
       PAYMENT_GATEWAY  = "culqi"
     })
     progress = merge(local.entorno_comun, {
-      AUTH_JWKS_URL    = "${local.interno.auth}/.well-known/jwks.json"
-      CATALOG_BASE_URL = local.interno.catalog
-      VIDEO_SIGNER     = "cloudflare"
+      AUTH_JWKS_URL          = "${local.interno.auth}/.well-known/jwks.json"
+      CATALOG_BASE_URL       = local.interno.catalog
+      VIDEO_SIGNER           = "cloudfront"
+      CLOUDFRONT_DOMAIN      = aws_cloudfront_distribution.videos.domain_name
+      CLOUDFRONT_KEY_PAIR_ID = aws_cloudfront_public_key.video.id
     })
     certificate = merge(local.entorno_comun, {
       AUTH_JWKS_URL    = "${local.interno.auth}/.well-known/jwks.json"
@@ -102,7 +108,11 @@ locals {
       EMBEDDING_PROVIDER  = "local"
       EMBEDDING_CACHE_DIR = "/models"
       LLM_PROVIDER        = "openai"
-      CAPTIONS_PROVIDER   = "cloudflare"
+      # Spec 015: subtítulos desde S3, transcritos con Groq Whisper (usa LLM_API_KEY si LLM_BASE_URL es de Groq).
+      CAPTIONS_PROVIDER = "storage"
+      TRANSCRIBER       = "groq"
+      S3_BUCKET         = aws_s3_bucket.videos.id
+      S3_REGION         = var.region
     })
     notification-worker = merge(local.entorno_comun, {
       AUTH_BASE_URL    = local.interno.auth
@@ -114,11 +124,15 @@ locals {
     })
   }
 
-  parametros = merge(aws_ssm_parameter.secreto_env, aws_ssm_parameter.secreto_tf)
-  usuarios   = merge(local.secretos_env, local.secretos_tf)
+  parametros = merge(
+    { for k, p in aws_ssm_parameter.secreto_env : k => p.arn },
+    { for k, p in aws_ssm_parameter.secreto_tf : k => p.arn },
+    { for k in keys(local.secretos_externos) : k => "arn:aws:ssm:${var.region}:${var.cuenta_aws_permitida}:parameter${local.ssm_raiz}/secretos/${k}" },
+  )
+  usuarios = merge(local.secretos_env, local.secretos_tf, local.secretos_externos)
   secretos_de = {
     for s in setunion(toset(keys(local.servicios_ecs)), toset(["migrator"])) : s => [
-      for nombre, usuarios in local.usuarios : { name = nombre, valueFrom = local.parametros[nombre].arn }
+      for nombre, usuarios in local.usuarios : { name = nombre, valueFrom = local.parametros[nombre] }
       if contains(usuarios, s)
     ]
   }

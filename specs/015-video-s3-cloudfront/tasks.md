@@ -191,11 +191,11 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 
 **Independent Test**: `elearning.sh validar` y `plan` en verde con los recursos de video; nada se crea en AWS en esta fase.
 
-- [ ] T060 [P] [US5] Pruebas `infra/aws/terraform/tests/video.tftest.hcl` (proveedores simulados) según contracts/ops-cli-terraform.md: sin acceso público, política solo para CloudFront con `AWS:SourceArn`, CORS de un solo origen, IAM sin `s3:*`, `trusted_key_groups`, etiquetas, sin `aliases`, y `force_destroy = true` en el bucket para que `destruir` borre los videos (FR-024)
-- [ ] T061 [P] [US5] Pruebas del CLI en `infra/aws/scripts/tests/llave-video.test.sh` (aws simulado): genera, sube privada como SecureString vía `file://`, no imprime la llave (solo prefijo y longitud), borra temporales, no regenera si existe
-- [ ] T062 [US5] `infra/aws/terraform/video.tf` (research R12), salidas en `outputs.tf`, variables de entorno en `ecs.tf` (`VIDEO_STORAGE=s3`, `VIDEO_SIGNER=cloudfront`, `CAPTIONS_PROVIDER=storage`, `TRANSCRIBER=groq`, `S3_BUCKET`, `CLOUDFRONT_*`), permisos de tarea en `iam.tf`; en `locals.tf` quitar secretos de Stream y añadir `CLOUDFRONT_PRIVATE_KEY` (origen `llave-video`) y `GROQ_API_KEY`
-- [ ] T063 [US5] `infra/aws/scripts/lib/ordenes-video.sh` (`llave-video [--rotar]`); `crear` la llama si falta; `secretos` omite `CLOUDFRONT_PRIVATE_KEY`; `estado` muestra GB del bucket; ayuda actualizada en `elearning.sh`
-- [ ] T064 [US5] Fila «Video (S3 + CloudFront)» en `infra/aws/scripts/lib/costo.py`, `infra/aws/servicios.json` y `infra/aws/precios-us-east-1.json`, con prueba en `infra/aws/scripts/tests/`
+- [x] T060 [P] [US5] Pruebas `infra/aws/terraform/tests/video.tftest.hcl` (proveedores simulados) según contracts/ops-cli-terraform.md: sin acceso público, política solo para CloudFront con `AWS:SourceArn`, CORS de un solo origen, IAM sin `s3:*`, `trusted_key_groups`, etiquetas, sin `aliases`, y `force_destroy = true` en el bucket para que `destruir` borre los videos (FR-024)
+- [x] T061 [P] [US5] Pruebas del CLI en `infra/aws/scripts/tests/llave-video.test.sh` (aws simulado): genera, sube privada como SecureString vía `file://`, no imprime la llave (solo prefijo y longitud), borra temporales, no regenera si existe
+- [x] T062 [US5] `infra/aws/terraform/video.tf` (research R12), salidas en `outputs.tf`, variables de entorno en `ecs.tf` (`VIDEO_STORAGE=s3`, `VIDEO_SIGNER=cloudfront`, `CAPTIONS_PROVIDER=storage`, `TRANSCRIBER=groq`, `S3_BUCKET`, `CLOUDFRONT_*`), permisos de tarea en `iam.tf`; en `locals.tf` quitar secretos de Stream y añadir `CLOUDFRONT_PRIVATE_KEY` (origen `llave-video`) y `GROQ_API_KEY`
+- [x] T063 [US5] `infra/aws/scripts/lib/ordenes-video.sh` (`llave-video [--rotar]`); `crear` la llama si falta; `secretos` omite `CLOUDFRONT_PRIVATE_KEY`; `estado` muestra GB del bucket; ayuda actualizada en `elearning.sh`
+- [x] T064 [US5] Fila «Video (S3 + CloudFront)» en `infra/aws/scripts/lib/costo.py`, `infra/aws/servicios.json` y `infra/aws/precios-us-east-1.json`, con prueba en `infra/aws/scripts/tests/`
 - [ ] T065 [US5] Ejecutar `elearning.sh validar` y un `plan` de solo lectura; commit `feat(infra): private S3 bucket and CloudFront signed delivery for lesson videos`
 
 ---

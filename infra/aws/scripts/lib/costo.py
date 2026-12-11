@@ -18,6 +18,12 @@ def cargar(ruta):
         return json.load(f)
 
 
+def video(p):
+    """Almacenamiento de video en S3 (spec 015). CloudFront queda dentro de su nivel gratuito permanente y la
+    lectura S3 → Fargate en la misma región no cobra transferencia; se cobra igual encendido o apagado."""
+    return p["videos_gb"] * p["s3_gb_mes"] / DIAS_MES
+
+
 def calcular(p, servicios, nivel, capacidad):
     """Costo diario por servicio de AWS con el entorno encendido."""
     minimo = 2 if nivel == "carga" else 1
@@ -50,6 +56,7 @@ def calcular(p, servicios, nivel, capacidad):
         "ECR": ecr,
         "CloudWatch Logs": logs,
         "Otros (zona privada, Cloud Map, S3)": otros,
+        "Video (S3 + CloudFront)": video(p),
     }
 
 
@@ -62,6 +69,7 @@ def apagado(p, borra_redis=False):
         "ECR": p["ecr_gb"] * p["ecr_gb_mes"] / DIAS_MES,
         "CloudWatch Logs": 0.0,
         "Otros (zona privada, Cloud Map, S3)": p["route53_zona_mes"] / DIAS_MES,
+        "Video (S3 + CloudFront)": video(p),
     }
 
 
@@ -106,7 +114,8 @@ def main():
     off_sin_redis = sum(apagado(precios, borra_redis=True).values())
     ns = sum(calcular(precios, servicios, "normal", "spot").values())
     nd = sum(calcular(precios, servicios, "normal", "on-demand").values())
-    print(f"\nApagado borrando también Redis: {usd(off_sin_redis)} por día.")
+    print(f"\nVideo: {precios['videos_gb']} GB estimados en S3; CloudFront en nivel gratuito ({precios['cloudfront_nivel_gratuito']}).")
+    print(f"Apagado borrando también Redis: {usd(off_sin_redis)} por día.")
     print("\nEjemplo: 8 días encendidos en un mes de 30 (el resto apagado)")
     print(f"  8 × 24 h en Spot ................................ US$ {usd(8 * ns + 22 * off)}")
     print(f"  7 días Spot + 1 día de sustentación on-demand ... US$ {usd(7 * ns + nd + 22 * off)}")

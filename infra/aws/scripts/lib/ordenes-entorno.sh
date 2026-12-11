@@ -144,6 +144,7 @@ orden_crear() {
   info "Mientras no haya imágenes, solo cuestan ALB, RDS y Redis (≈ US\$ 1,9 por día)."
   info "Para borrar todo en cualquier momento: infra/aws/scripts/elearning.sh destruir"
   confirmar "Se creará el entorno demo en AWS (servicios en 0 hasta publicar imágenes y migrar)."
+  llave_video_existe || orden_llave_video
   aplicar "$nuevo"
   registrar "crear: entorno creado ($(etiqueta_imagen))"
   info "✅ Entorno creado. Siguientes pasos: secretos → imagenes → migrar → encender."

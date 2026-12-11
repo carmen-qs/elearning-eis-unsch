@@ -4,6 +4,10 @@ mock_provider "aws" {
   override_during = plan
 
   override_data {
+    target = data.aws_ssm_parameter.video_llave_publica
+    values = { value = "-----BEGIN PUBLIC KEY-----\nMIIBIjANprueba\n-----END PUBLIC KEY-----\n" }
+  }
+  override_data {
     target = data.aws_availability_zones.disponibles
     values = { names = ["us-east-1a", "us-east-1b", "us-east-1c"] }
   }

@@ -24,29 +24,29 @@ locals {
   # Secretos que la estudiante carga desde .env con `elearning.sh secretos` (data-model.md §4, origen `env`).
   # Terraform solo crea el nombre con un marcador y nunca ve el valor.
   secretos_env_base = {
-    JWT_KEY_ID                      = ["auth"]
-    JWT_PRIVATE_KEY                 = ["auth"]
-    JWT_PUBLIC_KEY                  = ["auth"]
-    SEED_DIRECTOR_NAME              = ["auth"]
-    SEED_DIRECTOR_EMAIL             = ["auth"]
-    SEED_DIRECTOR_PASSWORD          = ["auth"]
-    CULQI_PUBLIC_KEY                = ["purchase"]
-    CULQI_SECRET_KEY                = ["purchase"]
-    CLOUDFLARE_STREAM_CUSTOMER_CODE = ["progress"]
-    CLOUDFLARE_STREAM_KEY_ID        = ["progress"]
-    CLOUDFLARE_STREAM_PRIVATE_KEY   = ["progress"]
-    CLOUDFLARE_ACCOUNT_ID           = ["ai-assistant"]
-    CLOUDFLARE_API_TOKEN            = ["ai-assistant"]
-    CLOUDFLARE_WEBHOOK_SECRET       = ["ai-assistant"]
-    LLM_API_KEY                     = ["ai-assistant"]
-    LLM_BASE_URL                    = ["ai-assistant"]
-    LLM_MODEL                       = ["ai-assistant"]
+    JWT_KEY_ID             = ["auth"]
+    JWT_PRIVATE_KEY        = ["auth"]
+    JWT_PUBLIC_KEY         = ["auth"]
+    SEED_DIRECTOR_NAME     = ["auth"]
+    SEED_DIRECTOR_EMAIL    = ["auth"]
+    SEED_DIRECTOR_PASSWORD = ["auth"]
+    CULQI_PUBLIC_KEY       = ["purchase"]
+    CULQI_SECRET_KEY       = ["purchase"]
+    LLM_API_KEY            = ["ai-assistant"]
+    LLM_BASE_URL           = ["ai-assistant"]
+    LLM_MODEL              = ["ai-assistant"]
   }
   secretos_env_webhook = var.culqi_webhook_basic ? {
     CULQI_WEBHOOK_USER     = ["purchase"]
     CULQI_WEBHOOK_PASSWORD = ["purchase"]
   } : {}
   secretos_env = merge(local.secretos_env_base, local.secretos_env_webhook)
+
+  # Secretos que crea otra orden del CLI (no .env ni Terraform): la llave de firma de video (`elearning.sh llave-video`).
+  # Terraform solo referencia su ARN; nunca ve el valor.
+  secretos_externos = {
+    CLOUDFRONT_PRIVATE_KEY = ["progress"]
+  }
 
   # Secretos que genera Terraform (origen `tf`); viven en el estado cifrado del bucket S3 privado.
   secretos_tf = merge(
