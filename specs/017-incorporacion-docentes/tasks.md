@@ -222,35 +222,37 @@ resumen de la fase.
 
 ### Tests (primero)
 
-- [ ] T043 [P] [US1] Pruebas unitarias de dominio en `services/auth/tests/unit/domain/teacher-application.test.ts`:
+- [x] T043 [P] [US1] Pruebas unitarias de dominio en `services/auth/tests/unit/domain/teacher-application.test.ts`:
   - límites de `TeacherApplication.specialty`, `.bio`, `.proposedTitle` y `.proposedSummary`;
   - `TeacherApplication.profileUrl`: solo `https`, máx. 300; rechaza `javascript:` y `http:`;
   - regla de reintento a 30 días;
   - transiciones de `TeacherApplication.status`.
-- [ ] T044 [P] [US1] Pruebas unitarias en `services/auth/tests/unit/application/teacher-applications.test.ts`:
+- [x] T044 [P] [US1] Pruebas unitarias en `services/auth/tests/unit/application/teacher-applications.test.ts`:
   - postular siendo alumno (un docente recibe 403; una pendiente da 409; un reintento temprano da 409 con `canApplyAt`);
   - aprobar: cambia el rol con `source=application`, envía el correo y registra la auditoría;
   - rechazar: motivo de 10–500 caracteres y correo;
   - una segunda decisión responde 409 `APPLICATION_ALREADY_DECIDED`;
   - aprobar a quien ya es docente no cambia nada.
-- [ ] T045 [US1] Prueba de integración en `services/auth/tests/integration/teacher-applications.test.ts`:
+- [x] T045 [US1] Prueba de integración en `services/auth/tests/integration/teacher-applications.test.ts`:
   - todos los endpoints, con roles (403);
   - el índice único parcial ante dos envíos concurrentes;
   - dos decisiones simultáneas: solo una gana.
-- [ ] T046 [P] [US1] Pruebas unitarias de las plantillas `teacher_application_approved` y `teacher_application_rejected`, en `services/notification-worker/tests/unit/domain/templates.test.ts`.
+- [x] T046 [P] [US1] Pruebas unitarias de las plantillas `teacher_application_approved` y `teacher_application_rejected`, en `services/notification-worker/tests/unit/domain/templates.test.ts`.
+  > Hechas junto con US2 (commit de notification-worker).
 
 ### Implementation
 
-- [ ] T047 [US1] Dominio `services/auth/src/domain/teacher-application.ts`. Puerto y adaptador Prisma `teacher-application-repository.ts`.
-- [ ] T048 [US1] Casos de uso `services/auth/src/application/use-cases/teacher-onboarding/{submit-application,get-my-application,list-applications,approve-application,reject-application}.ts`.
-- [ ] T049 [US1] Rutas `services/auth/src/http/routes/teacher-applications.routes.ts`, con esquemas zod y cableado.
-- [ ] T050 [P] [US1] Plantillas de aprobación y rechazo en `services/notification-worker/src/domain/templates.ts`.
-- [ ] T051 [US1] Web:
+- [x] T047 [US1] Dominio `services/auth/src/domain/teacher-application.ts`. Puerto y adaptador Prisma `teacher-application-repository.ts`.
+- [x] T048 [US1] Casos de uso `services/auth/src/application/use-cases/teacher-onboarding/{submit-application,get-my-application,list-applications,approve-application,reject-application}.ts`.
+  > Agrupados en `teacher-onboarding/applications.ts`. `POST /teacher-applications` responde 403 `ALREADY_TEACHER` (la invitación usa 409). Aprobar no cierra sesiones: `refresh` relee el rol.
+- [x] T049 [US1] Rutas `services/auth/src/http/routes/teacher-applications.routes.ts`, con esquemas zod y cableado.
+- [x] T050 [P] [US1] Plantillas de aprobación y rechazo en `services/notification-worker/src/domain/templates.ts`.
+- [x] T051 [US1] Web:
   - `apps/web/src/app/ensena/page.tsx`: explicación del programa; formulario con sesión; estado y motivo; ingresar o registrarse sin sesión;
   - enlace «Enseña en EIS-UNSCH» en el encabezado o pie;
   - pestaña Solicitudes en `DirectorTeachers.tsx`;
   - fake gateway.
-- [ ] T052 [US1] e2e en `apps/web/e2e/incorporacion.spec.ts`, parte de postulación: postular, aprobar (el alumno ve el panel docente), y rechazar con motivo visible. Incluye axe.
+- [x] T052 [US1] e2e en `apps/web/e2e/incorporacion.spec.ts`, parte de postulación: postular, aprobar (el alumno ve el panel docente), y rechazar con motivo visible. Incluye axe.
 
 **Checkpoint**: verde. Commits y resumen.
 
