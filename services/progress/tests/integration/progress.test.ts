@@ -136,15 +136,16 @@ describe('POST /playback/courses/{courseId}/lessons/{lessonId}', () => {
 
     const student = await h.student();
     await enroll(student, course.courseId);
+    expect((await request(h.app).post(url).set(as(student))).status).toBe(404);
+    expect(h.outlines.reviewCalls).toBe(before + 1); // el alumno nunca pide el temario no público
     const denied = [
-      await request(h.app).post(url).set(as(student)),
       await request(h.app).post(url).set(as(owner)),
       await request(h.app)
         .post(url)
         .set(as(await h.teacher())),
     ];
-    expect(denied.map((r) => r.status)).toEqual([404, 403, 403]);
-    expect(h.outlines.reviewCalls).toBe(before + 1); // solo la Dirección pide el temario de revisión
+    // la dueña revisa un curso aún no publicado en su panel, no en el reproductor
+    expect(denied.map((r) => r.status)).toEqual([403, 403]);
     expect((await request(h.app).post(url)).status).toBe(401);
   });
 

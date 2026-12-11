@@ -324,3 +324,37 @@ describe('FlushProgressUseCase y CourseProgressUseCase', () => {
     expect((await s.progress.execute(USER, s.course.courseId)).completedLessons).toBe(1);
   });
 });
+
+describe('PlaybackUseCase: versión en borrador (spec 017, US7)', () => {
+  let s: ReturnType<typeof setup>;
+  const NEW = 'b'.repeat(32);
+  beforeEach(() => {
+    s = setup();
+    const draft = structuredClone(s.course);
+    draft.lessons[0]!.videoUid = NEW;
+    draft.lessons.push({ id: randomUUID(), durationSeconds: 60, position: 5, videoUid: NEW });
+    s.outlines.drafts.set(s.course.courseId, draft);
+  });
+  const run = (userId: string, role: 'student' | 'teacher' | 'director', lessonId: string) =>
+    s.playback.execute({ userId, role, courseId: s.course.courseId, lessonId });
+
+  it('la dueña y la Dirección reproducen el video del borrador, con el temario fresco', async () => {
+    const lesson = s.course.lessons[0]!.id;
+    expect((await run(s.course.teacherId, 'teacher', lesson)).url).toContain(NEW);
+    expect((await run(randomUUID(), 'director', lesson)).url).toContain(NEW);
+    expect(s.outlines.draftCalls.every((c) => c.fresh)).toBe(true);
+    // Una clase que solo existe en el borrador.
+    const onlyDraft = s.outlines.drafts.get(s.course.courseId)!.lessons[4]!.id;
+    expect((await run(s.course.teacherId, 'teacher', onlyDraft)).url).toContain(NEW);
+  });
+
+  it('el alumno y otra docente inscrita reciben siempre lo publicado', async () => {
+    const lesson = s.course.lessons[0]!.id;
+    expect((await run(USER, 'student', lesson)).url).toContain('abcdef1234567890');
+    const other = randomUUID();
+    s.access.grant(other, s.course.courseId);
+    expect((await run(other, 'teacher', lesson)).url).toContain('abcdef1234567890');
+    const onlyDraft = s.outlines.drafts.get(s.course.courseId)!.lessons[4]!.id;
+    expect(await code(run(USER, 'student', onlyDraft))).toBe('NOT_FOUND');
+  });
+});
