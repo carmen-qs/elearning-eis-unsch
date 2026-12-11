@@ -324,26 +324,28 @@ resumen de la fase.
 
 ### Tests (primero)
 
-- [ ] T064 [P] [US5] Pruebas unitarias en `services/catalog/tests/unit/domain/course-status.test.ts`: transiciones permitidas de §2.1, todas solo para la Dirección.
-- [ ] T065 [US5] Prueba de integración en `services/catalog/tests/integration/course-status.test.ts`:
+- [x] T064 [P] [US5] Pruebas unitarias en `services/catalog/tests/unit/domain/course-status.test.ts`: transiciones permitidas de §2.1, todas solo para la Dirección.
+- [x] T065 [US5] Prueba de integración en `services/catalog/tests/integration/course-status.test.ts`:
   - aprobar con `as: coming_soon`;
   - `POST /director/courses/{id}/status` con `publish`, `coming_soon` y `retire` (motivo obligatorio y auditoría);
   - el listado y el detalle públicos incluyen `coming_soon` con `available: false`;
   - un retirado no aparece;
   - un docente recibe 403.
-- [ ] T066 [P] [US5] Prueba en purchase, `services/purchase/tests/…`: el checkout y la inscripción gratuita de un curso `coming_soon` o `draft` responden 409 `COURSE_NOT_AVAILABLE`.
-- [ ] T067 [P] [US5] Prueba en progress: un alumno inscrito en un curso retirado (`draft`) conserva el temario, la reproducción y el avance; uno no inscrito recibe 404.
+- [x] T066 [P] [US5] Prueba en purchase, `services/purchase/tests/…`: el checkout y la inscripción gratuita de un curso `coming_soon` o `draft` responden 409 `COURSE_NOT_AVAILABLE`.
+- [x] T067 [P] [US5] Prueba en progress: un alumno inscrito en un curso retirado (`draft`) conserva el temario, la reproducción y el avance; uno no inscrito recibe 404.
+  > Quien no tiene acceso recibe 403 `NO_ACCESS` al reproducir (como antes) y 404 al pedir el avance. Con acceso también se conserva un curso devuelto a «Próximamente» (no solo `draft`), para no quitar a nadie lo que ya compró.
 
 ### Implementation
 
-- [ ] T068 [US5] Dominio `services/catalog/src/domain/course-status.ts` y casos de uso `change-course-status.ts` y `approve-submission` (`as`). Ajustar los listados públicos y la caché para `coming_soon`.
-- [ ] T069 [P] [US5] purchase: validar `status` en `services/purchase/src/infrastructure/catalog/http-course-directory.ts` y en el caso de uso de checkout.
-- [ ] T070 [P] [US5] progress: acceso de los inscritos a cursos retirados en `playback.ts`, en el temario y en el avance, vía `include=unpublished`.
-- [ ] T071 [US5] Web:
+- [x] T068 [US5] Dominio `services/catalog/src/domain/course-status.ts` y casos de uso `change-course-status.ts` y `approve-submission` (`as`). Ajustar los listados públicos y la caché para `coming_soon`.
+- [x] T069 [P] [US5] purchase: validar `status` en `services/purchase/src/infrastructure/catalog/http-course-directory.ts` y en el caso de uso de checkout.
+- [x] T070 [P] [US5] progress: acceso de los inscritos a cursos retirados en `playback.ts`, en el temario y en el avance, vía `include=unpublished`.
+- [x] T071 [US5] Web:
+  > Además: «Autorizar como «Próximamente»» en la revisión (solo primer envío) y `/comprar/{slug}` muestra un aviso en lugar del pago. En e2e el curso «Próximamente» (`curso-12`) lo es desde el inicio, porque las páginas públicas quedan en caché.
   - etiqueta «Próximamente» sin botón de compra en el catálogo y en el detalle;
   - botones «Publicar», «Próximamente» y «Retirar del catálogo» (con motivo) en el detalle de la Dirección;
   - fake gateway.
-- [ ] T072 [US5] e2e `apps/web/e2e/proximamente.spec.ts`: la etiqueta, la ausencia de compra, publicar y retirar. Incluye axe.
+- [x] T072 [US5] e2e `apps/web/e2e/proximamente.spec.ts`: la etiqueta, la ausencia de compra, publicar y retirar. Incluye axe.
 
 **Checkpoint**: verde. Commits y resumen.
 
