@@ -1,7 +1,7 @@
-import { Router, type CookieOptions, type RequestHandler } from 'express';
+import { Router, type CookieOptions, type RequestHandler, type Response } from 'express';
 import type { AuthContext } from '@eis/shared';
 import { getMe } from '../../application/use-cases/get-me.js';
-import { login } from '../../application/use-cases/login.js';
+import { login, type LoginResult } from '../../application/use-cases/login.js';
 import { logout } from '../../application/use-cases/logout.js';
 import { refresh } from '../../application/use-cases/refresh.js';
 import type { Deps } from '../../application/use-cases/deps.js';
@@ -17,6 +17,32 @@ export interface SessionRoutesOptions {
 }
 
 const COOKIE = 'refresh_token';
+
+/** Cookie de renovación de una sesión nueva (inicio de sesión o, en la spec 017, aceptar una invitación). */
+export function setRefreshCookie(res: Response, refreshToken: string, cookieSecure: boolean) {
+  res.cookie(COOKIE, refreshToken, {
+    httpOnly: true,
+    secure: cookieSecure,
+    sameSite: 'strict',
+    path: '/api/auth',
+    maxAge: REFRESH_TTL_SECONDS * 1000,
+  });
+}
+
+/** Cuerpo de respuesta de una sesión nueva. */
+export function sessionBody(out: LoginResult) {
+  return {
+    accessToken: out.accessToken,
+    tokenType: 'Bearer',
+    expiresIn: out.expiresIn,
+    user: toPublicUser(out.user),
+    evictedSessions: out.evictedSessions.map((s) => ({
+      id: s.id,
+      device: s.device,
+      createdAt: s.createdAt.toISOString(),
+    })),
+  };
+}
 
 /** US2: inicio, renovación y cierre de sesión, cuenta actual y JWKS. */
 export function sessionRoutes(deps: Deps, { guard, cookieSecure }: SessionRoutesOptions): Router {
@@ -34,18 +60,8 @@ export function sessionRoutes(deps: Deps, { guard, cookieSecure }: SessionRoutes
       userAgent: req.get('user-agent'),
       ...ctxOf(req, res),
     });
-    res.cookie(COOKIE, out.refreshToken, { ...base, maxAge: REFRESH_TTL_SECONDS * 1000 });
-    res.json({
-      accessToken: out.accessToken,
-      tokenType: 'Bearer',
-      expiresIn: out.expiresIn,
-      user: toPublicUser(out.user),
-      evictedSessions: out.evictedSessions.map((s) => ({
-        id: s.id,
-        device: s.device,
-        createdAt: s.createdAt.toISOString(),
-      })),
-    });
+    setRefreshCookie(res, out.refreshToken, cookieSecure);
+    res.json(sessionBody(out));
   });
 
   r.post('/refresh', validate({ cookies: refreshCookies }), async (req, res) => {

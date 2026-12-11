@@ -12,6 +12,16 @@ export const SECURITY_EVENT_TYPES = [
   'email_verified',
   'role_changed',
   'token_reuse',
+  // Spec 017: incorporación de docentes (data-model.md §1.3)
+  'teacher_application.submitted',
+  'teacher_application.approved',
+  'teacher_application.rejected',
+  'teacher_invitation.created',
+  'teacher_invitation.resent',
+  'teacher_invitation.revoked',
+  'teacher_invitation.accepted',
+  'teacher_invitation.expired',
+  'teacher_role.removed',
 ] as const;
 export type SecurityEventType = (typeof SECURITY_EVENT_TYPES)[number];
 

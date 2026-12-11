@@ -3,6 +3,7 @@ import type { Role } from '../../domain/role.js';
 import type { UserRecord } from '../ports/user-repository.js';
 import type { Deps, RequestContext } from './deps.js';
 import { requireDirector } from './require-director.js';
+import { assertNoActiveCourses } from './teacher-onboarding/teachers.js';
 
 export interface ChangeRoleInput extends RequestContext {
   actorId: string;
@@ -20,11 +21,15 @@ export async function changeRole(deps: Deps, input: ChangeRoleInput): Promise<Us
     throw new DomainError('VALIDATION_ERROR', 'La cuenta ya tiene ese rol');
   }
 
+  // Spec 017 (FR-014): igual que `DELETE /director/teachers/{id}`, no se quita el rol a quien tiene cursos activos.
+  if (target.role === 'teacher') await assertNoActiveCourses(deps, target.id);
+
   const from = target.role;
   const updated = await deps.roleChanges.change({
     targetUserId: target.id,
     changedBy: input.actorId,
     toRole: input.role,
+    source: 'manual',
   });
   await deps.audit.record({
     type: 'role_changed',

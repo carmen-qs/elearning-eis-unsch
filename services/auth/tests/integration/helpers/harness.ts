@@ -168,7 +168,7 @@ export async function startHarness(
     async reset() {
       await redis.flushdb();
       await db.write.$executeRawUnsafe(
-        'TRUNCATE auth.security_events, auth.role_changes, auth.sessions, auth.email_tokens, auth.users CASCADE',
+        'TRUNCATE auth.security_events, auth.role_changes, auth.sessions, auth.email_tokens, auth.teacher_invitations, auth.teacher_applications, auth.users CASCADE',
       );
     },
     async stopRedis() {

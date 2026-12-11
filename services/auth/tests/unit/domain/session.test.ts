@@ -28,6 +28,7 @@ describe('vigencias', () => {
       'password_reset',
       'expired',
       'token_reuse',
+      'role_changed',
     ]);
   });
 });
