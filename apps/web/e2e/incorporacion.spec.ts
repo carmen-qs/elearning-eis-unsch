@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { GATEWAY, appAlert, expectAccessible, resetGateway } from './helpers';
 
-// Spec 017 (US2): la Dirección invita a un docente, el invitado acepta y la Dirección quita el rol.
+// Spec 017 (US1, US2): postular para enseñar, invitar a un docente y quitar el rol.
 
 test.beforeEach(async ({ page }) => resetGateway(page));
 
@@ -27,6 +27,7 @@ test('invitar, aceptar con una cuenta nueva y no poder reusar el enlace', async 
 }) => {
   await login(page, 'direccion@unsch.edu.pe', '/direccion/docentes');
   await expect(page.getByRole('heading', { name: 'Docentes', level: 1 })).toBeVisible();
+  await page.getByRole('tab', { name: 'Invitaciones' }).click();
   await expect(page.getByRole('link', { name: 'Docentes' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -61,11 +62,13 @@ test('invitar, aceptar con una cuenta nueva y no poder reusar el enlace', async 
   await guest.context().close();
 
   await page.reload();
+  await page.getByRole('tab', { name: 'Invitaciones' }).click();
   await expect(list.getByText('Aceptada')).toBeVisible();
 });
 
 test('reenviar cambia el enlace y revocar lo invalida', async ({ page, browser }) => {
   await login(page, 'direccion@unsch.edu.pe', '/direccion/docentes');
+  await page.getByRole('tab', { name: 'Invitaciones' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('Marco Ccori');
   await page.getByLabel('Correo', { exact: true }).fill('marco@unsch.edu.pe');
   await page.getByRole('button', { name: 'Enviar invitación' }).click();
@@ -111,4 +114,80 @@ test('quitar el rol: con cursos activos muestra la lista; sin cursos, procede', 
   await page.getByLabel('Buscar por nombre o correo').fill('rosa');
   await page.getByRole('button', { name: 'Buscar' }).click();
   await expect(teachers.getByRole('listitem')).toHaveCount(1);
+});
+
+// ---- US1: postular para enseñar
+
+async function apply(page: Page) {
+  await page.getByLabel('Especialidad').fill('Bases de datos');
+  await page
+    .getByLabel('Presentación')
+    .fill('Ingeniera de sistemas con 6 años enseñando bases de datos en institutos de Ayacucho.');
+  await page
+    .getByLabel('Enlace a tu CV o perfil profesional')
+    .fill('https://www.linkedin.com/in/ana');
+  await page.getByLabel('Título del curso que propones').fill('SQL desde cero');
+  await page
+    .getByLabel('Resumen del curso')
+    .fill('Consultas, índices y diseño de tablas con ejemplos reales.');
+  await page.getByRole('button', { name: 'Enviar mi solicitud' }).click();
+  await expect(page.getByText('Tu solicitud está en revisión.')).toBeVisible();
+}
+
+test('sin sesión, «Enseña en EIS-UNSCH» explica el programa y pide ingresar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Enseña en EIS-UNSCH' }).click();
+  await expect(page.getByRole('heading', { name: 'Enseña en EIS-UNSCH', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ingresar para postular' })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('postular y aprobar: el alumno pasa a ver el panel docente', async ({ page, browser }) => {
+  await login(page, 'ana@unsch.edu.pe', '/ensena');
+  await page.getByRole('button', { name: 'Enviar mi solicitud' }).click();
+  await expect(page.getByText('La especialidad debe tener entre 3 y 120 caracteres')).toBeVisible();
+  await page.getByLabel('Enlace a tu CV o perfil profesional').fill('http://inseguro.pe');
+  await page.getByRole('button', { name: 'Enviar mi solicitud' }).click();
+  await expect(page.getByText(/debe empezar con https/).first()).toBeVisible();
+  await expectAccessible(page);
+  await apply(page);
+
+  const dir = await otherPage(browser, page);
+  await login(dir, 'direccion@unsch.edu.pe', '/direccion/docentes');
+  const list = dir.getByRole('list', { name: 'Solicitudes pendientes' });
+  await expect(list.getByText('SQL desde cero')).toBeVisible();
+  await expectAccessible(dir);
+  await dir.getByRole('button', { name: 'Aprobar la solicitud de Ana Quispe' }).click();
+  await expect(dir.getByText('Ana Quispe ahora es docente.')).toBeVisible();
+  await expect(dir.getByText('No hay solicitudes pendientes.')).toBeVisible();
+  await dir.context().close();
+
+  await page.reload();
+  await expect(page.getByText('Tu cuenta ya es docente.')).toBeVisible();
+  await page.getByRole('link', { name: 'Ir a mi panel docente' }).click();
+  await expect(page.getByRole('heading', { name: 'Mis cursos como docente' })).toBeVisible();
+});
+
+test('rechazar con motivo: el alumno ve el motivo y la fecha para volver a postular', async ({
+  page,
+  browser,
+}) => {
+  await login(page, 'ana@unsch.edu.pe', '/ensena');
+  await apply(page);
+
+  const dir = await otherPage(browser, page);
+  await login(dir, 'direccion@unsch.edu.pe', '/direccion/docentes');
+  await dir.getByRole('button', { name: 'Rechazar la solicitud de Ana Quispe' }).click();
+  await dir.getByRole('button', { name: 'Confirmar el rechazo' }).click();
+  await expect(dir.getByText('El motivo debe tener entre 10 y 500 caracteres')).toBeVisible();
+  await dir.getByLabel('Motivo del rechazo').fill('Falta experiencia comprobable en el tema');
+  await dir.getByRole('button', { name: 'Confirmar el rechazo' }).click();
+  await expect(dir.getByText('Solicitud de Ana Quispe rechazada.')).toBeVisible();
+  await dir.context().close();
+
+  await page.reload();
+  await expect(appAlert(page)).toContainText('Motivo: Falta experiencia comprobable en el tema');
+  await expect(appAlert(page)).toContainText('Podrás volver a postular desde el');
+  await expect(page.getByRole('button', { name: 'Enviar mi solicitud' })).toHaveCount(0);
+  await expectAccessible(page);
 });

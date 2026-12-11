@@ -212,6 +212,8 @@ const initialAdmin = () => ({
   roleChanges: [],
   // Spec 017 (US2): invitaciones { id, name, email, status, token, ... } y docentes sin cursos
   invitations: [],
+  // Spec 017 (US1): postulaciones { ...TeacherApplication, userEmail }
+  applications: [],
   extraTeachers: [
     {
       id: '66666666-6666-4666-8666-666666666666',
@@ -311,6 +313,7 @@ const server = createServer(async (req, res) => {
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
     state.admin = initialAdmin();
+    state.users.get('ana@unsch.edu.pe').role = 'student';
     CATS.length = 3;
     return json(res, 200, { ok: true });
   }
@@ -693,6 +696,41 @@ const server = createServer(async (req, res) => {
       const expired = i.status === 'pending' && new Date(i.expiresAt) <= new Date();
       return { ...rest, status: expired ? 'expired' : i.status };
     };
+    // Spec 017 (US1): solicitudes pendientes y decisión
+    const appView = ({ userEmail, ...x }) => {
+      const u = state.users.get(userEmail);
+      return { ...x, user: { id: u.id, name: u.name, email: u.email } };
+    };
+    if (path === '/api/auth/director/teacher-applications')
+      return json(res, 200, {
+        items: a.applications.filter((x) => x.status === 'pending').map(appView),
+        nextCursor: null,
+      });
+    const am = /^\/api\/auth\/director\/teacher-applications\/([^/]+)\/(approve|reject)$/.exec(
+      path,
+    );
+    if (am) {
+      const app = a.applications.find((x) => x.id === am[1]);
+      if (!app) return err(res, 404, 'NOT_FOUND', 'La solicitud no existe');
+      if (app.status !== 'pending')
+        return err(res, 409, 'APPLICATION_ALREADY_DECIDED', 'Esta solicitud ya fue resuelta');
+      if (am[2] === 'reject') {
+        const reason = String(body.reason ?? '').trim();
+        if (reason.length < 10 || reason.length > 500)
+          return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', {
+            details: [
+              { campo: 'reason', motivo: 'El motivo debe tener entre 10 y 500 caracteres' },
+            ],
+          });
+        Object.assign(app, { status: 'rejected', rejectionReason: reason });
+      } else {
+        app.status = 'approved';
+        state.users.get(app.userEmail).role = 'teacher';
+      }
+      app.decidedAt = new Date().toISOString();
+      const { userEmail: _e, ...out } = app;
+      return json(res, 200, out);
+    }
     if (path === '/api/auth/director/teacher-invitations' && req.method === 'POST') {
       const email = String(body.email ?? '')
         .trim()
@@ -1431,6 +1469,86 @@ const server = createServer(async (req, res) => {
       return void res
         .writeHead(204, { 'Set-Cookie': 'refresh_token=; Path=/api/auth; Max-Age=0' })
         .end();
+    }
+    // Spec 017 (US1): postular para enseñar
+    if (rest === '/teacher-applications/me' || rest === '/teacher-applications') {
+      const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+      const email = state.userSessions.find((x) => x.id === sid)?.email;
+      if (!email || !state.sessions.has(sid))
+        return err(res, 401, 'UNAUTHORIZED', 'Debes iniciar sesión');
+      const mine = state.admin.applications.filter((x) => x.userEmail === email).at(-1) ?? null;
+      const canApplyAt =
+        mine?.status === 'rejected'
+          ? new Date(new Date(mine.decidedAt).getTime() + 30 * 86_400_000).toISOString()
+          : null;
+      const view = (x) => {
+        if (!x) return null;
+        const { userEmail: _e, ...o } = x;
+        return o;
+      };
+      if (req.method === 'GET') return json(res, 200, { application: view(mine), canApplyAt });
+      if (state.users.get(email).role !== 'student')
+        return err(res, 403, 'ALREADY_TEACHER', 'Tu cuenta ya es docente o de la Dirección');
+      if (mine?.status === 'pending')
+        return err(
+          res,
+          409,
+          'APPLICATION_PENDING',
+          'Ya tienes una solicitud pendiente de revisión',
+        );
+      if (canApplyAt)
+        return err(
+          res,
+          409,
+          'REAPPLY_TOO_SOON',
+          'Podrás volver a postular 30 días después del rechazo',
+          {
+            details: { canApplyAt },
+          },
+        );
+      const details = [];
+      const lim = [
+        ['specialty', 3, 120, 'La especialidad debe tener entre 3 y 120 caracteres'],
+        ['bio', 50, 2000, 'La presentación debe tener entre 50 y 2 000 caracteres'],
+        [
+          'proposedTitle',
+          5,
+          120,
+          'El título del curso propuesto debe tener entre 5 y 120 caracteres',
+        ],
+        [
+          'proposedSummary',
+          20,
+          1000,
+          'El resumen del curso propuesto debe tener entre 20 y 1 000 caracteres',
+        ],
+      ];
+      for (const [k, min, max, motivo] of lim) {
+        const n = String(body[k] ?? '').trim().length;
+        if (n < min || n > max) details.push({ campo: k, motivo });
+      }
+      if (!/^https:\/\/[^\s.]+\.[^\s]+$/.test(String(body.profileUrl ?? '')))
+        details.push({
+          campo: 'profileUrl',
+          motivo: 'El enlace debe empezar con https:// y tener como máximo 300 caracteres',
+        });
+      if (details.length)
+        return err(res, 400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos', { details });
+      const app = {
+        id: `99999999-9999-4999-8999-${String(state.admin.applications.length).padStart(12, '0')}`,
+        status: 'pending',
+        specialty: body.specialty,
+        bio: body.bio,
+        profileUrl: body.profileUrl,
+        proposedTitle: body.proposedTitle,
+        proposedSummary: body.proposedSummary,
+        rejectionReason: null,
+        decidedAt: null,
+        createdAt: new Date().toISOString(),
+        userEmail: email,
+      };
+      state.admin.applications.push(app);
+      return json(res, 201, view(app));
     }
     // Spec 017 (US2): enlace público de invitación
     const pm = /^\/invitations\/([^/]+)(\/accept)?$/.exec(rest);

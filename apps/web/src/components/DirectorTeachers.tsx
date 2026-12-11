@@ -5,6 +5,7 @@ import { ApiError, fieldErrors } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDateTime } from '@/lib/format';
 import { DirectorNav } from './DirectorPages';
+import type { TeacherApplication } from './TeachApply';
 import { Alert, Badge, Button, Field, PageTitle, secondaryButtonClass, type BadgeTone } from './ui';
 
 interface Invitation {
@@ -44,6 +45,156 @@ const COURSE_STATUS: Record<string, string> = {
 };
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Inténtalo de nuevo.';
+
+type ApplicationWithUser = TeacherApplication & {
+  user: { id: string; name: string; email: string };
+};
+
+/** Spec 017 (US1, FR-005): solicitudes pendientes, de la más antigua a la más reciente. */
+function Applications() {
+  const { authedApi } = useAuth();
+  const [items, setItems] = useState<ApplicationWithUser[] | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+
+  const load = useCallback(
+    () =>
+      authedApi<{ items: ApplicationWithUser[] }>(
+        '/api/auth/director/teacher-applications?status=pending&limit=50',
+      )
+        .then((r) => setItems(r.items))
+        .catch((e: unknown) => setNotice({ kind: 'error', text: message(e) })),
+    [authedApi],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const approve = async (a: ApplicationWithUser) => {
+    setNotice(null);
+    try {
+      await authedApi(`/api/auth/director/teacher-applications/${a.id}/approve`, {
+        method: 'POST',
+      });
+      setNotice({ kind: 'ok', text: `${a.user.name} ahora es docente. Le avisamos por correo.` });
+      await load();
+    } catch (err) {
+      setNotice({ kind: 'error', text: message(err) });
+    }
+  };
+  const reject = async (a: ApplicationWithUser) => {
+    setNotice(null);
+    const r = reason.trim();
+    if (r.length < 10 || r.length > 500) {
+      setReasonError('El motivo debe tener entre 10 y 500 caracteres');
+      document.getElementById(`reason-${a.id}`)?.focus();
+      return;
+    }
+    try {
+      await authedApi(`/api/auth/director/teacher-applications/${a.id}/reject`, {
+        method: 'POST',
+        json: { reason: r },
+      });
+      setNotice({
+        kind: 'ok',
+        text: `Solicitud de ${a.user.name} rechazada. Le enviamos el motivo.`,
+      });
+      setRejecting(null);
+      setReason('');
+      await load();
+    } catch (err) {
+      setNotice({ kind: 'error', text: message(err) });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {notice ? <Alert kind={notice.kind}>{notice.text}</Alert> : null}
+      {items === null ? (
+        <p role="status">Cargando solicitudes…</p>
+      ) : items.length === 0 ? (
+        <p>No hay solicitudes pendientes.</p>
+      ) : (
+        <ul className="space-y-4" aria-label="Solicitudes pendientes">
+          {items.map((a) => (
+            <li key={a.id} className="space-y-3 rounded-card border border-line bg-surface p-4">
+              <div>
+                <p className="font-semibold">
+                  {a.user.name} <span className="font-normal text-muted">· {a.user.email}</span>
+                </p>
+                <p className="text-sm text-muted">Enviada el {formatDateTime(a.createdAt)}</p>
+              </div>
+              <dl className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+                <dt className="font-medium">Especialidad</dt>
+                <dd>{a.specialty}</dd>
+                <dt className="font-medium">Presentación</dt>
+                <dd className="whitespace-pre-line">{a.bio}</dd>
+                <dt className="font-medium">Perfil</dt>
+                <dd>
+                  <a href={a.profileUrl} target="_blank" rel="noopener noreferrer nofollow">
+                    {a.profileUrl}
+                  </a>
+                </dd>
+                <dt className="font-medium">Curso propuesto</dt>
+                <dd>
+                  <strong>{a.proposedTitle}</strong>
+                  <span className="block whitespace-pre-line">{a.proposedSummary}</span>
+                </dd>
+              </dl>
+              {rejecting === a.id ? (
+                <div className="space-y-2">
+                  <Field
+                    id={`reason-${a.id}`}
+                    name="reason"
+                    label="Motivo del rechazo"
+                    hint="La persona lo verá y lo recibirá por correo (10 a 500 caracteres)."
+                    value={reason}
+                    error={reasonError || undefined}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      setReasonError('');
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" onClick={() => reject(a)}>
+                      Confirmar el rechazo
+                    </Button>
+                    <button
+                      type="button"
+                      className={secondaryButtonClass}
+                      onClick={() => setRejecting(null)}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => approve(a)}>
+                    Aprobar <span className="sr-only">la solicitud de {a.user.name}</span>
+                  </Button>
+                  <button
+                    type="button"
+                    className={secondaryButtonClass}
+                    onClick={() => {
+                      setRejecting(a.id);
+                      setReason('');
+                      setReasonError('');
+                    }}
+                  >
+                    Rechazar <span className="sr-only">la solicitud de {a.user.name}</span>
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function Invitations() {
   const { authedApi } = useAuth();
@@ -312,10 +463,11 @@ function Teachers() {
   );
 }
 
-/** Spec 017 (US2): la Dirección invita docentes y les quita el rol. */
+/** Spec 017 (US1, US2): solicitudes, invitaciones y docentes de la Dirección. */
 export function DirectorTeachers() {
-  const [tab, setTab] = useState<'invitations' | 'teachers'>('invitations');
+  const [tab, setTab] = useState<'applications' | 'invitations' | 'teachers'>('applications');
   const tabs = [
+    ['applications', 'Solicitudes'],
     ['invitations', 'Invitaciones'],
     ['teachers', 'Docentes'],
   ] as const;
@@ -340,7 +492,13 @@ export function DirectorTeachers() {
         ))}
       </div>
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="mt-6">
-        {tab === 'invitations' ? <Invitations /> : <Teachers />}
+        {tab === 'applications' ? (
+          <Applications />
+        ) : tab === 'invitations' ? (
+          <Invitations />
+        ) : (
+          <Teachers />
+        )}
       </div>
     </div>
   );

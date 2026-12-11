@@ -48,7 +48,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <p>
               Escuela de Ingeniería de Sistemas · Universidad Nacional de San Cristóbal de Huamanga
             </p>
-            <p>
+            <p className="flex flex-wrap gap-4">
+              <Link href="/ensena">Enseña en EIS-UNSCH</Link>
               <Link href="/verificar">Verificar un certificado</Link>
             </p>
           </div>
