@@ -1,6 +1,6 @@
 # Spec 018 — Páginas legales para vender en Perú
 
-**Estado**: en implementación · **Creada**: 2026-12-11 · **Rama**: `017-incorporacion-docentes` (se trabaja encima de la 017)
+**Estado**: implementada (sin desplegar) · **Creada**: 2026-12-11 · **Rama**: `017-incorporacion-docentes` (se trabaja encima de la 017)
 
 ## Contexto
 
