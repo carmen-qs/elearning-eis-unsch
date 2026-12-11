@@ -103,6 +103,7 @@ export class StubCourses implements CourseDirectory {
       modality: 'paid',
       priceCents: 10_000,
       accessWindow: null,
+      available: true,
       ...c,
     };
     this.map.set(rec.slug, rec);

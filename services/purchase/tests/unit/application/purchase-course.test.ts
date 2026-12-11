@@ -80,6 +80,14 @@ describe('PurchaseCourseUseCase', () => {
     s = setup();
   });
 
+  it('spec 017 (FR-026): un curso «Próximamente» no se compra ni se cobra', async () => {
+    s.courses.add({ slug: 'pronto', priceCents: 10_000, available: false });
+    expect(await code(s.useCase.execute(s.input({ courseSlug: 'pronto' })))).toBe(
+      'COURSE_NOT_AVAILABLE',
+    );
+    expect(s.gateway.chargeCalls).toBe(0);
+  });
+
   it('compra feliz: un cargo, pago PAID, inscripción y eventos', async () => {
     const out = await s.useCase.execute(s.input());
     expect(out.status).toBe(201);

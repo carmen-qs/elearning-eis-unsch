@@ -77,7 +77,7 @@ paths:
           description: |
             `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `ALREADY_ENROLLED`, `PURCHASE_PENDING`,
             `PAYMENT_TOKEN_REUSED` (el token de Culqi ya se usó en otro intento: vuelve a ingresar los
-            datos) o `COUPON_*` (cupón no válido)
+            datos), `COUPON_*` (cupón no válido) o `COURSE_NOT_AVAILABLE` (curso «Próximamente», spec 017)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -156,7 +156,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Cupón no válido (`COUPON_NOT_FOUND`, `COUPON_EXPIRED`, `COUPON_EXHAUSTED`, `COUPON_INACTIVE`)
+          description: |
+            Cupón no válido (`COUPON_NOT_FOUND`, `COUPON_EXPIRED`, `COUPON_EXHAUSTED`, `COUPON_INACTIVE`) o curso
+            «Próximamente» (`COURSE_NOT_AVAILABLE`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -270,6 +272,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422':
           description: Curso de pago o ventana cerrada (`COURSE_NOT_FREE`, `ACCESS_WINDOW_CLOSED`, `ACCESS_WINDOW_NOT_STARTED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Curso «Próximamente» (`COURSE_NOT_AVAILABLE`, spec 017)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -548,6 +555,7 @@ components:
                 - COUPON_CODE_TAKEN
                 - COURSE_NOT_PAID
                 - COURSE_NOT_FREE
+                - COURSE_NOT_AVAILABLE
                 - ACCESS_WINDOW_NOT_STARTED
                 - ACCESS_WINDOW_CLOSED
                 - RATE_LIMITED

@@ -303,6 +303,7 @@ export class MemoryCourses implements CourseDirectory {
       modality: 'paid',
       priceCents: 10_000,
       accessWindow: null,
+      available: true,
       ...c,
     };
     this.courses.set(rec.slug, rec);

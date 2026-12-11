@@ -113,6 +113,8 @@ export interface CourseInfo {
   modality: 'paid' | 'free_limited';
   priceCents: number | null;
   accessWindow: { start: Date; end: Date } | null;
+  /** Spec 017 (FR-026): `false` mientras el curso está «Próximamente»; no se compra ni se inscribe. */
+  available: boolean;
 }
 
 export class CourseDirectoryUnavailableError extends Error {

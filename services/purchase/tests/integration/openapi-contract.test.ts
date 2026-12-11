@@ -351,6 +351,10 @@ describe('FR-018, SC-007: todos los errores están en español', () => {
     collect(await post('/enrollments/free', f, { courseSlug: 'algoritmos' }), 422); // COURSE_NOT_FREE
     collect(await post('/enrollments/free', f, { courseSlug: 'pronto' }), 422); // ACCESS_WINDOW_NOT_STARTED
     collect(await post('/enrollments/free', f, { courseSlug: 'cerrado' }), 422); // ACCESS_WINDOW_CLOSED
+    // spec 017 (FR-026): «Próximamente»
+    h.courses.add({ slug: 'proximamente', priceCents: 1_000, available: false });
+    collect(await post('/enrollments/free', f, { courseSlug: 'proximamente' }), 409); // COURSE_NOT_AVAILABLE
+    collect(await post('/purchases', f, { ...body, courseSlug: 'proximamente' }, k()), 409); // COURSE_NOT_AVAILABLE
 
     // límite de tasa y catálogo caído
     const lim = await h.student();

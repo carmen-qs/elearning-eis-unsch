@@ -36,6 +36,15 @@ const code = async (p: Promise<unknown>) => {
 };
 
 describe('EnrollFreeUseCase', () => {
+  it('spec 017 (FR-026): un curso gratuito «Próximamente» no admite inscripción', async () => {
+    const s = setup();
+    s.courses.courses.set('intro', { ...s.free, available: false });
+    expect(
+      await code(s.enroll.execute({ userId: USER, courseSlug: 'intro', requestId: 'r' })),
+    ).toBe('COURSE_NOT_AVAILABLE');
+    expect(s.store.enrollments.size).toBe(0);
+  });
+
   it('inscribe con vencimiento al fin de la ventana y publica el evento', async () => {
     const s = setup();
     const r = await s.enroll.execute({ userId: USER, courseSlug: 'intro', requestId: 'r' });
