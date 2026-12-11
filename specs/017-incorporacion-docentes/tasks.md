@@ -375,7 +375,7 @@ resumen de la fase.
 
 - [x] T090 [P] `docs/adr/ADR-025-incorporacion-docentes-y-revision-de-cambios.md`: postulación e invitación en auth; borrador de cursos vivos que reemplaza FR-013 de la spec 002; `staged`; auditoría de solo anexar.
 - [x] T091 [P] READMEs de auth, catalog, progress, ai-assistant y web con los flujos nuevos y las variables.
-- [ ] T092 Ampliar la e2e de sistema de 015 (`apps/web/e2e/sistema/video.spec.ts`): reemplazar el video de un curso publicado. El alumno sigue viendo el anterior hasta que la Dirección aprueba.
+- [x] T092 Ampliar la e2e de sistema de 015 (`apps/web/e2e/sistema/video.spec.ts`): reemplazar el video de un curso publicado. El alumno sigue viendo el anterior hasta que la Dirección aprueba.
 - [ ] T093 Rebuild en secuencia de auth, catalog, purchase, progress, ai-assistant, notification-worker y web. Aplicar las migraciones locales y correr quickstart §1–§7.
 - [ ] T094 `pnpm lint`, `pnpm typecheck` y `pnpm format` en verde; cobertura ≥ 70 % en `domain` y `application` de auth y catalog.
 

@@ -45,6 +45,9 @@ los alumnos sin la aprobación de la Dirección**.
 
 - Un cambio de contenido tarda lo que tarde la Dirección en revisarlo; a cambio, los alumnos nunca ven contenido
   sin aprobar, ni en la clase ni en las respuestas del asistente.
+- Un cambio aprobado llega a la clase de los alumnos en ≤ 5 min (copia del temario en progress). Por eso un video
+  que estuvo listo y se reemplaza o se quita se borra del almacenamiento 20 min después (más que esa copia y que la
+  URL firmada de 15 min); antes se borraba en la siguiente limpieza y el alumno podía quedar con un enlace roto.
 - Cada cambio de rol se nota en ≤ 15 min (vida del JWT de acceso); quitar el rol cierra las sesiones al instante.
 - Los datos demo de la fase A se preparan con `scripts/demo/fase-a-docentes.mjs`, solo contra `localhost` y con
   nombres y contraseña por variables de entorno.
