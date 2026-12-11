@@ -3,6 +3,8 @@ import type { ReadExecutor } from './read-executor.js';
 
 export interface CourseOutline {
   courseId: string;
+  /** Spec 015: `published` salvo que se pidan los no publicados. */
+  status: 'draft' | 'in_review' | 'published' | 'rejected';
   slug: string;
   title: string;
   teacherId: string;
@@ -13,6 +15,8 @@ export interface CourseOutline {
     durationSeconds: number;
     position: number;
     videoUid: string | null;
+    /** Spec 015: hay un video subido que aún se valida. */
+    videoPending: boolean;
   }>;
 }
 
@@ -52,7 +56,11 @@ export class PrismaLessonVideoStore {
   }
 
   /** Temario de un curso **publicado** en orden de reproducción; `null` si no existe o no está publicado. */
-  outline(courseId: string): Promise<CourseOutline | null> {
+  outline(
+    courseId: string,
+    opts: { includeUnpublished?: boolean } = {},
+  ): Promise<CourseOutline | null> {
+    const any = opts.includeUnpublished === true;
     return this.reads.run(async (db) => {
       const course = await db.$queryRaw<
         Array<{
@@ -62,20 +70,31 @@ export class PrismaLessonVideoStore {
           teacher_id: string;
           teacher_name: string;
           min_progress_pct: number | null;
+          status: CourseOutline['status'];
         }>
-      >`SELECT id, slug, title, teacher_id, teacher_name, min_progress_pct FROM catalog.courses
-         WHERE id = ${courseId}::uuid AND status = 'published'`;
+      >`SELECT id, slug, title, teacher_id, teacher_name, min_progress_pct, status::text AS status
+          FROM catalog.courses
+         WHERE id = ${courseId}::uuid AND (${any} OR status = 'published')`;
       const c = course[0];
       if (!c) return null;
       const lessons = await db.$queryRaw<
-        Array<{ id: string; duration_seconds: number; position: number; uid: string | null }>
+        Array<{
+          id: string;
+          duration_seconds: number;
+          position: number;
+          uid: string | null;
+          pending: boolean;
+        }>
       >`SELECT l.id, l.duration_seconds, ROW_NUMBER() OVER (ORDER BY s.position, l.position)::int AS position,
-               l.stream_video_uid AS uid
+               l.stream_video_uid AS uid,
+               EXISTS (SELECT 1 FROM catalog.lesson_videos v
+                        WHERE v.lesson_id = l.id AND v.status = 'processing') AS pending
           FROM catalog.lessons l JOIN catalog.sections s ON s.id = l.section_id
          WHERE l.course_id = ${courseId}::uuid
          ORDER BY s.position, l.position`;
       return {
         courseId: c.id,
+        status: c.status,
         slug: c.slug,
         title: c.title,
         teacherId: c.teacher_id,
@@ -86,6 +105,7 @@ export class PrismaLessonVideoStore {
           durationSeconds: l.duration_seconds,
           position: l.position,
           videoUid: l.uid,
+          videoPending: l.pending,
         })),
       };
     });

@@ -6,6 +6,7 @@ import {
   type Clock,
   type OutlineLesson,
   type OutlineSource,
+  type OutlineOptions,
 } from './ports/index.js';
 
 export const unavailable = () =>
@@ -14,10 +15,14 @@ export const unavailable = () =>
     'El servicio no está disponible temporalmente. Inténtalo de nuevo en unos segundos.',
   );
 
-export async function loadOutline(source: OutlineSource, courseId: string): Promise<CourseOutline> {
+export async function loadOutline(
+  source: OutlineSource,
+  courseId: string,
+  opts: OutlineOptions = {},
+): Promise<CourseOutline> {
   let outline: CourseOutline | null;
   try {
-    outline = await source.get(courseId);
+    outline = await source.get(courseId, opts);
   } catch (err) {
     if (err instanceof OutlineUnavailableError) throw unavailable();
     throw err;

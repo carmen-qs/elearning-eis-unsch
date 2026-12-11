@@ -46,4 +46,36 @@ describe('createLogger', () => {
     const entry = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
     expect(entry).toMatchObject({ name: 'svc', requestId: 'r-1', status: 401, msg: 'rechazo' });
   });
+
+  // Spec 015 (SC-007): firmas de URLs, llaves privadas y llaves de API nunca salen en los registros.
+  it('borra firmas de URLs prefirmadas y de CloudFront, PEM privados y llaves de Groq', () => {
+    const { lines, stream } = capture();
+    const log = createLogger('test', 'info', stream);
+    const s3url =
+      'http://minio:9000/eis-videos/videos/abc/video?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEJEMPLO%2F20261209&X-Amz-Signature=deadbeefcafe0123';
+    const cfurl =
+      'https://d1.cloudfront.net/videos/abc/video?Expires=1765300000&Signature=Zm9vYmFy~baz__&Key-Pair-Id=K2ABCDEF';
+    const pem = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----';
+    log.info(
+      { url: s3url, nested: { list: [cfurl] }, privateKey: pem, apiKey: 'gsk_abcDEF123' },
+      `subida ${s3url}`,
+    );
+    log.error({ err: new Error(`falló GET ${cfurl} con llave gsk_zzz999`) }, 'error');
+
+    const out = lines.join('');
+    for (const secret of [
+      'deadbeefcafe0123',
+      'AKIAEJEMPLO',
+      'Zm9vYmFy',
+      'K2ABCDEF',
+      'MIIEvQIBADANBgkqhkiG9w0B',
+      'gsk_abcDEF123',
+      'gsk_zzz999',
+    ]) {
+      expect(out).not.toContain(secret);
+    }
+    // Lo que sirve para diagnosticar se mantiene
+    expect(out).toContain('videos/abc/video');
+    expect(out).toContain('falló GET');
+  });
 });

@@ -39,6 +39,8 @@ export interface SubmissionDto {
   decidedBy: string | null;
   decidedAt: string | null;
   reason: string | null;
+  /** Spec 015 (FR-028): clases sin video listo del curso; solo en la bandeja de la Dirección. */
+  lessonsWithoutVideo?: number;
 }
 
 export interface ManagedCourseSummaryDto {
@@ -62,6 +64,8 @@ export interface ManagedCourseDto extends ManagedCourseSummaryDto {
   durationSeconds: number;
   rating: Rating;
   sections: SectionDto[];
+  /** Spec 015 (FR-028): clases sin video listo (aviso al enviar y en la revisión; no impide el envío). */
+  lessonsWithoutVideo: number;
   pendingChange: PendingChangeDto | null;
   lastChangeDecision: ChangeDecisionDto | null;
   /** Historial de revisiones (FR-021); solo en la vista de la Dirección. */

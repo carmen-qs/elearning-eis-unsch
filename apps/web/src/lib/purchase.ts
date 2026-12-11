@@ -60,8 +60,12 @@ export interface CourseProgress {
 }
 export interface Playback {
   lessonId: string;
+  /** Spec 015: `file` (MP4/WebM firmado) o `stream` (HLS de Cloudflare, opción). */
+  kind: 'file' | 'stream';
   url: string;
-  embedUrl: string;
+  embedUrl: string | null;
+  /** Subtítulos WebVTT firmados con la misma vigencia. */
+  captionsUrl: string | null;
   expiresAt: string;
   resumePositionSeconds: number;
   completed: boolean;

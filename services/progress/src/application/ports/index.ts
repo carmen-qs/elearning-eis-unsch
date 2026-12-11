@@ -13,6 +13,8 @@ export interface OutlineLesson {
   durationSeconds: number;
   position: number;
   videoUid: string | null;
+  /** Spec 015: hay un video subido que aún se valida (409 `VIDEO_PROCESSING` si no hay otro vigente). */
+  videoPending?: boolean;
 }
 
 export interface CourseOutline {
@@ -24,6 +26,8 @@ export interface CourseOutline {
   teacherId: string;
   teacherName: string;
   minProgressPct: number | null;
+  /** Spec 015: estado del curso en el catálogo (siempre `published` sin `review`). */
+  status?: 'draft' | 'in_review' | 'published' | 'rejected';
   lessons: OutlineLesson[];
 }
 
@@ -36,16 +40,34 @@ export class OutlineUnavailableError extends Error {
 
 /** Temario del catálogo (API interna). `null` si el curso no existe o no está publicado. */
 export interface OutlineSource {
-  get(courseId: string): Promise<CourseOutline | null>;
+  /**
+   * Sin opciones: solo cursos publicados. `review` (spec 015, FR-030; solo para la Dirección): también borradores y
+   * cursos en revisión, con su `status`, con una caché aparte.
+   */
+  get(courseId: string, opts?: OutlineOptions): Promise<CourseOutline | null>;
+}
+
+export interface OutlineOptions {
+  review?: boolean;
+  /**
+   * Spec 015: la copia guardada puede ser de antes de que un video quedara listo. Con `fresh` se relee el catálogo si
+   * la copia tiene más de unos segundos (tope por curso, para no saturarlo con clases que de verdad no tienen video).
+   */
+  fresh?: boolean;
 }
 
 export interface SignedPlayback {
+  /** `file`: MP4/WebM firmado (CloudFront, S3/MinIO); `stream`: HLS de Cloudflare Stream (opción). */
+  kind: 'file' | 'stream';
   url: string;
-  embedUrl: string;
+  /** Solo `stream`. */
+  embedUrl: string | null;
+  /** Subtítulos WebVTT con la misma vigencia (`null` en `stream`). */
+  captionsUrl: string | null;
   expiresAt: Date;
 }
 
-/** Firma el acceso a un video de Cloudflare Stream. Nunca llama a la red. */
+/** Firma el acceso a un video (y sus subtítulos). Nunca llama a la red. */
 export interface VideoSigner {
   sign(videoUid: string, ttlSeconds: number, now: Date): Promise<SignedPlayback>;
 }

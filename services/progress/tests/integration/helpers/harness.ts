@@ -117,12 +117,20 @@ export class StubOutlines implements OutlineSource {
     const o = this.map.get(courseId);
     if (o) o.teacherId = teacherId;
   }
-  async get(courseId: string) {
+  setStatus(courseId: string, status: NonNullable<CourseOutline['status']>) {
+    const o = this.map.get(courseId);
+    if (o) o.status = status;
+  }
+  /** Peticiones con `review` (spec 015, FR-030): solo debe hacerlas la Dirección. */
+  reviewCalls = 0;
+  async get(courseId: string, opts: { review?: boolean } = {}) {
     if (this.down) {
       const { OutlineUnavailableError } = await import('../../../src/application/ports/index.js');
       throw new OutlineUnavailableError();
     }
-    return this.map.get(courseId) ?? null;
+    if (opts.review) this.reviewCalls++;
+    const o = this.map.get(courseId) ?? null;
+    return o && (opts.review || (o.status ?? 'published') === 'published') ? o : null;
   }
 }
 

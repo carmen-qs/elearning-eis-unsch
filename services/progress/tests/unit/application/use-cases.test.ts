@@ -4,6 +4,7 @@ import { DomainError } from '../../../src/domain/errors.js';
 import { CourseProgressUseCase } from '../../../src/application/use-cases/course-progress.js';
 import { FlushProgressUseCase } from '../../../src/application/use-cases/flush-progress.js';
 import { HeartbeatUseCase } from '../../../src/application/use-cases/heartbeat.js';
+import { CompleteLessonUseCase } from '../../../src/application/use-cases/complete-lesson.js';
 import { PlaybackUseCase } from '../../../src/application/use-cases/playback.js';
 import { FakeVideoSigner } from '../../../src/infrastructure/video/fake-signer.js';
 import {
@@ -42,6 +43,7 @@ function setup() {
     clock,
   });
   const heartbeat = new HeartbeatUseCase({ access, outlines, heartbeats, clock });
+  const complete = new CompleteLessonUseCase({ access, outlines, heartbeats, clock });
   const progress = new CourseProgressUseCase({ outlines, reader: store, heartbeats, clock });
   const flush = new FlushProgressUseCase({
     uow: store,
@@ -66,6 +68,7 @@ function setup() {
     course,
     playback,
     heartbeat,
+    complete,
     progress,
     flush,
     beat,
@@ -80,11 +83,14 @@ describe('PlaybackUseCase', () => {
   const play = (lesson = 0, user = USER, courseId = s.course.courseId) =>
     s.playback.execute({ userId: user, courseId, lessonId: s.course.lessons[lesson]!.id });
 
-  it('devuelve una URL firmada de 1 h y la posición de retoma', async () => {
+  it('devuelve una URL firmada de 15 min, subtítulos y la posición de retoma', async () => {
     const first = await play();
     expect(first.resumePositionSeconds).toBe(0);
-    expect(new Date(first.expiresAt).getTime() - s.clock.now().getTime()).toBe(3_600_000);
+    expect(new Date(first.expiresAt).getTime() - s.clock.now().getTime()).toBe(900_000);
     expect(first.url).toContain('abcdef1234567890');
+    expect(first.kind).toBe('file');
+    expect(first.captionsUrl).toContain('captions.es.vtt');
+    expect(first.embedUrl).toBeNull();
     await s.beat(0, 200);
     expect((await play()).resumePositionSeconds).toBe(200);
   });
@@ -116,12 +122,127 @@ describe('PlaybackUseCase', () => {
       ),
     ).toBe('NO_ACCESS');
   });
+  it('la dueña del curso y la Dirección ven sin inscripción; otra docente no', async () => {
+    const lessonId = s.course.lessons[0]!.id;
+    const courseId = s.course.courseId;
+    const owner = await s.playback.execute({
+      userId: s.course.teacherId,
+      role: 'teacher',
+      courseId,
+      lessonId,
+    });
+    expect(owner.url).toContain('abcdef1234567890');
+    const director = await s.playback.execute({
+      userId: randomUUID(),
+      role: 'director',
+      courseId,
+      lessonId,
+    });
+    expect(director.resumePositionSeconds).toBe(0);
+    expect(
+      await code(s.playback.execute({ userId: randomUUID(), role: 'teacher', courseId, lessonId })),
+    ).toBe('NO_ACCESS');
+    // la dueña ve aunque Redis de accesos esté caído (no lo consulta)
+    s.access.down = true;
+    expect(
+      await code(
+        s.playback.execute({ userId: s.course.teacherId, role: 'teacher', courseId, lessonId }),
+      ),
+    ).toBe('ok');
+  });
+  it('curso en revisión (FR-030): solo la Dirección lo ve; borradores y rechazados no', async () => {
+    const lessonId = s.course.lessons[0]!.id;
+    const courseId = s.course.courseId;
+    s.course.status = 'in_review';
+    s.access.grant(USER, courseId); // aunque tuviera un acceso, un alumno no ve un curso no publicado
+    const director = await s.playback.execute({
+      userId: randomUUID(),
+      role: 'director',
+      courseId,
+      lessonId,
+    });
+    expect(director.url).toContain('abcdef1234567890');
+    expect(director.captionsUrl).toContain('captions.es.vtt');
+    expect(await code(play())).toBe('NOT_FOUND');
+    expect(
+      await code(
+        s.playback.execute({ userId: s.course.teacherId, role: 'teacher', courseId, lessonId }),
+      ),
+    ).toBe('NO_ACCESS'); // la dueña revisa en su panel; el reproductor solo le sirve con el curso publicado
+    expect(
+      await code(s.playback.execute({ userId: randomUUID(), role: 'teacher', courseId, lessonId })),
+    ).toBe('NO_ACCESS');
+    for (const status of ['draft', 'rejected'] as const) {
+      s.course.status = status;
+      expect(
+        await code(
+          s.playback.execute({ userId: randomUUID(), role: 'director', courseId, lessonId }),
+        ),
+      ).toBe('NOT_FOUND');
+    }
+  });
+  it('si la copia del temario dice «sin video», lo vuelve a pedir: el video recién listo se ve al momento', async () => {
+    const lesson = s.course.lessons[0]!;
+    s.outlines.stale.set(s.course.courseId, {
+      ...s.course,
+      lessons: s.course.lessons.map((l) => ({ ...l, videoUid: null, videoPending: true })),
+    });
+    expect((await play()).url).toContain('abcdef1234567890');
+    expect(s.outlines.freshCalls).toBe(1);
+    // con video en la copia no se vuelve a pedir
+    s.outlines.stale.clear();
+    await play();
+    expect(s.outlines.freshCalls).toBe(1);
+    // sin video de verdad: un solo reintento y el aviso de siempre
+    lesson.videoUid = null;
+    expect(await code(play())).toBe('VIDEO_NOT_AVAILABLE');
+    expect(s.outlines.freshCalls).toBe(2);
+  });
+  it('video en proceso: VIDEO_PROCESSING', async () => {
+    const pending = s.outlines.add(1, 75, null);
+    pending.lessons[0]!.videoPending = true;
+    s.access.grant(USER, pending.courseId);
+    expect(
+      await code(
+        s.playback.execute({
+          userId: USER,
+          courseId: pending.courseId,
+          lessonId: pending.lessons[0]!.id,
+        }),
+      ),
+    ).toBe('VIDEO_PROCESSING');
+  });
   it('catálogo o acceso caídos: SERVICE_UNAVAILABLE', async () => {
     s.outlines.down = true;
     expect(await code(play())).toBe('SERVICE_UNAVAILABLE');
     s.outlines.down = false;
     s.access.down = true;
     expect(await code(play())).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('CompleteLessonUseCase (spec 015, FR-027)', () => {
+  it('una clase sin video se marca vista como si se hubiera visto entera; cuenta para terminar el curso', async () => {
+    const s = setup();
+    for (const l of s.course.lessons) l.videoUid = null;
+    for (const l of s.course.lessons.slice(0, 3)) {
+      await s.complete.execute({ userId: USER, courseId: s.course.courseId, lessonId: l.id });
+    }
+    expect(s.heartbeats.recorded.at(-1)).toMatchObject({ positionSeconds: 600, completed: true });
+    expect(await s.flush.execute()).toEqual({ flushed: 3, completions: 1 }); // 75 %: emite course.completed
+  });
+  it('con video (o procesándose): LESSON_HAS_VIDEO; sin acceso: NO_ACCESS; otra clase: NOT_FOUND', async () => {
+    const s = setup();
+    const run = (lessonId: string, userId = USER) =>
+      s.complete.execute({ userId, courseId: s.course.courseId, lessonId });
+    expect(await code(run(s.course.lessons[0]!.id))).toBe('LESSON_HAS_VIDEO');
+    s.course.lessons[1]!.videoUid = null;
+    s.course.lessons[1]!.videoPending = true;
+    expect(await code(run(s.course.lessons[1]!.id))).toBe('LESSON_HAS_VIDEO');
+    s.course.lessons[2]!.videoUid = null;
+    expect(await code(run(s.course.lessons[2]!.id, randomUUID()))).toBe('NO_ACCESS');
+    expect(await code(run(randomUUID()))).toBe('NOT_FOUND');
+    expect(s.heartbeats.recorded).toEqual([]);
   });
 });
 

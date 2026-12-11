@@ -37,8 +37,10 @@ export class CloudflareStreamSigner implements VideoSigner {
       .sign(await this.importKey());
     const base = `https://customer-${this.o.customerCode}.cloudflarestream.com/${token}`;
     return {
+      kind: 'stream',
       url: `${base}/manifest/video.m3u8`,
       embedUrl: `${base}/iframe`,
+      captionsUrl: null,
       expiresAt: new Date(exp * 1000),
     };
   }

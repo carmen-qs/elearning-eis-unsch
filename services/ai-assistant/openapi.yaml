@@ -78,8 +78,10 @@ paths:
   /ai/webhooks/stream:
     post:
       tags: [Ingesta]
-      summary: Aviso de Cloudflare Stream (video listo); ingiere la transcripción
-      description: Autenticado con la cabecera `Webhook-Signature` (`time=…,sig1=…`, HMAC-SHA256). Sin JWT.
+      summary: Aviso de Cloudflare Stream (video listo); ingiere la transcripción (opción Stream)
+      description: >-
+        Autenticado con la cabecera `Webhook-Signature` (`time=…,sig1=…`, HMAC-SHA256). Sin JWT. Solo existe con
+        `CAPTIONS_PROVIDER=cloudflare`; con `storage` (spec 015) responde 404.
       operationId: streamWebhook
       requestBody:
         required: true
@@ -93,6 +95,56 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/IngestResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /teacher/courses/{courseId}/captions:
+    get:
+      tags: [Subtítulos]
+      summary: Estado de los subtítulos automáticos de las clases de un curso (spec 015)
+      description: Solo la docente dueña del curso o la Dirección.
+      operationId: listCourseCaptions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Una entrada por clase con video
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseCaptions' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teacher/courses/{courseId}/lessons/{lessonId}/captions/retry:
+    post:
+      tags: [Subtítulos]
+      summary: Reintenta los subtítulos de una clase que fallaron
+      operationId: retryLessonCaptions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: courseId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Vuelve a `pending` con los intentos en cero
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties: { status: { type: string, enum: [pending] } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Sin subtítulos para la clase (`NOT_FOUND`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Solo se reintenta lo que falló (`CAPTIONS_NOT_FAILED`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /internal/ingest:
     post:
@@ -194,6 +246,22 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    CourseCaptions:
+      type: object
+      required: [lessons]
+      properties:
+        lessons:
+          type: array
+          items: { $ref: '#/components/schemas/CaptionsStatus' }
+    CaptionsStatus:
+      type: object
+      required: [lessonId, status, attempts, nextAttemptAt, lastError]
+      properties:
+        lessonId: { type: string, format: uuid }
+        status: { type: string, enum: [pending, running, ready, failed] }
+        attempts: { type: integer, minimum: 0, maximum: 6 }
+        nextAttemptAt: { type: [string, 'null'], format: date-time }
+        lastError: { type: [string, 'null'], maxLength: 200 }
     Error:
       type: object
       required: [error]
@@ -213,6 +281,7 @@ components:
                 - ASSISTANT_NOT_READY
                 - RATE_LIMITED
                 - SERVICE_UNAVAILABLE
+                - CAPTIONS_NOT_FAILED
             message: { type: string, description: En español }
             details: {}
             requestId: { type: string }

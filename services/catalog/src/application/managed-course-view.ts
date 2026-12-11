@@ -30,7 +30,7 @@ export const termsFromDto = (p: ProposedTermsDto): CourseTerms => ({
 
 export function submissionToDto(
   s: Submission,
-  extra: { courseTitle?: string; teacherName?: string } = {},
+  extra: { courseTitle?: string; teacherName?: string; lessonsWithoutVideo?: number } = {},
 ): SubmissionDto {
   return {
     id: s.id,
@@ -57,6 +57,8 @@ export function buildManagedCourse(input: {
   sections: SyllabusSection[];
   submissions: Submission[];
   includeHistory?: boolean | undefined;
+  /** Sin dato (dobles de prueba sin videos): todas las clases cuentan como sin video. */
+  lessonsWithoutVideo?: number | undefined;
 }): ManagedCourseDto {
   const { course: c, sections, submissions } = input;
   const changes = submissions.filter((s) => s.kind === 'change');
@@ -117,6 +119,8 @@ export function buildManagedCourse(input: {
         position: j + 1,
       })),
     })),
+    lessonsWithoutVideo:
+      input.lessonsWithoutVideo ?? sections.reduce((n, s) => n + s.lessons.length, 0),
     pendingChange,
     lastChangeDecision,
     ...(input.includeHistory

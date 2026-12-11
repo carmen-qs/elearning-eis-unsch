@@ -6,6 +6,7 @@ import { mapDomainErrors } from './middleware/domain-errors.js';
 import { reviewRoutes } from './routes/reviews.routes.js';
 import { directorRoutes } from './routes/director.routes.js';
 import { lessonVideoRoutes } from './routes/lessons.routes.js';
+import { videoUploadRoutes } from './routes/video-upload.routes.js';
 import { teacherRoutes } from './routes/teacher.routes.js';
 import { publicRoutes } from './routes/public.routes.js';
 
@@ -19,6 +20,7 @@ export function createApp({
   directorDeps,
   reviewDeps,
   lessonVideos,
+  videoDeps,
   auth,
   config,
 }: Pick<
@@ -30,6 +32,7 @@ export function createApp({
   | 'directorDeps'
   | 'reviewDeps'
   | 'lessonVideos'
+  | 'videoDeps'
   | 'auth'
   | 'config'
 >): Express {
@@ -67,6 +70,14 @@ export function createApp({
 
   // Las rutas de cada historia se montan aquí (públicas sin guard; el resto con `auth.guard`).
   app.use(publicRoutes(publicDeps, cacheHeaders));
+  // Antes que `teacherRoutes` (que exige rol docente en todo `/teacher`): la Dirección también sube videos.
+  app.use(
+    videoUploadRoutes(videoDeps, {
+      guard: auth.guard,
+      headers: cacheHeaders,
+      enabled: config.video.storage === 's3',
+    }),
+  );
   app.use(teacherRoutes(teacherDeps, { guard: auth.guard, headers: cacheHeaders }));
   app.use(reviewRoutes(reviewDeps, { guard: auth.guard, headers: cacheHeaders }));
   app.use(
@@ -74,6 +85,7 @@ export function createApp({
       guard: auth.guard,
       headers: cacheHeaders,
       internalToken: config.internalApiToken,
+      uploadsOnly: config.video.storage === 's3',
     }),
   );
   app.use(directorRoutes(directorDeps, { guard: auth.guard, headers: cacheHeaders }));

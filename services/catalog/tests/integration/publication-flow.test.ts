@@ -69,6 +69,52 @@ async function waitForDetail(
 }
 
 describe('publicación: del envío al catálogo (SC-004, SC-006)', () => {
+  it('FR-028: el envío y la revisión dicen cuántas clases no tienen video, sin impedir el envío', async () => {
+    const t = await h.teacher();
+    const catId = await seedCategory(h, { slug: `cat-${randomUUID().slice(0, 6)}` });
+    const created = await request(h.app)
+      .post('/teacher/courses')
+      .set(as(t))
+      .send({
+        title: 'Redes',
+        description: 'Capas',
+        categoryId: catId,
+        modality: 'paid',
+        priceCents: 1900,
+      })
+      .expect(201);
+    const id = created.body.id as string;
+    const syllabus = await request(h.app)
+      .put(`/teacher/courses/${id}/syllabus`)
+      .set(as(t))
+      .send({
+        version: 1,
+        sections: [
+          {
+            title: 'Intro',
+            lessons: [
+              { title: 'OSI', durationSeconds: 600 },
+              { title: 'TCP', durationSeconds: 600 },
+            ],
+          },
+        ],
+      })
+      .expect(200);
+    const first = syllabus.body.sections[0].lessons[0].id as string;
+    await h.db.write.$executeRawUnsafe(
+      `UPDATE catalog.lessons SET stream_video_uid = '${'f'.repeat(32)}' WHERE id = '${first}'::uuid`,
+    );
+    const sent = await request(h.app).post(`/teacher/courses/${id}/submit`).set(as(t)).expect(200);
+    expect(sent.body.lessonsWithoutVideo).toBe(1);
+    const d = await h.director();
+    const inbox = await request(h.app).get('/director/submissions').set(as(d)).expect(200);
+    expect(
+      inbox.body.items.find((x: { courseId: string }) => x.courseId === id).lessonsWithoutVideo,
+    ).toBe(1);
+    const detail = await request(h.app).get(`/director/courses/${id}`).set(as(d)).expect(200);
+    expect(detail.body.lessonsWithoutVideo).toBe(1);
+  });
+
   it('antes de autorizar el detalle es 404; al autorizar pasa a 200 en segundos por el outbox', async () => {
     const teacher = await h.teacher('Ana Quispe');
     const director = await h.director();

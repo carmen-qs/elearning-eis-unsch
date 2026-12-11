@@ -146,6 +146,29 @@ test('flujo 3: curso gratuito y retomar la clase donde quedé', async ({ page })
   await expect(page.getByText('Completada: Bienvenida')).toBeAttached();
 });
 
+test('flujo 3b (spec 015): una clase sin video se marca vista y cuenta en el avance', async ({
+  page,
+}) => {
+  await page.request.get(`${GATEWAY}/__control/playback?lesson=l2&video=none`);
+  await login(page, '/comprar/curso-3');
+  await page.getByRole('button', { name: 'Inscribirme gratis' }).click();
+  await expect(page.getByText('¡Listo, estás inscrito!')).toBeVisible();
+  await page.goto('/aprender/curso-3?clase=l2');
+  await expect(page.getByText('Esta clase aún no tiene video')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Marcar como vista' }).click();
+  await expect(page.getByText('Ya marcaste esta clase como vista.')).toBeVisible();
+  await expect(page.getByText('Completada: Instalación')).toBeAttached();
+  const admin = (await (await page.request.get(`${GATEWAY}/__control/admin-state`)).json()) as {
+    manualCompletions: string[];
+  };
+  expect(admin.manualCompletions).toEqual(['l2']);
+  // una clase con video no ofrece el botón
+  await page.getByRole('button', { name: /Bienvenida/ }).click();
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marcar como vista' })).toHaveCount(0);
+});
+
 test('flujo 4: el asistente responde con una cita que mueve el video', async ({ page }) => {
   await login(page, '/comprar/curso-3');
   await page.getByRole('button', { name: 'Inscribirme gratis' }).click();

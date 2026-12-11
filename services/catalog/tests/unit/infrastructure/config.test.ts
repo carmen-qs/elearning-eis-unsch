@@ -89,6 +89,71 @@ describe('loadConfig', () => {
   });
 });
 
+describe('loadConfig: video (spec 015)', () => {
+  const s3 = {
+    ...base,
+    VIDEO_STORAGE: 's3',
+    S3_BUCKET: 'eis-videos',
+    S3_ENDPOINT: 'http://minio:9000',
+    S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
+    S3_FORCE_PATH_STYLE: 'true',
+    S3_ACCESS_KEY_ID: 'clave',
+    S3_SECRET_ACCESS_KEY: 'secreto-de-prueba',
+  };
+
+  it('sin VIDEO_STORAGE queda la opción Stream (asignar UID), sin almacenamiento', () => {
+    const c = loadConfig(base);
+    expect(c.video.storage).toBe('stream');
+    expect(c.video.s3).toBeUndefined();
+    expect(c.video.maxBytes).toBe(2_147_483_648);
+    expect(c.video.maxSeconds).toBe(3_600);
+  });
+
+  it('con s3 carga el bucket, los dos endpoints y las credenciales', () => {
+    const c = loadConfig(s3);
+    expect(c.video.storage).toBe('s3');
+    expect(c.video.s3).toEqual({
+      bucket: 'eis-videos',
+      region: 'us-east-1',
+      endpoint: 'http://minio:9000',
+      publicEndpoint: 'http://localhost:9000',
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'clave', secretAccessKey: 'secreto-de-prueba' },
+    });
+  });
+
+  it('en la nube (sin endpoint ni llaves) usa S3 con el rol de la tarea', () => {
+    const c = loadConfig({ ...base, VIDEO_STORAGE: 's3', S3_BUCKET: 'b' });
+    expect(c.video.s3).toEqual({
+      bucket: 'b',
+      region: 'us-east-1',
+      endpoint: undefined,
+      publicEndpoint: undefined,
+      forcePathStyle: false,
+      credentials: undefined,
+    });
+  });
+
+  it('con s3 el bucket es obligatorio y las llaves van en pareja', () => {
+    expect(() => loadConfig({ ...base, VIDEO_STORAGE: 's3' })).toThrow(/S3_BUCKET/);
+    expect(() => loadConfig({ ...s3, S3_SECRET_ACCESS_KEY: '' })).toThrow(/S3_SECRET_ACCESS_KEY/);
+  });
+
+  it('los límites no pueden superar 2 GB ni 60 min', () => {
+    expect(() => loadConfig({ ...base, VIDEO_MAX_BYTES: '3000000000' })).toThrow(/VIDEO_MAX_BYTES/);
+    expect(() => loadConfig({ ...base, VIDEO_MAX_SECONDS: '7200' })).toThrow(/VIDEO_MAX_SECONDS/);
+    expect(loadConfig({ ...base, VIDEO_MAX_SECONDS: '600' }).video.maxSeconds).toBe(600);
+  });
+
+  it('el error nunca incluye el secreto', () => {
+    try {
+      loadConfig({ ...s3, S3_BUCKET: '' });
+    } catch (err) {
+      expect(String(err)).not.toContain('secreto-de-prueba');
+    }
+  });
+});
+
 describe('jitteredTtlSeconds', () => {
   it('con TTL de 300 s queda entre 240 y 300 s (jitter hacia abajo)', () => {
     expect(jitteredTtlSeconds(300, () => 0)).toBe(300);

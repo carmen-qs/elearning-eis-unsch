@@ -112,18 +112,19 @@ model Section {
 }
 
 model Lesson {
-  id              String @id @default(uuid()) @db.Uuid
-  sectionId       String @map("section_id") @db.Uuid
+  id              String  @id @default(uuid()) @db.Uuid
+  sectionId       String  @map("section_id") @db.Uuid
   // Desnormalizado para sumar la duración sin unir.
-  courseId        String @map("course_id") @db.Uuid
-  title           String @db.VarChar(160)
-  durationSeconds Int    @map("duration_seconds")
+  courseId        String  @map("course_id") @db.Uuid
+  title           String  @db.VarChar(160)
+  durationSeconds Int     @map("duration_seconds")
   position        Int
-  // Video de Cloudflare Stream (solo lo ven el docente dueño y los servicios internos).
+  // Video vigente: id de `lesson_videos` (spec 015) o UID de Cloudflare Stream (opción). Nunca en la API pública.
   streamVideoUid  String? @map("stream_video_uid") @db.VarChar(64)
 
-  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  section Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  course  Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  videos  LessonVideo[]
 
   @@unique([sectionId, position])
   @@index([courseId])
@@ -212,5 +213,55 @@ model Enrollment {
   @@id([userId, courseId])
   @@index([courseId])
   @@map("enrollments")
+  @@schema("catalog")
+}
+
+enum LessonVideoStatus {
+  uploading
+  processing
+  ready
+  rejected
+  cancelled
+  expired
+
+  @@schema("catalog")
+}
+
+// Spec 015 (data-model.md §1.2): subida de video de una clase. CHECK, índice único parcial y triggers en la
+// migración 20261215000000_lesson_videos.
+model LessonVideo {
+  id                      String            @id @db.Char(32)
+  lessonId                String            @map("lesson_id") @db.Uuid
+  courseId                String            @map("course_id") @db.Uuid
+  status                  LessonVideoStatus @default(uploading)
+  contentType             String            @map("content_type") @db.VarChar(32)
+  sizeBytes               BigInt            @map("size_bytes")
+  declaredDurationSeconds Int               @map("declared_duration_seconds")
+  durationSeconds         Decimal?          @map("duration_seconds") @db.Decimal(8, 2)
+  multipartUploadId       String?           @map("multipart_upload_id") @db.VarChar(256)
+  partSizeBytes           Int?              @map("part_size_bytes")
+  rejectionReason         String?           @map("rejection_reason") @db.VarChar(200)
+  leaseUntil              DateTime?         @map("lease_until") @db.Timestamptz(6)
+  uploadExpiresAt         DateTime          @map("upload_expires_at") @db.Timestamptz(6)
+  createdBy               String            @map("created_by") @db.Uuid
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  readyAt                 DateTime?         @map("ready_at") @db.Timestamptz(6)
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, status])
+  @@index([status, leaseUntil])
+  @@index([status, uploadExpiresAt])
+  @@map("lesson_videos")
+  @@schema("catalog")
+}
+
+// Objetos de video por borrar del almacenamiento (la vacía el trabajo de limpieza).
+model VideoDeletion {
+  videoId     String   @id @map("video_id") @db.Char(32)
+  requestedAt DateTime @default(now()) @map("requested_at") @db.Timestamptz(6)
+  attempts    Int      @default(0)
+
+  @@map("video_deletions")
   @@schema("catalog")
 }

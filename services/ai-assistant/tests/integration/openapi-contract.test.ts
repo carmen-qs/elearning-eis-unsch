@@ -219,8 +219,10 @@ describe('todos los errores están en español', () => {
     collect(await chat(s, lessonId, 'quicksort'), 429); // RATE_LIMITED
     collect(await request(h.app).get('/ruta-que-no-existe'), 404); // NOT_FOUND
     h.redis.disconnect();
-    expect([...seen.keys()].filter((k) => k !== 'SERVICE_UNAVAILABLE').sort()).toEqual(
-      [...documentedCodes].filter((k) => k !== 'SERVICE_UNAVAILABLE').sort(),
+    // CAPTIONS_NOT_FAILED solo existe con subtítulos propios: lo provoca tests/integration/captions.test.ts.
+    const skip = new Set(['SERVICE_UNAVAILABLE', 'CAPTIONS_NOT_FAILED']);
+    expect([...seen.keys()].filter((k) => !skip.has(k)).sort()).toEqual(
+      [...documentedCodes].filter((k) => !skip.has(k)).sort(),
     );
     for (const [code, message] of seen)
       expect(isSpanish(message), `${code}: "${message}"`).toBe(true);

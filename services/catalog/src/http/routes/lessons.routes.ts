@@ -17,6 +17,8 @@ const videoBody = z
   })
   .strict();
 const outlineParams = z.object({ courseId: z.uuid() });
+/** Spec 015: `include=unpublished` también devuelve borradores y cursos en revisión (con su `status`). */
+const outlineQuery = z.object({ include: z.enum(['unpublished']).optional() });
 const byVideoParams = z.object({ uid: z.string().regex(/^[A-Za-z0-9]{8,64}$/) });
 
 const tokenMatches = (given: string | undefined, expected: string) => {
@@ -34,7 +36,13 @@ const tokenMatches = (given: string | undefined, expected: string) => {
  */
 export function lessonVideoRoutes(
   store: PrismaLessonVideoStore,
-  opts: { guard: RequestHandler; headers: CacheHeaders; internalToken: string | undefined },
+  opts: {
+    guard: RequestHandler;
+    headers: CacheHeaders;
+    internalToken: string | undefined;
+    /** Spec 015: con almacenamiento propio el video se sube; asignar un UID responde 409. */
+    uploadsOnly?: boolean;
+  },
 ): Router {
   const r = Router();
 
@@ -44,6 +52,16 @@ export function lessonVideoRoutes(
     opts.guard,
     requireRole('teacher'),
     requireVerifiedEmail,
+    (_req, _res, next) =>
+      opts.uploadsOnly
+        ? next(
+            new AppError(
+              'Sube el archivo del video desde el panel: esta plataforma guarda los videos en su almacenamiento',
+              409,
+              'VIDEO_UPLOAD_REQUIRED',
+            ),
+          )
+        : next(),
     validate({ params: videoParams, body: videoBody }),
     async (req, res) => {
       const { courseId, lessonId } = validated(res, 'params', videoParams);
@@ -81,10 +99,13 @@ export function lessonVideoRoutes(
     '/internal/courses/:courseId/outline',
     opts.headers.noStore,
     internalAuth,
-    validate({ params: outlineParams }),
+    validate({ params: outlineParams, query: outlineQuery }),
     async (_req, res) => {
       const { courseId } = validated(res, 'params', outlineParams);
-      const outline = await store.outline(courseId);
+      const { include } = validated(res, 'query', outlineQuery);
+      const outline = await store.outline(courseId, {
+        includeUnpublished: include === 'unpublished',
+      });
       if (!outline) throw new AppError('El curso no está disponible', 404, 'NOT_FOUND');
       res.json(outline);
     },

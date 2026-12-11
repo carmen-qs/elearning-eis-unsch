@@ -13,6 +13,7 @@ import { CourseProgressUseCase } from './application/use-cases/course-progress.j
 import { TeacherCourseStatsUseCase, TopCoursesUseCase } from './application/use-cases/stats.js';
 import { PrismaStatsReader } from './infrastructure/prisma/stats-reader.js';
 import { FlushProgressUseCase } from './application/use-cases/flush-progress.js';
+import { CompleteLessonUseCase } from './application/use-cases/complete-lesson.js';
 import { HeartbeatUseCase } from './application/use-cases/heartbeat.js';
 import { PlaybackUseCase } from './application/use-cases/playback.js';
 import { HttpOutlineSource } from './infrastructure/catalog/http-outline-source.js';
@@ -28,7 +29,9 @@ import { CachedAccessStore, accessKey } from './infrastructure/redis/access-stor
 import { RedisStreamEventPublisher } from './infrastructure/redis/event-publisher.js';
 import { RedisHeartbeatStore } from './infrastructure/redis/heartbeat-store.js';
 import { CloudflareStreamSigner } from './infrastructure/video/cloudflare-signer.js';
+import { CloudFrontVideoSigner } from './infrastructure/video/cloudfront-signer.js';
 import { FakeVideoSigner } from './infrastructure/video/fake-signer.js';
+import { S3PresignVideoSigner } from './infrastructure/video/s3-presign-signer.js';
 import type { ProgressRouteDeps } from './http/routes/progress.routes.js';
 
 export interface Container {
@@ -67,15 +70,22 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
   const db = createPrismaClient(config.databaseUrl);
   const redis = createRedisClient(config.redisUrl);
 
+  const s3Signer =
+    !overrides.signer && config.videoSigner === 's3' && config.s3
+      ? new S3PresignVideoSigner(config.s3)
+      : undefined;
   const signer: VideoSigner =
     overrides.signer ??
-    (config.videoSigner === 'cloudflare'
-      ? new CloudflareStreamSigner({
-          customerCode: config.cloudflare.customerCode,
-          keyId: config.cloudflare.keyId,
-          privateKey: config.cloudflare.privateKey,
-        })
-      : new FakeVideoSigner());
+    s3Signer ??
+    (config.videoSigner === 'cloudfront' && config.cloudfront
+      ? new CloudFrontVideoSigner(config.cloudfront)
+      : config.videoSigner === 'cloudflare'
+        ? new CloudflareStreamSigner({
+            customerCode: config.cloudflare.customerCode,
+            keyId: config.cloudflare.keyId,
+            privateKey: config.cloudflare.privateKey,
+          })
+        : new FakeVideoSigner());
   const outlines =
     overrides.outlines ??
     new HttpOutlineSource(config.catalogBaseUrl, config.internalApiToken, redis, logger);
@@ -113,6 +123,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       ttlSeconds: config.playbackTtlSeconds,
     }),
     heartbeat: new HeartbeatUseCase({ access, outlines, heartbeats, clock }),
+    complete: new CompleteLessonUseCase({ access, outlines, heartbeats, clock }),
     course: new CourseProgressUseCase({ outlines, reader, heartbeats, clock }),
     stats: new TeacherCourseStatsUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
     top: new TopCoursesUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
@@ -153,6 +164,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       await Promise.all(jobs.map((j) => j.stop()));
       await relay.stop();
       await enrollmentConsumer.stop();
+      s3Signer?.close();
       await db.$disconnect();
       await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(
         () => undefined,

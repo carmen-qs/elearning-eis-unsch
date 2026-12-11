@@ -44,6 +44,12 @@ import { ReadExecutor } from './infrastructure/prisma/read-executor.js';
 import { RedisCatalogCache } from './infrastructure/redis/catalog-cache.js';
 import { RedisCacheInvalidator } from './infrastructure/redis/cache-invalidator.js';
 import { RedisStreamEventPublisher } from './infrastructure/redis/event-publisher.js';
+import type { VideoDeps } from './application/use-cases/video/upload.js';
+import type { VideoStorage } from './application/ports/video-storage.js';
+import { S3VideoStorage } from './infrastructure/storage/s3-video-storage.js';
+import { MediaInfoProbe } from './infrastructure/media/mediainfo-probe.js';
+import { PrismaLessonVideoRepository } from './infrastructure/prisma/lesson-video-repository.js';
+import { VideoJobs } from './infrastructure/jobs/video-jobs.js';
 
 /** Raíz de composición: único lugar donde se conectan puertos con adaptadores reales. */
 export interface Container {
@@ -62,6 +68,10 @@ export interface Container {
   reviewDeps: ReviewDeps;
   /** Video por clase y temario interno (spec 004). */
   lessonVideos: PrismaLessonVideoStore;
+  /** Subida directa de video (spec 015). */
+  videoDeps: VideoDeps;
+  /** Validación y limpieza de videos; solo con `VIDEO_STORAGE=s3`. */
+  videoJobs: VideoJobs | undefined;
   redis: Redis;
   outbox: OutboxStore;
   invalidator: CacheInvalidator;
@@ -81,7 +91,24 @@ export interface ContainerOverrides {
   jwks?: JWTVerifyGetKey;
   /** Pruebas: purgador del borde en lugar del configurado. */
   purger?: CdnPurger;
+  /** Pruebas: trabajos de video más frecuentes. */
+  videoJobs?: { validateEveryMs?: number; cleanupEveryMs?: number };
 }
+
+/** Con la opción Stream no hay almacenamiento propio: las rutas de subida responden 409 antes de llegar aquí. */
+const noStorage = (): never => {
+  throw new Error('VIDEO_STORAGE no es s3');
+};
+const unavailableStorage: VideoStorage = {
+  presignPut: noStorage,
+  createMultipart: noStorage,
+  presignPart: noStorage,
+  listParts: noStorage,
+  completeMultipart: noStorage,
+  head: noStorage,
+  readRange: noStorage,
+  deleteVideo: noStorage,
+};
 
 const HEALTH_TIMEOUT_MS = 1_500;
 
@@ -169,6 +196,37 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       ? new PurchaseEventsConsumer({ redis: redis.duplicate(), db: db.write, logger })
       : undefined;
 
+  // Spec 015: video propio en S3/MinIO.
+  const s3 = config.video.s3 ? new S3VideoStorage(config.video.s3) : undefined;
+  const probe = s3 ? new MediaInfoProbe() : undefined;
+  const videoRepo = new PrismaLessonVideoRepository(db);
+  const videoJobs =
+    s3 && probe
+      ? new VideoJobs(
+          {
+            repo: videoRepo,
+            storage: s3,
+            probe,
+            clock,
+            logger,
+            maxSeconds: config.video.maxSeconds,
+            leaseMs: 5 * 60_000,
+            kick: () => relay.kick(),
+          },
+          overrides.videoJobs,
+        )
+      : undefined;
+  const videoDeps: VideoDeps = {
+    repo: videoRepo,
+    storage: s3 ?? unavailableStorage,
+    clock,
+    newVideoId: () => randomUUID().replace(/-/g, ''),
+    limits: { maxBytes: config.video.maxBytes, maxSeconds: config.video.maxSeconds },
+    presignTtlSeconds: 3_600,
+    kick: () => relay.kick(),
+    kickValidation: () => videoJobs?.kickValidation(),
+  };
+
   // Rutas autenticadas: JWKS de `auth` (caché local de 10 min) y sesión viva en Redis (ADR-013).
   const keys = overrides.jwks ?? remoteJwks(config.authJwksUrl);
   const guard = createAuthGuard({ keys, redis });
@@ -183,6 +241,8 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     directorDeps,
     reviewDeps,
     lessonVideos: new PrismaLessonVideoStore(db, reads),
+    videoDeps,
+    videoJobs,
     redis,
     outbox,
     invalidator,
@@ -196,7 +256,10 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
       await withTimeout(redis.ping(), HEALTH_TIMEOUT_MS);
     },
     async close() {
+      await videoJobs?.stop();
       await relay.stop();
+      s3?.close();
+      probe?.close();
       await enrollmentConsumer?.stop();
       await disconnectClients(db);
       await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 1000))]).catch(

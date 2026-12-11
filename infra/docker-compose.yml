@@ -12,6 +12,17 @@ x-app: &app
     pgbouncer: { condition: service_started }
     redis: { condition: service_healthy }
 
+# Almacenamiento de video compatible con S3 (spec 015): MinIO en local, S3 en la nube. Los servicios operan contra
+# `minio:9000` y prefirman lo que abre el navegador con el endpoint público (la firma incluye el host).
+x-s3-env: &s3-env
+  S3_BUCKET: ${S3_BUCKET:-eis-videos}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ENDPOINT: ${S3_ENDPOINT_INTERNAL:-http://minio:9000}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+  S3_FORCE_PATH_STYLE: 'true'
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-eis-minio}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-eis_minio_dev_password}
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -55,6 +66,27 @@ services:
     ports: ['${REDIS_PORT:-6379}:6379']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Video (spec 015): bucket privado `eis-videos` (lo crea la imagen al arrancar). API en :9000 (la usa el navegador
+  # con URLs firmadas) y consola en :9001. MinIO dejó de publicar imágenes en Docker Hub: se usa la compilación de
+  # Bitnami con versión fija (RELEASE.2025-04-22). Las subidas multipart incompletas se descartan a las 24 h (FR-007).
+  minio:
+    image: bitnamilegacy/minio:2025.4.22
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-eis-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-eis_minio_dev_password}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-eis-videos}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ORIGINS:-http://localhost:3000,http://localhost:8080}
+      MINIO_API_STALE_UPLOADS_EXPIRY: 24h
+    ports: ['${MINIO_PORT:-9000}:9000', '${MINIO_CONSOLE_PORT:-9001}:9001']
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fs', 'http://localhost:9000/minio/health/ready']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -128,7 +160,7 @@ services:
     <<: *app
     build: { context: .., dockerfile: services/catalog/Dockerfile }
     environment:
-      <<: *app-env
+      <<: [*app-env, *s3-env]
       PORT: '3002'
       # JWKS público de auth (clave pública de los JWT); sin secretos.
       AUTH_JWKS_URL: ${AUTH_JWKS_URL_INTERNAL:-http://auth:3001/.well-known/jwks.json}
@@ -144,6 +176,9 @@ services:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       ENROLLMENT_CHECKER: ${ENROLLMENT_CHECKER:-projected}
       ALLOW_FAKE_ENROLLMENTS: ${ALLOW_FAKE_ENROLLMENTS:-false}
+      VIDEO_STORAGE: ${VIDEO_STORAGE:-s3}
+      VIDEO_MAX_BYTES: ${VIDEO_MAX_BYTES:-2147483648}
+      VIDEO_MAX_SECONDS: ${VIDEO_MAX_SECONDS:-3600}
     healthcheck:
       test:
         - CMD
@@ -188,17 +223,17 @@ services:
     <<: *app
     build: { context: .., dockerfile: services/progress/Dockerfile }
     environment:
-      <<: *app-env
+      <<: [*app-env, *s3-env]
       PORT: '3004'
       AUTH_JWKS_URL: ${AUTH_JWKS_URL_INTERNAL:-http://auth:3001/.well-known/jwks.json}
       CATALOG_BASE_URL: ${CATALOG_BASE_URL_INTERNAL:-http://catalog:3002}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
-      VIDEO_SIGNER: ${VIDEO_SIGNER:-fake}
+      VIDEO_SIGNER: ${VIDEO_SIGNER:-s3}
       ALLOW_FAKE_VIDEO: ${ALLOW_FAKE_VIDEO:-true}
       CLOUDFLARE_STREAM_CUSTOMER_CODE: ${CLOUDFLARE_STREAM_CUSTOMER_CODE:-}
       CLOUDFLARE_STREAM_KEY_ID: ${CLOUDFLARE_STREAM_KEY_ID:-}
       CLOUDFLARE_STREAM_PRIVATE_KEY: ${CLOUDFLARE_STREAM_PRIVATE_KEY:-}
-      PLAYBACK_TTL_SECONDS: ${PLAYBACK_TTL_SECONDS:-3600}
+      PLAYBACK_TTL_SECONDS: ${PLAYBACK_TTL_SECONDS:-900}
       FLUSH_INTERVAL_MS: ${FLUSH_INTERVAL_MS:-30000}
     healthcheck:
       test:
@@ -238,7 +273,7 @@ services:
     <<: *app
     build: { context: .., dockerfile: services/ai-assistant/Dockerfile }
     environment:
-      <<: *app-env
+      <<: [*app-env, *s3-env]
       PORT: '3006'
       AUTH_JWKS_URL: ${AUTH_JWKS_URL_INTERNAL:-http://auth:3001/.well-known/jwks.json}
       CATALOG_BASE_URL: ${CATALOG_BASE_URL_INTERNAL:-http://catalog:3002}
@@ -251,7 +286,9 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
-      CAPTIONS_PROVIDER: ${CAPTIONS_PROVIDER:-fake}
+      CAPTIONS_PROVIDER: ${CAPTIONS_PROVIDER:-storage}
+      TRANSCRIBER: ${TRANSCRIBER:-fake}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_WEBHOOK_SECRET: ${CLOUDFLARE_WEBHOOK_SECRET:-}
@@ -318,5 +355,6 @@ services:
     depends_on: []
 
 volumes:
+  minio-data:
   pgdata:
   models:

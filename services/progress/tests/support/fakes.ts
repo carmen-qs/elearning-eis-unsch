@@ -52,9 +52,15 @@ export class MemoryOutlines implements OutlineSource {
     this.map.set(courseId, o);
     return o;
   }
-  async get(courseId: string) {
+  /** Copia vieja que devuelve la caché (sin `fresh`); `fresh` lee la vigente. */
+  stale = new Map<string, CourseOutline>();
+  freshCalls = 0;
+  async get(courseId: string, opts: { review?: boolean; fresh?: boolean } = {}) {
     if (this.down) throw new OutlineUnavailableError();
-    return this.map.get(courseId) ?? null;
+    if (opts.fresh) this.freshCalls++;
+    const o = (opts.fresh ? undefined : this.stale.get(courseId)) ?? this.map.get(courseId) ?? null;
+    // Igual que el catálogo: sin `review` solo cursos publicados; con `review`, cualquiera con su estado.
+    return o && (opts.review || (o.status ?? 'published') === 'published') ? o : null;
   }
 }
 

@@ -215,4 +215,56 @@ describe('loadConfig', () => {
       loadConfig({ ...base, NODE_ENV: 'production', ALLOW_FAKE_AI: 'true' }).llm.provider,
     ).toBe('fake');
   });
+  it('subtítulos desde el bucket (spec 015): storage exige S3_BUCKET; groq exige su llave', () => {
+    expect(() => loadConfig({ ...base, CAPTIONS_PROVIDER: 'storage' })).toThrow(/S3_BUCKET/);
+    const env = {
+      ...base,
+      CAPTIONS_PROVIDER: 'storage',
+      S3_BUCKET: 'eis-videos',
+      S3_ENDPOINT: 'http://minio:9000',
+      S3_FORCE_PATH_STYLE: 'true',
+      S3_ACCESS_KEY_ID: 'clave',
+      S3_SECRET_ACCESS_KEY: 'secreto-s3',
+    };
+    const c = loadConfig(env);
+    expect(c.captions.provider).toBe('storage');
+    expect(c.s3).toMatchObject({ bucket: 'eis-videos', forcePathStyle: true });
+    expect(c.transcription).toEqual({
+      provider: 'fake',
+      apiKey: '',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      model: 'whisper-large-v3-turbo',
+    });
+    expect(() => loadConfig({ ...env, TRANSCRIBER: 'groq' })).toThrow(/GROQ_API_KEY/);
+    expect(
+      loadConfig({ ...env, TRANSCRIBER: 'groq', GROQ_API_KEY: 'gsk_x' }).transcription.apiKey,
+    ).toBe('gsk_x');
+    // Si el LLM ya es Groq, reutiliza su llave
+    expect(
+      loadConfig({
+        ...env,
+        TRANSCRIBER: 'groq',
+        LLM_PROVIDER: 'openai',
+        LLM_BASE_URL: 'https://api.groq.com/openai/v1',
+        LLM_MODEL: 'm',
+        LLM_API_KEY: 'gsk_llm',
+      }).transcription.apiKey,
+    ).toBe('gsk_llm');
+  });
+  it('el transcriptor falso no se admite en producción sin permiso', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      EMBEDDING_PROVIDER: 'local',
+      LLM_PROVIDER: 'openai',
+      LLM_BASE_URL: 'https://x/v1',
+      LLM_MODEL: 'm',
+      CAPTIONS_PROVIDER: 'storage',
+      S3_BUCKET: 'b',
+    };
+    expect(() => loadConfig(prod)).toThrow(/ALLOW_FAKE_AI/);
+    expect(loadConfig({ ...prod, TRANSCRIBER: 'groq', GROQ_API_KEY: 'k' }).captions.provider).toBe(
+      'storage',
+    );
+  });
 });

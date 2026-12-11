@@ -51,6 +51,10 @@ export class MemoryChunks implements ChunkRepository {
       i.chunks.map((c, n) => ({ ...c, id: `${i.lessonId}-${n}` })),
     );
   }
+  async removeLesson(lessonId: string) {
+    this.transcripts.delete(lessonId);
+    this.chunks.delete(lessonId);
+  }
   async topK(lessonId: string, embedding: number[], k: number): Promise<RetrievedChunk[]> {
     const cos = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * (b[i] ?? 0), 0);
     return (this.chunks.get(lessonId) ?? [])

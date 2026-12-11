@@ -6,6 +6,8 @@ const GATEWAY_PORT = 8099;
 // E2E hermético (DA-007): la web real (build de producción) contra un gateway simulado.
 export default defineConfig({
   testDir: './e2e',
+  // El e2e de sistema (spec 015) va contra la pila local real: `pnpm e2e:sistema`.
+  testIgnore: ['sistema/**'],
   timeout: 30_000,
   expect: { timeout: 7_000 },
   fullyParallel: false,

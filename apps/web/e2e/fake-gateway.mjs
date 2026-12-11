@@ -92,6 +92,8 @@ const state = {
   questions: 0,
   certificate: false,
   pendingPolls: 0,
+  // Spec 015: reproducción firmada (vigencia, llamadas y clases sin video o en proceso)
+  playback: { ttlSeconds: 900, calls: 0, video: {} },
 };
 const ANA_ID = '33333333-3333-4333-8333-333333333333';
 const TEACHER_ID = '22222222-2222-4222-8222-222222222222';
@@ -111,6 +113,23 @@ for (const [email, id, name, role] of [
   });
 const KEEP_USERS = new Set(['ana@unsch.edu.pe', 'docente@unsch.edu.pe', 'direccion@unsch.edu.pe']);
 const initialAdmin = () => ({
+  // Spec 015: video por clase { [lessonId]: { video, pending, lastRejection, fileName } }
+  videos: {
+    l1: {
+      video: { durationSeconds: 125, readyAt: '2026-11-10T10:00:00Z' },
+      pending: null,
+      lastRejection: null,
+    },
+  },
+  // Spec 015 (US3): subtítulos por clase
+  captions: {
+    l1: {
+      status: 'failed',
+      attempts: 6,
+      nextAttemptAt: null,
+      lastError: 'HTTP 503: el proveedor de transcripción no respondió',
+    },
+  },
   managed: [
     {
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
@@ -127,7 +146,14 @@ const initialAdmin = () => ({
       priceCents: 4900,
       accessWindow: null,
       durationSeconds: 1625,
-      sections: [],
+      sections: [
+        {
+          id: 'sp1',
+          title: 'Fundamentos',
+          position: 1,
+          lessons: [{ id: 'l1', title: 'Bienvenida', durationSeconds: 125, position: 1 }],
+        },
+      ],
       pendingChange: null,
       lastChangeDecision: null,
     },
@@ -231,6 +257,27 @@ const server = createServer(async (req, res) => {
   const path = url.pathname;
   const q = url.searchParams;
 
+  // ---- almacenamiento simulado (spec 015): PUT prefirmado desde el navegador, con CORS como S3/MinIO
+  if (path.startsWith('/__s3/')) {
+    const cors = {
+      'Access-Control-Allow-Origin': req.headers.origin ?? '*',
+      'Access-Control-Allow-Methods': 'PUT',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Expose-Headers': 'ETag',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      return res.end();
+    }
+    let bytes = 0;
+    req.on('data', (c) => (bytes += c.length));
+    req.on('end', () => {
+      res.writeHead(200, { ...cors, ETag: `"etag-${bytes}"` });
+      res.end();
+    });
+    return;
+  }
+
   // ---- control de las pruebas
   if (path === '/__control/catalog-down')
     return json(res, 200, { ok: (state.catalogDown = q.get('on') === '1') });
@@ -248,6 +295,8 @@ const server = createServer(async (req, res) => {
     state.questions = 0;
     state.certificate = false;
     state.pendingPolls = 0;
+    state.playback = { ttlSeconds: 900, calls: 0, video: {} };
+    state.manualCompletions = [];
     state.failures = 0;
     for (const email of [...state.users.keys()])
       if (!KEEP_USERS.has(email)) state.users.delete(email);
@@ -256,16 +305,25 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  // Spec 015: ?ttl=70 acorta la vigencia; ?lesson=l2&video=none|processing|ready cambia el video de una clase
+  if (path === '/__control/playback') {
+    if (q.get('ttl')) state.playback.ttlSeconds = Number(q.get('ttl'));
+    if (q.get('lesson')) state.playback.video[q.get('lesson')] = q.get('video') ?? 'ready';
+    return json(res, 200, { ok: true });
+  }
   if (path === '/__control/state')
     return json(res, 200, {
       charges: state.charges,
       purchases: state.purchases.length,
       heartbeats: state.heartbeats,
       enrollments: state.enrollments.length,
+      playbackCalls: state.playback.calls,
     });
   if (path === '/__control/admin-state')
     return json(res, 200, {
       statuses: state.admin.managed.map((c) => `${c.title}:${c.status}`),
+      reviewPlaybackCalls: state.playback.reviewCalls ?? 0,
+      manualCompletions: state.manualCompletions ?? [],
       roleChanges: state.admin.roleChanges,
       hidden: [...state.admin.hiddenReviews],
     });
@@ -297,7 +355,11 @@ const server = createServer(async (req, res) => {
       return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
     const body = ['POST', 'PUT'].includes(req.method ?? '') ? await readBody(req) : {};
     const a = state.admin;
+    a.videos ??= {};
     const find = (id) => a.managed.find((c) => c.id === id);
+    // Spec 015 (FR-028): clases sin video listo
+    const withoutVideo = (c) =>
+      c.sections.flatMap((x) => x.lessons).filter((l) => !a.videos[l.id]?.video).length;
     const summary = (c) => ({
       id: c.id,
       slug: c.slug,
@@ -336,6 +398,119 @@ const server = createServer(async (req, res) => {
       a.managed.push(c);
       return json(res, 201, c);
     }
+    // Spec 015 (US3): estado y reintento de subtítulos
+    let cm2 = /^\/api\/ai-assistant\/teacher\/courses\/([^/]+)\/captions$/.exec(path);
+    if (cm2 && req.method === 'GET') {
+      const c = find(cm2[1]);
+      const ids = c ? c.sections.flatMap((x) => x.lessons.map((l) => l.id)) : [];
+      return json(res, 200, {
+        lessons: ids
+          .filter((id) => a.captions[id])
+          .map((id) => ({ lessonId: id, ...a.captions[id] })),
+      });
+    }
+    cm2 =
+      /^\/api\/ai-assistant\/teacher\/courses\/([^/]+)\/lessons\/([^/]+)\/captions\/retry$/.exec(
+        path,
+      );
+    if (cm2 && req.method === 'POST') {
+      const cap = a.captions[cm2[2]];
+      if (!cap) return err(res, 404, 'NOT_FOUND', 'Esta clase no tiene subtítulos en proceso');
+      if (cap.status !== 'failed')
+        return err(
+          res,
+          409,
+          'CAPTIONS_NOT_FAILED',
+          'Solo se pueden reintentar subtítulos que fallaron',
+        );
+      Object.assign(cap, {
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: new Date().toISOString(),
+        lastError: null,
+      });
+      return json(res, 202, { status: 'pending' });
+    }
+    // Spec 015: subida directa del video de una clase (contracts/catalog-video-upload.md)
+    let vm = /^\/api\/catalog\/teacher\/courses\/([^/]+)\/videos$/.exec(path);
+    if (vm && req.method === 'GET') {
+      const c = find(vm[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      const lessons = c.sections
+        .flatMap((x) => x.lessons)
+        .map((l) => {
+          const v = (a.videos[l.id] ??= { video: null, pending: null, lastRejection: null });
+          // El «procesamiento» termina en la siguiente consulta.
+          if (v.pending?.status === 'processing') {
+            if (v.polls++ >= 1) {
+              if (/rechazo/.test(v.fileName)) {
+                v.lastRejection = {
+                  reason:
+                    'Formato de video no compatible: usa MP4 (H.264 + AAC) o WebM (VP9/AV1 + Opus)',
+                  at: new Date().toISOString(),
+                };
+              } else {
+                v.video = { durationSeconds: v.duration, readyAt: new Date().toISOString() };
+                v.lastRejection = null;
+              }
+              v.pending = null;
+            }
+          }
+          return {
+            lessonId: l.id,
+            video: v.video
+              ? { status: 'ready', ...v.video }
+              : { status: 'none', durationSeconds: null, readyAt: null },
+            pending: v.pending ? { uploadId: v.pending.uploadId, status: v.pending.status } : null,
+            lastRejection: v.lastRejection,
+          };
+        });
+      return json(res, 200, { lessons });
+    }
+    vm =
+      /^\/api\/catalog\/teacher\/courses\/([^/]+)\/lessons\/([^/]+)\/video(?:\/uploads(?:\/([a-f0-9]{32})(?:\/(complete|parts))?)?)?$/.exec(
+        path,
+      );
+    if (vm) {
+      const [, , lessonId, uploadId, action] = vm;
+      const v = (a.videos[lessonId] ??= { video: null, pending: null, lastRejection: null });
+      if (!uploadId && path.endsWith('/uploads') && req.method === 'POST') {
+        if (!['video/mp4', 'video/webm'].includes(body.contentType))
+          return err(res, 422, 'VIDEO_TYPE', 'Solo se aceptan videos MP4 o WebM');
+        const id = String(Object.keys(a.videos).length + Date.now())
+          .padStart(32, '0')
+          .slice(-32);
+        Object.assign(v, {
+          pending: { uploadId: id, status: 'uploading' },
+          fileName: body.fileName,
+          duration: body.durationSeconds,
+          polls: 0,
+        });
+        return json(res, 201, {
+          uploadId: id,
+          mode: 'single',
+          url: `http://127.0.0.1:${PORT}/__s3/${id}`,
+          headers: { 'Content-Type': body.contentType },
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+      }
+      if (action === 'complete' && req.method === 'POST') {
+        if (v.pending?.uploadId !== uploadId)
+          return err(res, 409, 'UPLOAD_CLOSED', 'Esta subida ya no está en curso.');
+        v.pending.status = 'processing';
+        return json(res, 202, { status: 'processing' });
+      }
+      if (uploadId && req.method === 'DELETE') {
+        v.pending = null;
+        res.writeHead(204);
+        return res.end();
+      }
+      if (!uploadId && req.method === 'DELETE') {
+        v.video = null;
+        res.writeHead(204);
+        return res.end();
+      }
+    }
     let m = /^\/api\/catalog\/teacher\/courses\/([^/]+)(?:\/(submit|withdraw))?$/.exec(path);
     if (m) {
       const c = find(m[1]);
@@ -348,7 +523,7 @@ const server = createServer(async (req, res) => {
         c.status = 'draft';
         a.submissions = a.submissions.filter((x) => x[0] !== c.id);
       }
-      return json(res, 200, c);
+      return json(res, 200, { ...c, lessonsWithoutVideo: withoutVideo(c) });
     }
     m = /^\/api\/progress\/teacher\/courses\/([^/]+)\/stats$/.exec(path);
     if (m)
@@ -376,13 +551,19 @@ const server = createServer(async (req, res) => {
           courseId,
           courseTitle: find(courseId).title,
           teacherName: 'Dra. Rosa Quispe',
+          lessonsWithoutVideo: withoutVideo(find(courseId)),
           kind: 'initial',
           status: 'pending',
           submittedAt,
         })),
       });
     m = /^\/api\/catalog\/director\/courses\/([^/]+)$/.exec(path);
-    if (m) return json(res, 200, { ...find(m[1]), teacher: { name: 'Dra. Rosa Quispe' } });
+    if (m)
+      return json(res, 200, {
+        ...find(m[1]),
+        teacher: { name: 'Dra. Rosa Quispe' },
+        lessonsWithoutVideo: withoutVideo(find(m[1])),
+      });
     m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/(approve|reject)$/.exec(path);
     if (m) {
       const sub = a.submissions.find((x) => x[1] === m[1]);
@@ -766,24 +947,59 @@ const server = createServer(async (req, res) => {
     const body = req.method === 'POST' ? await readBody(req) : {};
     const pm = /^\/playback\/courses\/([^/]+)\/lessons\/([^/]+)$/.exec(rest);
     if (pm && req.method === 'POST') {
-      const c = courseById(pm[1]);
-      if (!c || !state.enrollments.some((e) => e.courseId === c.id))
+      // Spec 015 (FR-030): un curso en revisión solo lo reproduce la Dirección; para el resto «no disponible»
+      const managed = state.admin.managed.find((x) => x.id === pm[1] && x.status !== 'published');
+      if (managed) {
+        if (roleOf() !== 'director' || managed.status !== 'in_review')
+          return err(res, 404, 'NOT_FOUND', 'El curso no está disponible');
+        state.playback.reviewCalls = (state.playback.reviewCalls ?? 0) + 1;
+      }
+      const c = managed ?? courseById(pm[1]);
+      // Spec 015: la docente (dueña de los cursos de prueba) y la Dirección ven sin inscripción
+      const reviewer = ['teacher', 'director'].includes(roleOf());
+      if (!c || (!reviewer && !state.enrollments.some((e) => e.courseId === c.id)))
         return err(
           res,
           403,
           'NO_ACCESS',
           'No tienes acceso a este curso. Inscríbete o renueva tu acceso para ver las clases.',
         );
+      const video = state.playback.video[pm[2]] ?? 'ready';
+      if (video === 'none')
+        return err(res, 409, 'VIDEO_NOT_AVAILABLE', 'Esta clase aún no tiene video');
+      if (video === 'processing')
+        return err(res, 409, 'VIDEO_PROCESSING', 'El video se está procesando');
+      const n = ++state.playback.calls;
       const pos = state.positions.get(pm[2]) ?? 0;
       const completed = pos >= 0.9 * (lessonDurations[pm[2]] ?? 600);
       return json(res, 200, {
         lessonId: pm[2],
-        url: '/fake-video.mp4',
-        embedUrl: '/fake-video.mp4',
-        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        kind: 'file',
+        url: `/fake-video.mp4?firma=${n}`,
+        embedUrl: null,
+        captionsUrl: `/fake-captions.vtt?firma=${n}`,
+        expiresAt: new Date(Date.now() + state.playback.ttlSeconds * 1000).toISOString(),
         resumePositionSeconds: completed ? 0 : pos,
         completed,
       });
+    }
+    // Spec 015 (FR-027): marcar vista una clase sin video
+    const mark = /^\/progress\/courses\/([^/]+)\/lessons\/([^/]+)\/complete$/.exec(rest);
+    if (mark && req.method === 'POST') {
+      if (roleOf() !== 'student')
+        return err(res, 403, 'FORBIDDEN', 'No tienes permiso para esta acción');
+      if (!state.enrollments.some((e) => e.courseId === mark[1]))
+        return err(
+          res,
+          403,
+          'NO_ACCESS',
+          'No tienes acceso a este curso. Inscríbete o renueva tu acceso para ver las clases.',
+        );
+      if ((state.playback.video[mark[2]] ?? 'ready') !== 'none')
+        return err(res, 409, 'LESSON_HAS_VIDEO', 'Esta clase tiene video: se completa al verla');
+      state.positions.set(mark[2], lessonDurations[mark[2]] ?? 600);
+      state.manualCompletions = [...(state.manualCompletions ?? []), mark[2]];
+      return void res.writeHead(204).end();
     }
     if (rest === '/progress/heartbeat' && req.method === 'POST') {
       state.heartbeats.push({ lessonId: body.lessonId, positionSeconds: body.positionSeconds });

@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatClock, formatDuration } from '@/lib/format';
-import type { CourseProgress, Playback } from '@/lib/purchase';
+import type { CourseProgress } from '@/lib/purchase';
 import type { CourseDetail } from '@/lib/types';
 import { AssistantPanel } from './AssistantPanel';
-import { Alert, ProgressBar, cardClass } from './ui';
+import { LessonPlayer, type LoadedPlayback } from './LessonPlayer';
+import { Alert, Button, ProgressBar, cardClass } from './ui';
 
 const HEARTBEAT_MS = 15_000;
 
@@ -24,10 +25,8 @@ export function Learn({ slug }: { slug: string }) {
   const params = useSearchParams();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string>('');
-  const [playback, setPlayback] = useState<Playback | null>(null);
-  const [playError, setPlayError] = useState<{ message: string; noAccess: boolean } | null>(null);
+  const [playback, setPlayback] = useState<LoadedPlayback | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hlsRef = useRef<{ destroy(): void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const lessons = data?.course.sections.flatMap((s) => s.lessons) ?? [];
@@ -56,59 +55,7 @@ export function Learn({ slug }: { slug: string }) {
     };
   }, [slug, loadProgress]);
 
-  // 2) Reproducción (URL firmada de 1 h y posición de retoma)
-  useEffect(() => {
-    if (!courseId || !lessonId) return;
-    let alive = true;
-    setPlayback(null);
-    setPlayError(null);
-    authedApi<Playback>(`/api/progress/playback/courses/${courseId}/lessons/${lessonId}`, {
-      method: 'POST',
-    }).then(
-      (p) => alive && setPlayback(p),
-      (err: unknown) => {
-        if (!alive) return;
-        if (err instanceof ApiError)
-          setPlayError({ message: err.message, noAccess: err.code === 'NO_ACCESS' });
-        else setPlayError({ message: 'No pudimos preparar la clase.', noAccess: false });
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [courseId, lessonId, authedApi]);
-
-  // 3) Conectar el video (hls.js si hace falta) y retomar
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !playback) return;
-    let cancelled = false;
-    const resume = () => {
-      if (playback.resumePositionSeconds > 0) video.currentTime = playback.resumePositionSeconds;
-    };
-    (async () => {
-      if (playback.url.includes('.m3u8') && !video.canPlayType('application/vnd.apple.mpegurl')) {
-        const { default: Hls } = await import('hls.js');
-        if (cancelled) return;
-        if (Hls.isSupported()) {
-          const hls = new Hls();
-          hls.loadSource(playback.url);
-          hls.attachMedia(video);
-          hlsRef.current = hls;
-        }
-      } else {
-        video.src = playback.url;
-      }
-      resume();
-    })();
-    video.addEventListener('loadedmetadata', resume, { once: true });
-    return () => {
-      cancelled = true;
-      hlsRef.current?.destroy();
-      hlsRef.current = null;
-      video.removeEventListener('loadedmetadata', resume);
-    };
-  }, [playback]);
+  // 2) Reproducción: <LessonPlayer> pide, renueva y conecta la URL firmada (spec 015)
 
   // 4) Latidos: cada 15 s mientras se reproduce, al pausar y al terminar (DA-005)
   const heartbeat = useCallback(() => {
@@ -150,6 +97,38 @@ export function Learn({ slug }: { slug: string }) {
       timer.current = null;
     };
   }, [heartbeat, playback]);
+
+  // Spec 015 (FR-027): una clase sin video se marca vista a mano para no bloquear el avance ni el certificado.
+  const [markError, setMarkError] = useState('');
+  const markSeen = useCallback(
+    async (id: string) => {
+      if (!courseId) return;
+      setMarkError('');
+      try {
+        await authedApi(`/api/progress/progress/courses/${courseId}/lessons/${id}/complete`, {
+          method: 'POST',
+        });
+        const progress = await loadProgress(courseId);
+        setData((d) =>
+          d && progress
+            ? {
+                ...d,
+                // el volcado tarda unos segundos: la clase se muestra marcada al momento
+                progress: {
+                  ...progress,
+                  lessons: progress.lessons.map((l) =>
+                    l.lessonId === id ? { ...l, completed: true } : l,
+                  ),
+                },
+              }
+            : d,
+        );
+      } catch (err) {
+        setMarkError(err instanceof ApiError ? err.message : 'No pudimos marcar la clase.');
+      }
+    },
+    [authedApi, courseId, loadProgress],
+  );
 
   const seek = useCallback((seconds: number) => {
     const video = videoRef.current;
@@ -203,31 +182,31 @@ export function Learn({ slug }: { slug: string }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-3 lg:col-start-1 lg:row-start-1">
-          {playError ? (
-            <Alert kind="error">
-              <p>{playError.message}</p>
-              {playError.noAccess ? (
-                <Link
-                  href={`/cursos/${encodeURIComponent(slug)}`}
-                  className="mt-2 inline-block font-semibold"
-                >
-                  Ver cómo obtener acceso
-                </Link>
-              ) : null}
-            </Alert>
-          ) : (
-            <div className="overflow-hidden rounded-card bg-black shadow-card ring-1 ring-line">
-              <video
-                ref={videoRef}
-                controls
-                playsInline
-                preload="metadata"
-                aria-label={`Video de la clase ${lesson?.title ?? ''}`}
-                className="aspect-video w-full"
-                data-testid="player"
-              />
-            </div>
-          )}
+          {lesson && courseId ? (
+            <LessonPlayer
+              key={lesson.id}
+              courseId={courseId}
+              lessonId={lesson.id}
+              lessonTitle={lesson.title}
+              videoRef={videoRef}
+              onPlayback={setPlayback}
+              noAccessHref={`/cursos/${encodeURIComponent(slug)}`}
+              noVideoAction={(code) =>
+                code !== 'VIDEO_NOT_AVAILABLE' ? null : done.get(lesson.id) ? (
+                  <p className="mt-2 font-semibold text-success">
+                    Ya marcaste esta clase como vista.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button type="button" onClick={() => void markSeen(lesson.id)}>
+                      Marcar como vista
+                    </Button>
+                    {markError ? <span className="text-danger-ink">{markError}</span> : null}
+                  </div>
+                )
+              }
+            />
+          ) : null}
           {playback?.completed ? (
             <p className="text-sm font-semibold text-success">Ya completaste esta clase.</p>
           ) : null}

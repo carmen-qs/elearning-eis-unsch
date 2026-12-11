@@ -85,6 +85,20 @@ describe('GET /internal/courses/{courseId}/outline', () => {
       videoUid: 'abcdef1234567890',
     });
     expect(res.body.lessons[1].videoUid).toBeNull();
+    expect(res.body.lessons[1].videoPending).toBe(false);
+
+    // Spec 015: un video subido que aún se valida se anuncia como pendiente
+    await h.db.write.$executeRawUnsafe(
+      `INSERT INTO catalog.lesson_videos (id, lesson_id, course_id, status, content_type, size_bytes,
+         declared_duration_seconds, upload_expires_at, created_by)
+       VALUES ('${'c'.repeat(32)}', '${ids[1]}'::uuid, '${course.id}'::uuid, 'processing', 'video/mp4', 1000, 60,
+         now() + interval '1 day', '${t.sub}'::uuid)`,
+    );
+    const again = await request(h.app)
+      .get(`/internal/courses/${course.id}/outline`)
+      .set('X-Internal-Token', TOKEN);
+    expect(again.body.lessons[1]).toMatchObject({ videoUid: null, videoPending: true });
+    expect(again.body.lessons[0].videoPending).toBe(false);
   });
 
   it('rechaza sin token o con token erróneo, curso no publicado, uuid inválido', async () => {
@@ -105,6 +119,35 @@ describe('GET /internal/courses/{courseId}/outline', () => {
           .set('X-Internal-Token', TOKEN)
       ).status,
     ).toBe(404);
+    // Spec 015: el temario de no publicados es solo entre servicios. Una sesión de usuario (alumno,
+    // docente, incluso la dueña, o Dirección) sin el token interno no lo obtiene; tampoco un anónimo.
+    const url = `/internal/courses/${draft.id}/outline?include=unpublished`;
+    expect((await request(h.app).get(url)).status).toBe(401);
+    for (const u of [await h.student(), await h.teacher(), await h.director()]) {
+      const r = await request(h.app).get(url).set('Authorization', `Bearer ${u.token}`);
+      expect(r.status).toBe(401);
+      expect(r.body.status).toBeUndefined();
+    }
+    // Spec 015: con `include=unpublished` sí llegan borradores y cursos en revisión, con su estado
+    const review = await seedPublishedCourse(h, { status: 'in_review' });
+    for (const [c, status] of [
+      [draft, 'draft'],
+      [review, 'in_review'],
+      [course, 'published'],
+    ] as const) {
+      const r = await request(h.app)
+        .get(`/internal/courses/${c.id}/outline?include=unpublished`)
+        .set('X-Internal-Token', TOKEN);
+      expect(r.status).toBe(200);
+      expect(r.body.status).toBe(status);
+    }
+    expect(
+      (
+        await request(h.app)
+          .get(`/internal/courses/${draft.id}/outline?include=todo`)
+          .set('X-Internal-Token', TOKEN)
+      ).status,
+    ).toBe(400);
     expect(
       (
         await request(h.app)
