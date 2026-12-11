@@ -1,8 +1,17 @@
 import { meetsMinimum, progressPct } from '../../domain/progress.js';
-import type { Clock, HeartbeatStore, OutlineSource, ProgressReader } from '../ports/index.js';
-import { loadOutline } from '../shared.js';
+import { DomainError } from '../../domain/errors.js';
+import type {
+  AccessStore,
+  Clock,
+  HeartbeatStore,
+  OutlineSource,
+  ProgressReader,
+} from '../ports/index.js';
+import { loadEnrolledOutline, loadOutline } from '../shared.js';
 
 export interface CourseProgressDeps {
+  /** Spec 017: con acceso, el avance de un curso retirado sigue visible. */
+  access?: AccessStore;
   outlines: OutlineSource;
   reader: ProgressReader;
   heartbeats: HeartbeatStore;
@@ -14,7 +23,14 @@ export class CourseProgressUseCase {
   constructor(private readonly d: CourseProgressDeps) {}
 
   async execute(userId: string, courseId: string) {
-    const outline = await loadOutline(this.d.outlines, courseId);
+    const outline = await loadOutline(this.d.outlines, courseId).catch(async (err: unknown) => {
+      const access = this.d.access;
+      if (!(err instanceof DomainError) || err.code !== 'NOT_FOUND' || !access) throw err;
+      // El curso salió del catálogo: solo quien tiene acceso ve su avance (sin revelar el temario a nadie más).
+      const ok = await access.has(userId, courseId, this.d.clock.now()).catch(() => false);
+      if (!ok) throw err;
+      return loadEnrolledOutline(this.d.outlines, courseId);
+    });
     const saved = new Map(
       (await this.d.reader.lessonProgress(userId, courseId)).map((p) => [p.lessonId, p]),
     );

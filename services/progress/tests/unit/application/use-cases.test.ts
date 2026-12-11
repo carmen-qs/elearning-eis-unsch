@@ -44,7 +44,13 @@ function setup() {
   });
   const heartbeat = new HeartbeatUseCase({ access, outlines, heartbeats, clock });
   const complete = new CompleteLessonUseCase({ access, outlines, heartbeats, clock });
-  const progress = new CourseProgressUseCase({ outlines, reader: store, heartbeats, clock });
+  const progress = new CourseProgressUseCase({
+    access,
+    outlines,
+    reader: store,
+    heartbeats,
+    clock,
+  });
   const flush = new FlushProgressUseCase({
     uow: store,
     heartbeats,
@@ -372,5 +378,51 @@ describe('PlaybackUseCase tras una transferencia (spec 017, US3, FR-020, FR-021)
     expect(['NO_ACCESS', 'NOT_FOUND']).toContain(await code(run(before, 'teacher')));
     expect((await run(NEW, 'teacher')).url).toBeTruthy();
     expect((await run(USER, 'student')).url).toBeTruthy();
+  });
+});
+
+describe('curso retirado o «Próximamente» (spec 017, US5, FR-026, FR-041)', () => {
+  it('quien lo compró sigue viendo, avanzando y completando un curso retirado', async () => {
+    const s = setup();
+    s.outlines.map.set(s.course.courseId, { ...s.course, status: 'draft' });
+    const lesson = s.course.lessons[0]!.id;
+    const play = await s.playback.execute({
+      userId: USER,
+      courseId: s.course.courseId,
+      lessonId: lesson,
+    });
+    expect(play.kind).toBe('file');
+    for (let i = 0; i < 3; i++) await s.beat(i, 600);
+    expect(await s.flush.execute()).toEqual({ flushed: 3, completions: 1 });
+    expect(await s.progress.execute(USER, s.course.courseId)).toMatchObject({
+      completedLessons: 3,
+      courseCompleted: true,
+    });
+  });
+
+  it('sin inscripción, un curso retirado o «Próximamente» no se reproduce ni revela su temario', async () => {
+    const s = setup();
+    const other = randomUUID();
+    for (const status of ['draft', 'coming_soon'] as const) {
+      s.outlines.map.set(s.course.courseId, { ...s.course, status });
+      expect(
+        await code(
+          s.playback.execute({
+            userId: other,
+            courseId: s.course.courseId,
+            lessonId: s.course.lessons[0]!.id,
+          }),
+        ),
+      ).toBe('NO_ACCESS');
+      expect(await code(s.progress.execute(other, s.course.courseId))).toBe('NOT_FOUND');
+    }
+  });
+
+  it('un curso en revisión o rechazado no se abre ni para quien tiene acceso', async () => {
+    const s = setup();
+    for (const status of ['in_review', 'rejected'] as const) {
+      s.outlines.map.set(s.course.courseId, { ...s.course, status });
+      expect(await code(s.beat(0, 10))).toBe('NOT_FOUND');
+    }
   });
 });

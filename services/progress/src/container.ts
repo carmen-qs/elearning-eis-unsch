@@ -124,7 +124,7 @@ export function buildContainer(config: Config, overrides: ContainerOverrides = {
     }),
     heartbeat: new HeartbeatUseCase({ access, outlines, heartbeats, clock }),
     complete: new CompleteLessonUseCase({ access, outlines, heartbeats, clock }),
-    course: new CourseProgressUseCase({ outlines, reader, heartbeats, clock }),
+    course: new CourseProgressUseCase({ access, outlines, reader, heartbeats, clock }),
     stats: new TeacherCourseStatsUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
     top: new TopCoursesUseCase({ stats: new PrismaStatsReader(db), outlines, clock }),
   };

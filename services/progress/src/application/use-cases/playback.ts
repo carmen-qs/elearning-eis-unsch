@@ -7,7 +7,7 @@ import type {
   ProgressReader,
   VideoSigner,
 } from '../ports/index.js';
-import { findLesson, loadOutline, requireAccess } from '../shared.js';
+import { findLesson, loadEnrolledOutline, loadOutline, requireAccess } from '../shared.js';
 
 /** Spec 015 (FR-012): 15 min; el reproductor renueva antes de que venza. */
 export const PLAYBACK_TTL_SECONDS = 900;
@@ -43,7 +43,7 @@ export class PlaybackUseCase {
     let draft = false;
     if (role === 'student') {
       await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
-      outline = await loadOutline(this.d.outlines, input.courseId);
+      outline = await loadEnrolledOutline(this.d.outlines, input.courseId);
     } else if (role === 'director') {
       // FR-030: la Dirección revisa cursos en revisión además de los publicados; borradores y rechazados no.
       outline = await loadOutline(this.d.outlines, input.courseId, { draft: true, fresh: true });
@@ -69,16 +69,17 @@ export class PlaybackUseCase {
       } else {
         // Otra docente: como alumna inscrita, y solo lo publicado.
         await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
-        outline = await loadOutline(this.d.outlines, input.courseId);
+        outline = await loadEnrolledOutline(this.d.outlines, input.courseId);
       }
     }
     let lesson = findLesson(outline, input.lessonId);
     if (!lesson.videoUid) {
       // La copia del temario puede ser de antes de que el video quedara listo: se relee (con tope) antes de avisar.
-      const fresh = await loadOutline(this.d.outlines, input.courseId, {
-        fresh: true,
-        ...(draft ? { draft: true } : {}),
-      }).catch(() => null);
+      const fresh = await (
+        draft
+          ? loadOutline(this.d.outlines, input.courseId, { fresh: true, draft: true })
+          : loadEnrolledOutline(this.d.outlines, input.courseId, { fresh: true })
+      ).catch(() => null);
       if (fresh) lesson = findLesson(fresh, input.lessonId);
     }
     if (!lesson.videoUid) {

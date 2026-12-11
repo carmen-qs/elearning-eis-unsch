@@ -134,10 +134,19 @@ describe('POST /playback/courses/{courseId}/lessons/{lessonId}', () => {
     expect(dir.headers['cache-control']).toBe('private, no-store');
     expect(h.outlines.reviewCalls).toBe(before + 1);
 
+    // sin acceso, el alumno nunca pide el temario no público
+    expect(
+      (
+        await request(h.app)
+          .post(url)
+          .set(as(await h.student()))
+      ).status,
+    ).toBe(403);
+    expect(h.outlines.reviewCalls).toBe(before + 1);
+    // spec 017 (FR-041): con acceso lo pide (por si el curso fue retirado), pero en revisión no se abre
     const student = await h.student();
     await enroll(student, course.courseId);
     expect((await request(h.app).post(url).set(as(student))).status).toBe(404);
-    expect(h.outlines.reviewCalls).toBe(before + 1); // el alumno nunca pide el temario no público
     const denied = [
       await request(h.app).post(url).set(as(owner)),
       await request(h.app)

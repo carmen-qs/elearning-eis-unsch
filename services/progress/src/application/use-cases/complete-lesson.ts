@@ -1,6 +1,6 @@
 import { DomainError } from '../../domain/errors.js';
 import type { AccessStore, Clock, HeartbeatStore, OutlineSource } from '../ports/index.js';
-import { findLesson, loadOutline, requireAccess, unavailable } from '../shared.js';
+import { findLesson, loadEnrolledOutline, requireAccess, unavailable } from '../shared.js';
 
 export interface CompleteLessonDeps {
   access: AccessStore;
@@ -19,7 +19,7 @@ export class CompleteLessonUseCase {
 
   async execute(input: { userId: string; courseId: string; lessonId: string }): Promise<void> {
     await requireAccess(this.d.access, this.d.clock, input.userId, input.courseId);
-    const outline = await loadOutline(this.d.outlines, input.courseId);
+    const outline = await loadEnrolledOutline(this.d.outlines, input.courseId);
     const lesson = findLesson(outline, input.lessonId);
     if (lesson.videoUid || lesson.videoPending) {
       throw new DomainError('LESSON_HAS_VIDEO', 'Esta clase tiene video: se completa al verla');
