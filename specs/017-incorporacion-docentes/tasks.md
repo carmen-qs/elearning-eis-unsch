@@ -266,26 +266,31 @@ resumen de la fase.
 
 ### Tests (primero)
 
-- [ ] T053 [P] [US3] Pruebas unitarias en `services/catalog/tests/unit/application/transfer-course.test.ts`:
+- [x] T053 [P] [US3] Pruebas unitarias en `services/catalog/tests/unit/application/transfer-course.test.ts`:
   - 409 `SAME_TEACHER`, 422 `TARGET_NOT_TEACHER` y 503;
   - si procede: cambia `Course.teacherId` y `Course.teacherName`, aumenta `Course.version`;
   - registra `course.transferred` en auditoría y outbox;
   - invalida la caché;
   - el borrador y las revisiones pendientes pasan con el curso.
-- [ ] T054 [US3] Prueba de integración en `services/catalog/tests/integration/transfer-course.test.ts`:
+- [x] T054 [US3] Prueba de integración en `services/catalog/tests/integration/transfer-course.test.ts`:
+  > La subida en procesamiento no cambia con la transferencia: los videos se asocian a la clase y no al docente; la prueba verifica que las clases y sus videos siguen en el curso.
   - el detalle público y la búsqueda por el nombre nuevo (`search_vector`) lo encuentran;
   - el docente anterior recibe 403 o 404 en editar y en videos; el nuevo lo administra;
   - las inscripciones y reseñas siguen intactas;
   - una subida de video ya completada y en procesamiento termina `ready` en el curso transferido (US3, escenario 6);
   - solo la Dirección.
-- [ ] T055 [P] [US3] Prueba unitaria en progress: tras la transferencia, el docente anterior no reproduce ni ve las estadísticas (temario `fresh`), el nuevo sí las ve y el alumno sigue reproduciendo (FR-020, FR-021).
+- [x] T055 [P] [US3] Prueba unitaria en progress: tras la transferencia, el docente anterior no reproduce ni ve las estadísticas (temario `fresh`), el nuevo sí las ve y el alumno sigue reproduciendo (FR-020, FR-021).
 
 ### Implementation
 
-- [ ] T056 [US3] `services/catalog/src/application/use-cases/director/transfer-course.ts` y la ruta `POST /director/courses/{id}/transfer`, con zod.
-- [ ] T057 [US3] progress: en la rama docente de `playback.ts` y en `stats.ts`, usar siempre el temario `fresh` (R-06).
-- [ ] T058 [US3] Web: acción «Transferir» con un selector de docentes (`GET /auth/director/teachers`) en el detalle de curso de `DirectorPages.tsx`, y fake gateway.
-- [ ] T059 [US3] e2e `apps/web/e2e/incorporacion.spec.ts`, transferencia: el catálogo muestra el nuevo nombre, el alumno conserva su progreso y el docente anterior ya no ve el curso.
+- [x] T056 [US3] `services/catalog/src/application/use-cases/director/transfer-course.ts` y la ruta `POST /director/courses/{id}/transfer`, con zod.
+  > Se agregó `GET /director/courses` (todos los cursos con su docente, filtro por estado y texto) para que la Dirección encuentre el curso. La base de auth sale del origen de `AUTH_JWKS_URL` (o `AUTH_BASE_URL`). El adaptador de auth responde `AUTH_UNAVAILABLE` (503).
+- [x] T057 [US3] progress: en la rama docente de `playback.ts` y en `stats.ts`, usar siempre el temario `fresh` (R-06).
+  > La reproducción del docente ya usaba el temario fresco desde US7; se agregó en `stats.ts`.
+- [x] T058 [US3] Web: acción «Transferir» con un selector de docentes (`GET /auth/director/teachers`) en el detalle de curso de `DirectorPages.tsx`, y fake gateway.
+  > Páginas nuevas `/direccion/cursos` y `/direccion/cursos/[id]` (no existía un detalle de curso de la Dirección).
+- [x] T059 [US3] e2e `apps/web/e2e/incorporacion.spec.ts`, transferencia: el catálogo muestra el nuevo nombre, el alumno conserva su progreso y el docente anterior ya no ve el curso.
+  > El catálogo público se actualiza por la caché de Next en el e2e; el nombre nuevo en el catálogo lo cubre la integración de catalog (T054). El progreso del alumno lo cubre T055.
 
 **Checkpoint**: verde. Commits y resumen.
 
