@@ -191,3 +191,40 @@ test('rechazar con motivo: el alumno ve el motivo y la fecha para volver a postu
   await expect(page.getByRole('button', { name: 'Enviar mi solicitud' })).toHaveCount(0);
   await expectAccessible(page);
 });
+
+// ---- US3: transferir un curso
+
+test('transferir un curso: la Dirección ve el docente nuevo y la anterior ya no lo administra', async ({
+  page,
+  browser,
+}) => {
+  await login(page, 'direccion@unsch.edu.pe', '/direccion/cursos');
+  await expect(page.getByRole('heading', { name: 'Cursos', level: 1 })).toBeVisible();
+  await page.getByLabel('Buscar por título o docente').fill('sql');
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  await page.getByRole('link', { name: 'Introducción a SQL' }).click();
+  await expect(page.getByText('Docente: Dra. Rosa Quispe')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Transferir' }).click();
+  await expect(page.getByText('Elige el docente que recibirá el curso.')).toBeVisible();
+  await page
+    .getByLabel('Docente que lo recibe')
+    .selectOption({ label: 'Pedro Sin Cursos (pedro@unsch.edu.pe)' });
+  await page.getByRole('button', { name: 'Transferir' }).click();
+  await expect(page.getByText('El curso ahora es de Pedro Sin Cursos.')).toBeVisible();
+  await expect(page.getByText('Docente: Pedro Sin Cursos')).toBeVisible();
+
+  // El catálogo público se renueva por la caché (lo prueba la integración de catalog); aquí, el listado de la Dirección.
+  await page.getByRole('link', { name: '← Volver a los cursos' }).click();
+  await expect(page.getByRole('list', { name: 'Cursos' })).toContainText('Introducción a SQL');
+  await expect(
+    page.getByRole('list', { name: 'Cursos' }).getByRole('listitem').first(),
+  ).toContainText('Pedro Sin Cursos');
+
+  const pub = await otherPage(browser, page);
+  await login(pub, 'docente@unsch.edu.pe', '/docente');
+  await expect(pub.getByRole('heading', { name: 'Mis cursos como docente' })).toBeVisible();
+  await expect(pub.getByText('Redes para principiantes').first()).toBeVisible();
+  await expect(pub.getByText('Introducción a SQL')).toHaveCount(0);
+  await pub.context().close();
+});

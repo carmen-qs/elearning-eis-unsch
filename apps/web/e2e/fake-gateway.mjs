@@ -314,6 +314,7 @@ const server = createServer(async (req, res) => {
       if (!KEEP_USERS.has(email)) state.users.delete(email);
     state.admin = initialAdmin();
     state.users.get('ana@unsch.edu.pe').role = 'student';
+    for (const c of COURSES) c.teacher = { id: TEACHER_ID, name: 'Dra. Rosa Quispe' };
     CATS.length = 3;
     return json(res, 200, { ok: true });
   }
@@ -386,8 +387,50 @@ const server = createServer(async (req, res) => {
       hasPendingChange: c.hasPendingChange,
       updatedAt: c.updatedAt,
     });
+    // Spec 017 (US3): cada curso es de su docente (por defecto, la docente de prueba).
+    const ownerOf = (c) => c.teacher ?? { id: TEACHER_ID, name: 'Dra. Rosa Quispe' };
+    const meId = () => {
+      const sid = (req.headers.authorization ?? '').replace('Bearer tok-', '');
+      const email = state.userSessions.find((x) => x.id === sid)?.email;
+      return email ? state.users.get(email)?.id : undefined;
+    };
     if (path === '/api/catalog/teacher/courses' && req.method === 'GET')
-      return json(res, 200, { items: a.managed.map(summary) });
+      return json(res, 200, {
+        items: a.managed.filter((c) => ownerOf(c).id === meId()).map(summary),
+      });
+    if (path === '/api/catalog/director/courses' && req.method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const st = url.searchParams.get('status');
+      return json(res, 200, {
+        items: a.managed
+          .filter((c) => !st || c.status === st)
+          .filter(
+            (c) =>
+              !q || c.title.toLowerCase().includes(q) || ownerOf(c).name.toLowerCase().includes(q),
+          )
+          .map((c) => ({ ...summary(c), teacher: ownerOf(c) })),
+        nextCursor: null,
+      });
+    }
+    const tm = /^\/api\/catalog\/director\/courses\/([^/]+)\/transfer$/.exec(path);
+    if (tm && req.method === 'POST') {
+      const c = a.managed.find((x) => x.id === tm[1]);
+      if (!c) return err(res, 404, 'NOT_FOUND', 'El curso no existe');
+      if (ownerOf(c).id === body.teacherId)
+        return err(res, 409, 'SAME_TEACHER', 'El curso ya pertenece a ese docente');
+      const target = [
+        ...[...state.users.values()]
+          .filter((u) => u.role === 'teacher')
+          .map((u) => ({ id: u.id, name: u.name })),
+        ...a.extraTeachers.map((t) => ({ id: t.id, name: t.name })),
+      ].find((t) => t.id === body.teacherId);
+      if (!target) return err(res, 422, 'TARGET_NOT_TEACHER', 'La cuenta de destino no es docente');
+      c.teacher = target;
+      c.version += 1;
+      const pub = COURSES.find((x) => x.slug === c.slug);
+      if (pub) pub.teacher = { ...target };
+      return json(res, 200, { ...c, teacher: target, lessonsWithoutVideo: withoutVideo(c) });
+    }
     if (path === '/api/catalog/teacher/courses' && req.method === 'POST') {
       const id = `bbbbbbbb-bbbb-4bbb-8bbb-${String(a.managed.length).padStart(12, '0')}`;
       const c = {
@@ -639,7 +682,7 @@ const server = createServer(async (req, res) => {
     if (m)
       return json(res, 200, {
         ...find(m[1]),
-        teacher: { name: 'Dra. Rosa Quispe' },
+        teacher: ownerOf(find(m[1])),
         lessonsWithoutVideo: withoutVideo(find(m[1])),
       });
     m = /^\/api\/catalog\/director\/submissions\/([^/]+)\/(approve|reject)$/.exec(path);

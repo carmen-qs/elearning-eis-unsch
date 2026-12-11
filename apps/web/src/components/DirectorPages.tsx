@@ -65,6 +65,7 @@ function Failure({ m, retry }: { m: string; retry: () => void }) {
 const SUBNAV = [
   ['/direccion', 'Métricas'],
   ['/direccion/revision', 'Revisión de cursos'],
+  ['/direccion/cursos', 'Cursos'],
   ['/direccion/docentes', 'Docentes'],
   ['/direccion/categorias', 'Categorías'],
   ['/direccion/cupones', 'Cupones'],
