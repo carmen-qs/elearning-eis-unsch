@@ -445,6 +445,33 @@ export class FakeStore implements UnitOfWork, CourseReader {
     return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
   }
 
+  async listManaged(o: { status?: CourseStatus; q?: string; cursor?: string; limit: number }) {
+    const norm = (x: string) =>
+      x
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const all = [...this.courses.values()]
+      .filter((c) => !o.status || c.status === o.status)
+      .filter((c) => !o.q || norm(`${c.title} ${c.teacherName}`).includes(norm(o.q)))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.id.localeCompare(a.id));
+    const start = o.cursor ? Number(o.cursor) : 0;
+    const items = all.slice(start, start + o.limit).map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      status: c.status,
+      version: c.version,
+      rejectionReason: c.rejectionReason,
+      hasPendingChange: this.submissions.some(
+        (s) => s.courseId === c.id && s.status === 'pending' && s.kind === 'change',
+      ),
+      updatedAt: c.updatedAt.toISOString(),
+      teacher: { id: c.teacherId, name: c.teacherName },
+    }));
+    return { items, nextCursor: start + o.limit < all.length ? String(start + o.limit) : null };
+  }
+
   async listSubmissions(o: {
     status: Submission['status'];
     cursor?: string;

@@ -79,7 +79,7 @@ const UNKNOWN = randomUUID();
 describe('openapi.yaml', () => {
   it('es OpenAPI 3.1, cada operación tiene operationId único y respuestas', () => {
     expect(doc.openapi).toMatch(/^3\.1/);
-    expect(operations).toHaveLength(37);
+    expect(operations).toHaveLength(38);
     const ids = operations.map((o) => o.op.operationId);
     expect(new Set(ids).size).toBe(operations.length);
     for (const { op, method, path } of operations) {
@@ -119,7 +119,7 @@ describe('openapi.yaml', () => {
       [...documented].filter((d) => !registered.has(d)).sort(),
       'rutas documentadas que no existen',
     ).toEqual([]);
-    expect(registered.size).toBe(37);
+    expect(registered.size).toBe(38);
   });
 });
 
@@ -505,6 +505,21 @@ describe('las respuestas reales cumplen openapi.yaml: docente y Dirección', () 
       await request(h.app).get(`/director/courses/${UNKNOWN}`).set(as(d)).expect(404),
       'get',
       '/director/courses/{courseId}',
+    );
+    conforms(
+      await request(h.app).get('/director/courses?q=sql').set(as(d)).expect(200),
+      'get',
+      '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/courses?status=otro').set(as(d)).expect(400),
+      'get',
+      '/director/courses',
+    );
+    conforms(
+      await request(h.app).get('/director/courses').set(as(t)).expect(403),
+      'get',
+      '/director/courses',
     );
     // Spec 017 (US3): transferencia
     const tr = '/director/courses/{courseId}/transfer';

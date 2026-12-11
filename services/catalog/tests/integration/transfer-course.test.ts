@@ -76,6 +76,14 @@ describe('POST /director/courses/{id}/transfer', () => {
       async () =>
         (await request(h.app).get(`/courses/${c.slug}`)).body?.teacher?.name === 'Luis Huamán',
     );
+    const listed = await request(h.app)
+      .get('/director/courses?q=huam')
+      .set(as(director))
+      .expect(200);
+    expect(listed.body.items[0]).toMatchObject({
+      id: c.id,
+      teacher: { id: after.sub, name: 'Luis Huamán' },
+    });
     const found = await request(h.app).get('/courses?q=huaman').expect(200);
     expect(found.body.items.map((i: { id: string }) => i.id)).toContain(c.id);
 

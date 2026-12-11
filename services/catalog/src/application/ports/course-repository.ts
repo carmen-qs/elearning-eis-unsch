@@ -196,6 +196,13 @@ export interface CourseReader {
     teacherId: string,
     opts: { status?: CourseStatus; cursor?: string; limit: number },
   ): Promise<Page<ManagedCourseSummaryDto>>;
+  /** Spec 017: todos los cursos para la Dirección; `q` busca en el título y el nombre del docente. */
+  listManaged(opts: {
+    status?: CourseStatus;
+    q?: string;
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<ManagedCourseSummaryDto>>;
   listSubmissions(opts: {
     status: Submission['status'];
     cursor?: string;

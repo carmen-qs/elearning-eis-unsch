@@ -7,3 +7,4 @@ export { setReviewVisibility } from './set-review-visibility.js';
 export { createCategory, updateCategory } from './manage-category.js';
 export { getSubmissionDiff } from './get-submission-diff.js';
 export { transferCourse } from './transfer-course.js';
+export { listCoursesAsDirector } from './list-courses.js';

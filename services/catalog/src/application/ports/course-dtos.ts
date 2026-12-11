@@ -61,6 +61,8 @@ export interface ManagedCourseSummaryDto {
   rejectionReason: string | null;
   hasPendingChange: boolean;
   updatedAt: string;
+  /** Spec 017: solo en el listado de la Dirección. */
+  teacher?: { id: string; name: string };
 }
 
 export interface ManagedCourseDto extends ManagedCourseSummaryDto {

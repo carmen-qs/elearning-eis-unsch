@@ -37,3 +37,17 @@ export const categoryBody = z
 
 /** Spec 017 (US3): docente de destino de una transferencia. */
 export const transferBody = z.object({ teacherId: z.uuid('Elige un docente válido') }).strict();
+
+/** Spec 017: listado de cursos de la Dirección. */
+export const directorCoursesQuery = z
+  .object({
+    status: z.enum(['draft', 'in_review', 'published', 'rejected', 'coming_soon']).optional(),
+    q: z.string().trim().max(120, 'La búsqueda es demasiado larga').optional(),
+    cursor: z
+      .string()
+      .max(200)
+      .refine(isValidCursor, 'El cursor de paginación no es válido')
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();

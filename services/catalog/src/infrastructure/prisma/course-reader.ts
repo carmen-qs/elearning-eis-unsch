@@ -117,9 +117,34 @@ export class PrismaCourseReader implements CourseReader {
     teacherId: string,
     opts: { status?: CourseStatus; cursor?: string; limit: number },
   ): Promise<Page<ManagedCourseSummaryDto>> {
+    const page = await this.listWhere({ teacherId }, opts, false);
+    return page;
+  }
+
+  async listManaged(opts: {
+    status?: CourseStatus;
+    q?: string;
+    cursor?: string;
+    limit: number;
+  }): Promise<Page<ManagedCourseSummaryDto>> {
+    const where: Prisma.CourseWhereInput = opts.q
+      ? {
+          OR: [
+            { title: { contains: opts.q, mode: 'insensitive' } },
+            { teacherName: { contains: opts.q, mode: 'insensitive' } },
+          ],
+        }
+      : {};
+    return this.listWhere(where, opts, true);
+  }
+
+  private async listWhere(
+    base: Prisma.CourseWhereInput,
+    opts: { status?: CourseStatus; cursor?: string; limit: number },
+    withTeacher: boolean,
+  ): Promise<Page<ManagedCourseSummaryDto>> {
     const where: Prisma.CourseWhereInput = {
-      teacherId,
-      ...(opts.status ? { status: opts.status } : {}),
+      AND: [base, opts.status ? { status: opts.status } : {}],
     };
     if (opts.cursor) {
       const k = decodeCursor(opts.cursor);
@@ -138,6 +163,8 @@ export class PrismaCourseReader implements CourseReader {
         version: true,
         rejectionReason: true,
         updatedAt: true,
+        teacherId: true,
+        teacherName: true,
         submissions: { where: { status: 'pending', kind: 'change' }, select: { id: true } },
       },
     });
@@ -153,6 +180,7 @@ export class PrismaCourseReader implements CourseReader {
         rejectionReason: c.rejectionReason,
         hasPendingChange: c.submissions.length > 0,
         updatedAt: c.updatedAt.toISOString(),
+        ...(withTeacher ? { teacher: { id: c.teacherId, name: c.teacherName } } : {}),
       })),
       nextCursor:
         rows.length > opts.limit && last

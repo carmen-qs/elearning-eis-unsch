@@ -11,6 +11,7 @@ import {
   listSubmissions,
   rejectSubmission,
   transferCourse,
+  listCoursesAsDirector,
   updateCategory,
   type DirectorDeps,
 } from '../../application/use-cases/director/index.js';
@@ -25,6 +26,7 @@ import {
   rejectBody,
   submissionIdParams,
   transferBody,
+  directorCoursesQuery,
 } from '../schemas/director.js';
 
 const directorOf = (res: { locals: Record<string, unknown> }) =>
@@ -54,6 +56,24 @@ export function directorRoutes(
       res.json(
         await listSubmissions(deps, {
           status: q.status,
+          ...(q.cursor ? { cursor: q.cursor } : {}),
+          limit: q.limit,
+        }),
+      );
+    },
+  );
+
+  // Spec 017: cualquier curso, para transferirlo o cambiar su estado.
+  r.get(
+    '/director/courses',
+    ...director,
+    validate({ query: directorCoursesQuery }),
+    async (_req, res) => {
+      const q = validated(res, 'query', directorCoursesQuery);
+      res.json(
+        await listCoursesAsDirector(deps, {
+          ...(q.status ? { status: q.status } : {}),
+          ...(q.q ? { q: q.q } : {}),
           ...(q.cursor ? { cursor: q.cursor } : {}),
           limit: q.limit,
         }),
