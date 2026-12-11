@@ -228,3 +228,43 @@ test('transferir un curso: la Dirección ve el docente nuevo y la anterior ya no
   await expect(pub.getByText('Introducción a SQL')).toHaveCount(0);
   await pub.context().close();
 });
+
+// ---- US4: historial
+
+test('el historial muestra quién invitó y quitó el rol, y las transferencias de cursos', async ({
+  page,
+}) => {
+  await login(page, 'direccion@unsch.edu.pe', '/direccion/cursos');
+  await page.getByRole('link', { name: 'Redes para principiantes' }).click();
+  await page.getByLabel('Docente que lo recibe').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Transferir' }).click();
+  await expect(page.getByText(/El curso ahora es de/)).toBeVisible();
+  await page.goto('/direccion/docentes');
+  await page.getByRole('tab', { name: 'Invitaciones' }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Luis Huamán');
+  await page.getByLabel('Correo', { exact: true }).fill('luis@unsch.edu.pe');
+  await page.getByRole('button', { name: 'Enviar invitación' }).click();
+  await expect(page.getByText('Invitación enviada a luis@unsch.edu.pe.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Docentes' }).click();
+  await page.getByRole('button', { name: 'Quitar el rol a Pedro Sin Cursos' }).click();
+  await page.getByRole('button', { name: 'Sí, quitar el rol' }).click();
+  await expect(page.getByText('Pedro Sin Cursos ya no es docente.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Historial' }).click();
+  const people = page.getByRole('list', { name: 'Historial de docentes' });
+  await expect(people.getByRole('listitem')).toHaveCount(2);
+  await expect(people.getByRole('listitem').first()).toContainText('Rol Docente quitado');
+  await expect(people.getByRole('listitem').first()).toContainText('por Dirección EIS');
+  await expect(people.getByRole('listitem').first()).toContainText('a Pedro Sin Cursos');
+  await expect(people).toContainText('a luis@unsch.edu.pe');
+  await page.getByLabel('Tipo').selectOption({ label: 'Invitación enviada' });
+  await expect(people.getByRole('listitem')).toHaveCount(1);
+  await expectAccessible(page);
+
+  await page.goto('/direccion/docentes');
+  await page.getByRole('tab', { name: 'Historial' }).click();
+  await page.getByRole('button', { name: 'Cursos' }).click();
+  await expect(page.getByRole('list', { name: 'Historial de cursos' })).toContainText(
+    'Curso transferido · Redes para principiantes',
+  );
+});

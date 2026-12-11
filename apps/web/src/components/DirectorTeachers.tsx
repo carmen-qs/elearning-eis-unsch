@@ -6,7 +6,16 @@ import { useAuth } from '@/lib/auth-context';
 import { formatDateTime } from '@/lib/format';
 import { DirectorNav } from './DirectorPages';
 import type { TeacherApplication } from './TeachApply';
-import { Alert, Badge, Button, Field, PageTitle, secondaryButtonClass, type BadgeTone } from './ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Field,
+  PageTitle,
+  secondaryButtonClass,
+  selectClass,
+  type BadgeTone,
+} from './ui';
 
 interface Invitation {
   id: string;
@@ -45,6 +54,166 @@ const COURSE_STATUS: Record<string, string> = {
 };
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Inténtalo de nuevo.';
+
+interface OnboardingEvent {
+  id: string;
+  type: string;
+  actor: { id: string; name: string } | null;
+  target: { id: string; name: string; email: string } | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+interface AuditItem {
+  id: string;
+  action: string;
+  actorId: string;
+  courseId: string | null;
+  courseTitle: string | null;
+  before: unknown;
+  after: unknown;
+  createdAt: string;
+}
+const EVENT_LABEL: Record<string, string> = {
+  'teacher_application.submitted': 'Postulación enviada',
+  'teacher_application.approved': 'Postulación aprobada',
+  'teacher_application.rejected': 'Postulación rechazada',
+  'teacher_invitation.created': 'Invitación enviada',
+  'teacher_invitation.resent': 'Invitación reenviada',
+  'teacher_invitation.revoked': 'Invitación revocada',
+  'teacher_invitation.accepted': 'Invitación aceptada',
+  'teacher_invitation.expired': 'Invitación vencida',
+  'teacher_role.removed': 'Rol Docente quitado',
+};
+const AUDIT_LABEL: Record<string, string> = {
+  'course.approved': 'Curso publicado',
+  'course.rejected': 'Curso rechazado',
+  'course.change_approved': 'Cambios aprobados',
+  'course.change_rejected': 'Cambios rechazados',
+  'course.transferred': 'Curso transferido',
+  'course.status_changed': 'Estado cambiado',
+  'course.retired': 'Curso retirado',
+};
+
+/** Spec 017 (US4, FR-023): historial de incorporación (auth) y de cursos (catalog). */
+function History() {
+  const { authedApi } = useAuth();
+  const [view, setView] = useState<'people' | 'courses'>('people');
+  const [type, setType] = useState('');
+  const [events, setEvents] = useState<OnboardingEvent[] | null>(null);
+  const [audit, setAudit] = useState<AuditItem[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    setError('');
+    if (view === 'people') {
+      setEvents(null);
+      authedApi<{ items: OnboardingEvent[] }>(
+        `/api/auth/director/onboarding-events?limit=50${type ? `&type=${encodeURIComponent(type)}` : ''}`,
+      )
+        .then((r) => setEvents(r.items))
+        .catch((e: unknown) => setError(message(e)));
+    } else {
+      setAudit(null);
+      authedApi<{ items: AuditItem[] }>(
+        `/api/catalog/director/audit?limit=50${type ? `&action=${encodeURIComponent(type)}` : ''}`,
+      )
+        .then((r) => setAudit(r.items))
+        .catch((e: unknown) => setError(message(e)));
+    }
+  }, [authedApi, view, type]);
+  const labels = view === 'people' ? EVENT_LABEL : AUDIT_LABEL;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-4">
+        <fieldset className="flex gap-2">
+          <legend className="sr-only">Historial de</legend>
+          {(
+            [
+              ['people', 'Docentes'],
+              ['courses', 'Cursos'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              className={`inline-flex min-h-11 items-center rounded-btn border px-4 font-medium ${view === id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface'}`}
+              onClick={() => {
+                setView(id);
+                setType('');
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </fieldset>
+        <div className="space-y-1">
+          <label htmlFor="history-type" className="block font-medium">
+            Tipo
+          </label>
+          <select
+            id="history-type"
+            className={selectClass}
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">Todos</option>
+            {Object.entries(labels).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {error ? <Alert kind="error">{error}</Alert> : null}
+      {view === 'people' ? (
+        events === null ? (
+          error ? null : (
+            <p role="status">Cargando el historial…</p>
+          )
+        ) : events.length === 0 ? (
+          <p>No hay eventos.</p>
+        ) : (
+          <ul className="space-y-2" aria-label="Historial de docentes">
+            {events.map((e) => (
+              <li key={e.id} className="rounded-card border border-line bg-surface p-3">
+                <p className="font-semibold">{EVENT_LABEL[e.type] ?? e.type}</p>
+                <p className="text-sm text-muted">
+                  {formatDateTime(e.createdAt)}
+                  {e.actor ? ` · por ${e.actor.name}` : ''}
+                  {e.target
+                    ? ` · a ${e.target.name} (${e.target.email})`
+                    : typeof e.metadata['email'] === 'string'
+                      ? ` · a ${String(e.metadata['email'])}`
+                      : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : audit === null ? (
+        error ? null : (
+          <p role="status">Cargando el historial…</p>
+        )
+      ) : audit.length === 0 ? (
+        <p>No hay eventos.</p>
+      ) : (
+        <ul className="space-y-2" aria-label="Historial de cursos">
+          {audit.map((a) => (
+            <li key={a.id} className="rounded-card border border-line bg-surface p-3">
+              <p className="font-semibold">
+                {AUDIT_LABEL[a.action] ?? a.action}
+                {a.courseTitle ? ` · ${a.courseTitle}` : ''}
+              </p>
+              <p className="text-sm text-muted">{formatDateTime(a.createdAt)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 type ApplicationWithUser = TeacherApplication & {
   user: { id: string; name: string; email: string };
@@ -465,17 +634,20 @@ function Teachers() {
 
 /** Spec 017 (US1, US2): solicitudes, invitaciones y docentes de la Dirección. */
 export function DirectorTeachers() {
-  const [tab, setTab] = useState<'applications' | 'invitations' | 'teachers'>('applications');
+  const [tab, setTab] = useState<'applications' | 'invitations' | 'teachers' | 'history'>(
+    'applications',
+  );
   const tabs = [
     ['applications', 'Solicitudes'],
     ['invitations', 'Invitaciones'],
     ['teachers', 'Docentes'],
+    ['history', 'Historial'],
   ] as const;
   return (
     <div>
       <DirectorNav current="/direccion/docentes" />
       <PageTitle>Docentes</PageTitle>
-      <div role="tablist" aria-label="Secciones de docentes" className="mt-4 flex gap-2">
+      <div role="tablist" aria-label="Secciones de docentes" className="mt-4 flex flex-wrap gap-2">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -496,8 +668,10 @@ export function DirectorTeachers() {
           <Applications />
         ) : tab === 'invitations' ? (
           <Invitations />
-        ) : (
+        ) : tab === 'teachers' ? (
           <Teachers />
+        ) : (
+          <History />
         )}
       </div>
     </div>

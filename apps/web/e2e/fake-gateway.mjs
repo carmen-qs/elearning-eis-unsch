@@ -214,6 +214,9 @@ const initialAdmin = () => ({
   invitations: [],
   // Spec 017 (US1): postulaciones { ...TeacherApplication, userEmail }
   applications: [],
+  // Spec 017 (US4): historial de incorporación y auditoría de cursos
+  events: [],
+  audit: [],
   extraTeachers: [
     {
       id: '66666666-6666-4666-8666-666666666666',
@@ -425,6 +428,16 @@ const server = createServer(async (req, res) => {
         ...a.extraTeachers.map((t) => ({ id: t.id, name: t.name })),
       ].find((t) => t.id === body.teacherId);
       if (!target) return err(res, 422, 'TARGET_NOT_TEACHER', 'La cuenta de destino no es docente');
+      a.audit.unshift({
+        id: String(a.audit.length + 1),
+        action: 'course.transferred',
+        actorId: DIRECTOR_ID,
+        courseId: c.id,
+        courseTitle: c.title,
+        before: { teacherId: ownerOf(c).id, teacherName: ownerOf(c).name },
+        after: { teacherId: target.id, teacherName: target.name },
+        createdAt: new Date().toISOString(),
+      });
       c.teacher = target;
       c.version += 1;
       const pub = COURSES.find((x) => x.slug === c.slug);
@@ -739,6 +752,31 @@ const server = createServer(async (req, res) => {
       const expired = i.status === 'pending' && new Date(i.expiresAt) <= new Date();
       return { ...rest, status: expired ? 'expired' : i.status };
     };
+    // Spec 017 (US4): historial
+    const DIRECTOR = { id: DIRECTOR_ID, name: 'Dirección EIS' };
+    const logEvent = (type, target, metadata = {}) =>
+      a.events.unshift({
+        id: `ev-${a.events.length + 1}`,
+        type,
+        actor: DIRECTOR,
+        target,
+        metadata,
+        createdAt: new Date().toISOString(),
+      });
+    if (path === '/api/auth/director/onboarding-events') {
+      const t = url.searchParams.get('type');
+      return json(res, 200, {
+        items: a.events.filter((e) => !t || e.type === t),
+        nextCursor: null,
+      });
+    }
+    if (path === '/api/catalog/director/audit') {
+      const act = url.searchParams.get('action');
+      return json(res, 200, {
+        items: a.audit.filter((e) => !act || e.action === act),
+        nextCursor: null,
+      });
+    }
     // Spec 017 (US1): solicitudes pendientes y decisión
     const appView = ({ userEmail, ...x }) => {
       const u = state.users.get(userEmail);
@@ -771,6 +809,14 @@ const server = createServer(async (req, res) => {
         state.users.get(app.userEmail).role = 'teacher';
       }
       app.decidedAt = new Date().toISOString();
+      {
+        const u = state.users.get(app.userEmail);
+        logEvent(`teacher_application.${am[2] === 'reject' ? 'rejected' : 'approved'}`, {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+        });
+      }
       const { userEmail: _e, ...out } = app;
       return json(res, 200, out);
     }
@@ -810,6 +856,7 @@ const server = createServer(async (req, res) => {
         createdAt: now.toISOString(),
       };
       a.invitations.push(inv);
+      logEvent('teacher_invitation.created', null, { email });
       return json(res, 201, invView(inv));
     }
     if (path === '/api/auth/director/teacher-invitations')
@@ -877,6 +924,7 @@ const server = createServer(async (req, res) => {
           );
       }
       a.extraTeachers = a.extraTeachers.filter((x) => x.id !== t.id);
+      logEvent('teacher_role.removed', { id: t.id, name: t.name, email: t.email });
       const u = [...state.users.values()].find((x) => x.id === t.id);
       if (u) u.role = 'student';
       return json(res, 200, {
