@@ -18,6 +18,7 @@ otro proyecto y el CLI se niega a usarlo.
 | `precios-us-east-1.json`             | Precios usados por `elearning.sh costo`, con su fecha de consulta                       |
 | `scripts/elearning.sh`               | CLI de operación (crear, apagar, encender, costo, humo…)                                |
 | `docker/`, `nginx/`                  | Imágenes propias del despliegue (gateway, PgBouncer, migraciones)                       |
+| `load/`                              | Prueba de carga con k6                                                                  |
 
 ## Herramientas (WSL, sin Docker Desktop)
 
