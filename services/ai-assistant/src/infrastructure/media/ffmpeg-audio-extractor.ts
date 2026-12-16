@@ -8,6 +8,8 @@ import type { AudioExtractor, AudioPart } from '../../application/ports/index.js
 /** Tope de Groq por archivo. */
 export const MAX_PART_BYTES = 25 * 1024 * 1024;
 
+const INTERRUPTED = 'Se cortó la descarga del video';
+
 const PASS_HEADERS = [
   'content-type',
   'content-length',
@@ -20,9 +22,13 @@ const PASS_HEADERS = [
 /**
  * Puente HTTP en 127.0.0.1 hacia la URL firmada: el ffmpeg estático se cae (SIGSEGV) al resolver nombres de host,
  * así que Node hace DNS, TLS y las peticiones por rangos, y ffmpeg solo habla con la dirección local. La URL firmada
- * nunca llega a los argumentos del proceso.
+ * nunca llega a los argumentos del proceso. `interrupted()` indica si el almacenamiento cortó una descarga: ffmpeg
+ * puede terminar con código 0 y solo una parte del audio.
  */
-async function startBridge(sourceUrl: string): Promise<{ url: string; close(): Promise<void> }> {
+async function startBridge(
+  sourceUrl: string,
+): Promise<{ url: string; interrupted(): boolean; close(): Promise<void> }> {
+  let interrupted = false;
   const server: Server = createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405).end();
@@ -43,7 +49,14 @@ async function startBridge(sourceUrl: string): Promise<{ url: string; close(): P
         }
         res.writeHead(up.status, headers);
         if (!up.body || req.method === 'HEAD') return void res.end();
-        Readable.fromWeb(up.body as import('node:stream/web').ReadableStream).pipe(res);
+        const body = Readable.fromWeb(up.body as import('node:stream/web').ReadableStream);
+        // Sin este manejador, un corte de la conexión es un error no capturado y termina el proceso entero.
+        body.on('error', () => {
+          // ffmpeg cierra por su cuenta al saltar a otro rango o al terminar: eso no es un corte.
+          if (!ac.signal.aborted) interrupted = true;
+          res.destroy();
+        });
+        body.pipe(res);
       },
       () => {
         if (!res.headersSent) res.writeHead(502);
@@ -55,6 +68,7 @@ async function startBridge(sourceUrl: string): Promise<{ url: string; close(): P
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}/video`,
+    interrupted: () => interrupted,
     close: () =>
       new Promise<void>((r) => {
         server.closeAllConnections();
@@ -105,7 +119,10 @@ export class FfmpegAudioExtractor implements AudioExtractor {
           '-f',
           'ogg',
           'pipe:1',
-        ]);
+        ]).catch((err: unknown) => {
+          throw bridge.interrupted() ? new Error(INTERRUPTED) : err;
+        });
+        if (bridge.interrupted()) throw new Error(INTERRUPTED);
         if (bytes.length > MAX_PART_BYTES) throw new Error('La parte de audio supera 25 MB');
         yield { index, offsetSeconds: offset, durationSeconds, bytes, mime: 'audio/ogg' };
       }
