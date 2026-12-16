@@ -49,6 +49,9 @@ etiqueta_imagen() { # etiqueta vigente en SSM; «pendiente» si el entorno aún 
 }
 
 tf_vars() { # tf_vars <json>
+  # La llave pública de firma de video (spec 015) la lee Terraform desde SSM: sin ella, plan y apply fallan.
+  llave_video_existe ||
+    morir "$SALIDA_ESTADO" "Falta la llave de firma de video en SSM. Ejecuta primero: elearning.sh llave-video (sin costo)"
   TF_ARGS=(-input=false
     "-var=cuenta_aws_permitida=$CUENTA_AWS"
     "-var=encendido=$(campo_config "$1" encendido)"

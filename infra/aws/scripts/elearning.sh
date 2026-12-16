@@ -25,6 +25,7 @@ Sin costo:
   costo [normal|carga]       estimación por día (Spot y on-demand), apagado y ejemplo de 8 días
   plan                       terraform plan con la configuración vigente (no cambia nada)
   estado                     encendido/apagado, nivel, capacidad, tareas, RDS y costo diario actual
+  llave-video [--rotar]      llave de firma de video en SSM (privada SecureString; solo prefijo y longitud)
 
 Con costo (piden confirmación, o --aprobado):
   bootstrap                  bucket S3 del estado (una vez; céntimos al mes)
@@ -110,6 +111,9 @@ orden_estado() {
       --query 'services[].[serviceName, desiredCount, runningCount]' --output text |
       awk '{printf "  %-22s deseadas=%s en marcha=%s\n", $1, $2, $3}'
   fi
+  local gb
+  gb="$(gb_videos)"
+  info "Videos en S3: ${gb:-0} GB (≈ US\$ 0,023 por GB al mes, también apagado)"
   info "Costo diario estimado en este estado: ≈ US$ $(costo_dia "$config")"
 }
 

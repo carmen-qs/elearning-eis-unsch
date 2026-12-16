@@ -58,3 +58,15 @@ output "migrator" {
     grupo_registros = aws_cloudwatch_log_group.contenedor["migrator"].name
   }
 }
+
+output "videos_bucket" {
+  value = aws_s3_bucket.videos.id
+}
+
+output "videos_cloudfront_domain" {
+  value = aws_cloudfront_distribution.videos.domain_name
+}
+
+output "videos_key_pair_id" {
+  value = aws_cloudfront_public_key.video.id
+}
