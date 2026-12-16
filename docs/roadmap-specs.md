@@ -74,10 +74,10 @@ Técnico: modelo de embeddings registrado por clase para re-ingestar al cambiarl
 
 ## Fuera de la ejecución autónoma
 
-- 013 Despliegue en AWS y Cloudflare: requiere cuentas, credenciales y genera costos. Se hace con la estudiante presente.
+- 013 Despliegue en AWS y Cloudflare: **en línea** en `https://elearning.kawsayyuyay.site` desde el 2026-12-11. Operación: `docs/runbook-despliegue.md`. Faltan verificaciones con la estudiante (SES de producción, webhook de Culqi, despliegue desde GitHub).
 - 014 Rediseño de la interfaz web (`apps/web`): estilo moderno y vibrante con modo claro y oscuro, sistema de diseño compartido (tokens CSS + componentes) aplicado a todas las rutas, sin cambiar funcionalidad ni rutas. Se hace antes del primer despliegue real de 013 para no pagar AWS mientras tanto. Spec: `specs/014-rediseno-ui/`.
 - 015 Video en S3 + CloudFront: reemplaza a Cloudflare Stream como proveedor de video en producción (el adaptador de
   Stream queda como opción). Subida directa desde el panel docente con URL prefirmada, bucket privado con Origin Access
   Control, reproducción con URLs firmadas de CloudFront de corta duración, subtítulos con Whisper (Groq) en segundo
   plano para el reproductor y el asistente, y MinIO en local. Depende de 013. Spec: `specs/015-video-s3-cloudfront/`.
-- 016 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 013 y 015 (antes numerada 014 y 015).
+- 016 Observabilidad y pruebas de carga a gran escala (k6 en la nube): depende de 013 y 015 (antes numerada 014 y 015). Versión ligera en `infra/aws/load/`: script listo, sin ejecutar en AWS.

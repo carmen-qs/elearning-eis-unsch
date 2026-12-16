@@ -2,6 +2,7 @@
 
 Postgres 16 + pgvector, PgBouncer (modo transacción), Redis 7 y nginx como gateway
 (`/api/<servicio>`). Ver el [README raíz](../README.md) para levantar el proyecto.
+El despliegue en AWS está en [`aws/`](aws/README.md).
 
 ## Servicios
 

@@ -173,7 +173,7 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [x] T058 [US4] Añadir MinIO como servicio del job de integración en `.github/workflows/ci.yml` (contenedor con versión fija, bucket creado en el paso previo) — **no hace falta**: las pruebas de integración que usan MinIO
   (`catalog`, `progress`, `ai-assistant`) levantan su propio contenedor `bitnamilegacy/minio:2025.4.22` con
   Testcontainers, igual que Postgres y Redis; el job de CI ya corre `test:integration` con Docker.
-- [ ] T059 [US4] Reconstruir **en secuencia** las imágenes de catalog, progress, ai-assistant y web (`.local-evidencias/dc.sh up -d --build <svc>`), ejecutar el e2e de sistema y commit `test(web): end-to-end upload, playback and assistant flow on local MinIO`
+- [X] T059 [US4] Reconstruir **en secuencia** las imágenes de catalog, progress, ai-assistant y web (`.local-evidencias/dc.sh up -d --build <svc>`), ejecutar el e2e de sistema y commit `test(web): end-to-end upload, playback and assistant flow on local MinIO`
 
 > Nota (US4, 2026-12-10): la e2e de sistema pasó (27 s) contra la pila local con imágenes nuevas de catalog, progress y
 > web y `LLM_PROVIDER=fake`. Encontró dos errores, ya corregidos con pruebas: (1) progress guardaba el temario 5 min y
@@ -196,7 +196,7 @@ Nombres de campos: `LessonVideo.*` = `catalog.lesson_videos` (data-model.md §1.
 - [x] T062 [US5] `infra/aws/terraform/video.tf` (research R12), salidas en `outputs.tf`, variables de entorno en `ecs.tf` (`VIDEO_STORAGE=s3`, `VIDEO_SIGNER=cloudfront`, `CAPTIONS_PROVIDER=storage`, `TRANSCRIBER=groq`, `S3_BUCKET`, `CLOUDFRONT_*`), permisos de tarea en `iam.tf`; en `locals.tf` quitar secretos de Stream y añadir `CLOUDFRONT_PRIVATE_KEY` (origen `llave-video`) y `GROQ_API_KEY`
 - [x] T063 [US5] `infra/aws/scripts/lib/ordenes-video.sh` (`llave-video [--rotar]`); `crear` la llama si falta; `secretos` omite `CLOUDFRONT_PRIVATE_KEY`; `estado` muestra GB del bucket; ayuda actualizada en `elearning.sh`
 - [x] T064 [US5] Fila «Video (S3 + CloudFront)» en `infra/aws/scripts/lib/costo.py`, `infra/aws/servicios.json` y `infra/aws/precios-us-east-1.json`, con prueba en `infra/aws/scripts/tests/`
-- [ ] T065 [US5] Ejecutar `elearning.sh validar` y un `plan` de solo lectura; commit `feat(infra): private S3 bucket and CloudFront signed delivery for lesson videos`
+- [X] T065 [US5] Ejecutar `elearning.sh validar` y un `plan` de solo lectura; commit `feat(infra): private S3 bucket and CloudFront signed delivery for lesson videos`
 
 ---
 
@@ -243,12 +243,12 @@ control de acceso. **Independent Test**: e2e en la revisión de la Dirección; u
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T072 [P] Escribir `docs/adr/ADR-024-video-propio-s3-cloudfront.md`: motivo (costo de Stream, credenciales), seguridad (OAC, firmas de 15 min, llave en SSM, IAM), trade-off sin calidad adaptativa ni DRM, cuota de Groq y alternativas
-- [ ] T073 [P] Actualizar `docs/runbook-despliegue.md` y `specs/013-despliegue-aws-cloudflare/quickstart.md` (sin Stream, `llave-video`, verificación de 403 sin firma) y los README de catalog, progress, ai-assistant y web
-- [ ] T074 Búsqueda automática de llaves (SC-007) en CI: patrón de PEM privado, `X-Amz-Signature`, `gsk_` en `.github/workflows/ci.yml` sobre el repositorio
+- [X] T072 [P] Escribir `docs/adr/ADR-024-video-propio-s3-cloudfront.md`: motivo (costo de Stream, credenciales), seguridad (OAC, firmas de 15 min, llave en SSM, IAM), trade-off sin calidad adaptativa ni DRM, cuota de Groq y alternativas
+- [X] T073 [P] Actualizar `docs/runbook-despliegue.md` y `specs/013-despliegue-aws-cloudflare/quickstart.md` (sin Stream, `llave-video`, verificación de 403 sin firma) y los README de catalog, progress, ai-assistant y web
+- [X] T074 Búsqueda automática de llaves (SC-007) en CI: patrón de PEM privado, `X-Amz-Signature`, `gsk_` en `.github/workflows/ci.yml` sobre el repositorio
 - [ ] T075 Verificación final en secuencia: `pnpm lint`, `pnpm typecheck`, unitarias, integración (MinIO), e2e hermético, e2e de sistema y builds de las 8 imágenes **una por una**; `pnpm format` en archivos tocados
 - [ ] T075a Medir y anotar en `.local-evidencias/015/metricas.md`: SC-001 (500 MB a «listo», con límite de subida de 20 Mbps simulado en Chromium), SC-003 (inicio < 3 s y salto < 2 s a 10 Mbps simulados) y SC-005 (≥ 95 % de citas a ±5 s con un video con voz y `TRANSCRIBER=groq`, 20 preguntas con minuto conocido); repetir SC-001/SC-003 en la nube al retomar 013
-- [ ] T076 Commit `docs(infra): ADR-024 and runbook for self-hosted video`; **sin push**; resumen a la estudiante para retomar 013 (secretos → imágenes → migrar → encender → humo)
+- [X] T076 Commit `docs(infra): ADR-024 and runbook for self-hosted video`; **sin push**; resumen a la estudiante para retomar 013 (secretos → imágenes → migrar → encender → humo)
 
 ---
 

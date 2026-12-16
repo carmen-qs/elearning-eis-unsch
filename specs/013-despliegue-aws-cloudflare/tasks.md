@@ -126,13 +126,13 @@ Se hace primero porque es código puro y la imagen de purchase que se publique y
 - [X] T044 [US1] Crear el autoescalado en `services.tf`: CPU 60 % en todos y `ALBRequestCountPerTarget` en el gateway; mínimos y topes de data-model.md §3 por nivel (research.md R15)
 - [X] T045 [US1] Implementar en `elearning.sh` las órdenes `secretos` (`lib/secretos.sh`, catálogo de data-model.md §4, solo nombre·prefijo·longitud), `imagenes` (build y push una a una, actualiza `image_tag`), `crear` (💲 con confirmación) y `humo` (`lib/humo.sh`, quickstart §5) hasta que pase T031
 - [X] T046 [US1] Implementar en `elearning.sh` la orden `migrar` (run-task de `migrator`, espera el código de salida, muestra el final del log) y hacer que `crear` deje los servicios en 0 tareas hasta que `migrar` termine bien y luego los suba a su mínimo (FR-020; research.md R16)
-- [ ] T047 [US1] Ejecutar `elearning.sh validar` en verde con T029; commit `feat(infra): terraform and CLI for the AWS demo environment`
+- [X] T047 [US1] Ejecutar `elearning.sh validar` en verde con T029; commit `feat(infra): terraform and CLI for the AWS demo environment`
 
 ### 🛑 Puerta de costo y despliegue
 
-- [ ] T048 [US1] Mostrar a la estudiante `elearning.sh costo normal`, `costo carga` y `plan` (número de recursos, costo por día y por mes, cómo destruir todo) y **esperar su aprobación explícita**; guardar la estimación aprobada en `.local-evidencias/013/AAAA-MM-DD-costo.txt`
+- [X] T048 [US1] Mostrar a la estudiante `elearning.sh costo normal`, `costo carga` y `plan` (número de recursos, costo por día y por mes, cómo destruir todo) y **esperar su aprobación explícita**; guardar la estimación aprobada en `.local-evidencias/013/AAAA-MM-DD-costo.txt`
 - [ ] T049 [US1] 🖐 Guiar a la estudiante para crear la **Configuration Rule** de SSL Full (strict) solo para `elearning.kawsayyuyay.site` siguiendo quickstart.md §3.1 (sin tocar el modo SSL de la zona) y esperar su confirmación
-- [ ] T050 [US1] 💲 Ejecutar `elearning.sh bootstrap`, `imagenes` (en secuencia), `secretos`, `crear` y `migrar` (los servicios atienden solo después de migrar, FR-020); registrar duración y salida (sin secretos) en `.local-evidencias/013/`
+- [X] T050 [US1] 💲 Ejecutar `elearning.sh bootstrap`, `imagenes` (en secuencia), `secretos`, `crear` y `migrar` (los servicios atienden solo después de migrar, FR-020); registrar duración y salida (sin secretos) en `.local-evidencias/013/`
 - [ ] T051 [US1] 🖐 Guiar a la estudiante para abrir los correos de confirmación de SES de cada destinatario de la demo y comprobar con `elearning.sh estado` que DKIM está `SUCCESS`
 - [ ] T052 [US1] 🖐 Guiar a la estudiante para crear en Cloudflare la regla de caché del catálogo acotada a `http.host eq "elearning.kawsayyuyay.site"` (research.md R12)
 - [ ] T053 [US1] Verificar quickstart.md §4 filas HTTPS, SSL por hostname (kawsay responde como antes), HTTP→HTTPS, origen directo, salud ×7, cuenta (correo SES recibido) catálogo (`cf-cache-status: HIT`) y tiempo de carga del inicio desde Perú (< 3 s, SC-006, con las herramientas de red del navegador); capturas en `.local-evidencias/013/capturas/`
@@ -151,7 +151,7 @@ Las pruebas de esta historia ya están antes: la prueba de imagen sin red (T032)
 
 ### Implementación
 
-- [ ] T054 [US3] Implementar en `elearning.sh` la orden `ingestar` (re-ingesta de los cursos semilla con la imagen de ai-assistant) (research.md R16)
+- [X] T054 [US3] Implementar en `elearning.sh` la orden `ingestar` (re-ingesta de los cursos semilla con la imagen de ai-assistant) (research.md R16)
 - [ ] T055 [US3] Completar `lib/humo.sh` con compra sandbox (token de Culqi con tarjeta de prueba y llave pública de integración) y pregunta al asistente
 - [ ] T056 [US3] 💲 (con el entorno ya aprobado) Ejecutar `ingestar` y luego `humo` hasta 6/6; guardar `.local-evidencias/013/AAAA-MM-DD-humo.json`
 - [ ] T057 [US3] 🖐 Guiar a la estudiante en el CulqiPanel (Integración): URL `https://elearning.kawsayyuyay.site/api/purchase/webhooks/payment`, usuario y contraseña (que ella guarda en `.env`); luego `elearning.sh secretos` y redespliegue de purchase
@@ -175,7 +175,7 @@ Las pruebas de esta historia ya están antes: la prueba de imagen sin red (T032)
 
 ### Implementación
 
-- [ ] T062 [US2] Implementar en Terraform data-model.md `Entorno demo.encendido`, `Entorno demo.nivel` y `Entorno demo.apagado_borra_redis` en `alb.tf`, `services.tf`, `rds.tf` (réplica con `count`), `redis.tf` y `ssm.tf` (`DATABASE_REPLICA_URL`) hasta que pase T060
+- [X] T062 [US2] Implementar en Terraform data-model.md `Entorno demo.encendido`, `Entorno demo.nivel` y `Entorno demo.apagado_borra_redis` en `alb.tf`, `services.tf`, `rds.tf` (réplica con `count`), `redis.tf` y `ssm.tf` (`DATABASE_REPLICA_URL`) hasta que pase T060
 - [X] T063 [US2] Implementar en `elearning.sh` las órdenes `apagar`, `encender`, `nivel`, `capacidad` y `destruir`, el modo `--aprobado` (resumen en `$GITHUB_STEP_SUMMARY` si existe) y el rechazo de `destruir` en GitHub Actions según research.md R7 (detener/arrancar RDS con espera, `apply` con las variables, espera de servicios estables, `humo` al encender, costo diario resultante, listado de recursos con el tag tras destruir) y el aviso de reencendido automático de RDS a los 7 días en `estado`, hasta que pase T061
 - [ ] T064 [US2] 💲 Con aprobación: `apagar` → `estado` → `encender`, y `capacidad on-demand` → `capacidad spot`, midiendo el tiempo hasta humo 6/6 (objetivo < 20 min, SC-001a) y confirmando que los datos previos siguen; registrar en `.local-evidencias/013/`
 - [ ] T065 [US2] Al día siguiente de un apagado, consultar Cost Explorer filtrando por `Project=elearning-eis` y comparar el costo real (encendido y apagado) con la estimación (SC-003, SC-001b); registrar en `.local-evidencias/013/AAAA-MM-DD-costo.txt`
@@ -205,9 +205,9 @@ Las pruebas de esta historia ya están antes: la prueba de imagen sin red (T032)
 
 **Goal**: cualquier miembro del equipo opera el entorno solo con el runbook.
 
-- [ ] T074 [P] [US6] Escribir `docs/runbook-despliegue.md` en español: requisitos, costo (tabla R8), crear, **Configuration Rule de SSL por hostname** (pasos de quickstart §3.1), SES (confirmaciones, solicitud de acceso de producción con el texto propuesto y el plan B, FR-019c), reglas de caché y límite, CulqiPanel, verificar, desplegar versiones, apagar/encender (límite de 7 días de RDS), nivel carga, destruir, renovar el token DNS (90 días) y las llaves de Culqi, problemas comunes (bucle de 301, 429 de Groq, DKIM pendiente)
-- [ ] T075 [P] [US6] Escribir `docs/adr/ADR-022-despliegue-aws-cloudflare-demo.md`: decisiones R1–R16 y desviaciones frente a la propuesta (sin réplica en nivel normal, una zona, SSM en vez de Secrets Manager, SSL por hostname) con su costo
-- [ ] T076 [US6] Actualizar `docs/roadmap-specs.md` (estado de 013) y `infra/README.md` (enlace a `infra/aws/`)
+- [X] T074 [P] [US6] Escribir `docs/runbook-despliegue.md` en español: requisitos, costo (tabla R8), crear, **Configuration Rule de SSL por hostname** (pasos de quickstart §3.1), SES (confirmaciones, solicitud de acceso de producción con el texto propuesto y el plan B, FR-019c), reglas de caché y límite, CulqiPanel, verificar, desplegar versiones, apagar/encender (límite de 7 días de RDS), nivel carga, destruir, renovar el token DNS (90 días) y las llaves de Culqi, problemas comunes (bucle de 301, 429 de Groq, DKIM pendiente)
+- [X] T075 [P] [US6] Escribir `docs/adr/ADR-022-despliegue-aws-cloudflare-demo.md`: decisiones R1–R16 y desviaciones frente a la propuesta (sin réplica en nivel normal, una zona, SSM en vez de Secrets Manager, SSL por hostname) con su costo
+- [X] T076 [US6] Actualizar `docs/roadmap-specs.md` (estado de 013) y `infra/README.md` (enlace a `infra/aws/`)
 - [ ] T077 [US6] 🖐 La estudiante abre una terminal nueva de WSL y, sin ayuda de la sesión del asistente, sigue solo `docs/runbook-despliegue.md`: `estado` → `encender` → `humo` en verde → `apagar`; anota cada duda o paso faltante en `.local-evidencias/013/AAAA-MM-DD-prueba-runbook.md` y luego se corrige el runbook (SC-010)
 - [ ] T078 [US6] Revisar que `.local-evidencias/013/` contiene costo aprobado, humo, ciclo apagar/encender, capturas y costo real, y que nada de eso está en git (`git status --ignored`)
 
